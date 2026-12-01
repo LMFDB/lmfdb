@@ -127,6 +127,14 @@ def decomp_postprocess(res, info, query):
         r['hecke_orbit_dims'] = orbits.get(r['label'], [])
     return res
 
+def space_search_fields(space_label):
+    # The search-form fields that select the space with this label, e.g.
+    # 2.P.2.10.12.a -> degree 2, family principal, level 2, weight (10,12), character 2.a.
+    degree, family, level, *weight, char_orbit_label = space_label.split('.')
+    return {'degree': degree, 'family': family_char_to_str(family), 'level': level,
+            'weight': weight[0] if len(weight) == 1 else '(%s)' % ','.join(weight),
+            'char_label': '%s.%s' % (level, char_orbit_label)}
+
 def display_decomp(level, weight, char_orbit_label, hecke_orbit_dims, new_cusp_dim, space_label=None):
     # hecke_orbit_dims: the (dim, multiplicity, label) of the stored orbits of
     # cusp forms (decomp_postprocess); the label may be missing.  A single
@@ -154,7 +162,8 @@ def display_decomp(level, weight, char_orbit_label, hecke_orbit_dims, new_cusp_d
         if space_label is None and labels[0]:
             space_label = '.'.join(labels[0].split('.')[:-1])
         if space_label is not None:
-            query = {'space_label': space_label, 'dim': dim, 'is_cuspidal': 'yes'}
+            # the space as visible search fields, so that refining or paging keeps it
+            query = dict(space_search_fields(space_label), dim=dim, is_cuspidal='yes')
             if HAS_MULTIPLICITY:
                 query['multiplicity'] = mult
         else:
@@ -924,6 +933,12 @@ def parse_discriminant(d, sign = 0):
     return d
 
 def newform_parse(info, query):
+    if info.get('space_label'):
+        if not NEWSPACE_RE.match(info['space_label']):
+            raise ValueError("%s is not a valid space label" % info['space_label'])
+        # fill the visible fields from the label, so that the refine form keeps the space
+        for key, val in space_search_fields(info['space_label']).items():
+            info.setdefault(key, val)
     common_parse(info, query)
     parse_nf_string(info, query,'nf_label', name="Coefficient field")
     parse_bool(info, query, 'cm', qfield='is_cm', name='Self-twists')
@@ -942,8 +957,6 @@ def newform_parse(info, query):
     parse_noop(info, query, 'aut_rep_type')
     parse_ints(info, query, 'artin_degree', name="Artin degree")
     if info.get('space_label'):
-        if not NEWSPACE_RE.match(info['space_label']):
-            raise ValueError("%s is not a valid space label" % info['space_label'])
         query['space_label'] = info['space_label']
     parse_bool(info, query, 'is_cuspidal')
     if HAS_MULTIPLICITY and info.get('multiplicity'):
@@ -1896,6 +1909,8 @@ class SMFSearchArray(SearchArray):
         ans = [("start", "start"), ("count", "count"), ("hst", "search_type")]
         if self._st(info) == 'SpaceDimensions':
             ans.append(("all_spaces", "all_spaces"))
+        # constraints with no visible field, set by the decomposition links
+        ans += [(key, key) for key in ['is_cuspidal', 'multiplicity'] if info and info.get(key)]
         return ans
 
     def main_array(self, info):

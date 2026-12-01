@@ -665,6 +665,73 @@ class SmfTest(LmfdbTest):
             found = set(re.findall(re.escape(label) + r"\.[a-z]+\b", page))
             assert found in groups.values(), (link, found)
 
+    @staticmethod
+    def form_submission(page):
+        """
+        The query string the search form on page submits: its inputs with a
+        value, and the selected option of each select
+        """
+        from html.parser import HTMLParser
+        from urllib.parse import urlencode
+
+        class FormFields(HTMLParser):
+            def __init__(self):
+                super().__init__()
+                self.fields, self.select, self.first = [], None, None
+
+            def handle_starttag(self, tag, attrs):
+                a = dict(attrs)
+                if tag == "input" and a.get("name") and a.get("type") not in ("submit", "button", "checkbox", "radio"):
+                    self.fields.append((a["name"], a.get("value") or ""))
+                elif tag == "select":
+                    self.select, self.first = a.get("name"), None
+                elif tag == "option" and self.select:
+                    if self.first is None:
+                        self.first = a.get("value", "")
+                    if "selected" in a:
+                        self.fields.append((self.select, a.get("value", "")))
+                        self.select = None
+
+            def handle_endtag(self, tag):
+                if tag == "select" and self.select:
+                    # no option selected: the browser submits the first
+                    self.fields.append((self.select, self.first or ""))
+                    self.select = None
+
+        parser = FormFields()
+        parser.feed(page)
+        return urlencode([(k, v) for k, v in parser.fields if v and k not in ("start", "count")])
+
+    def test_decomposition_links_resubmit(self):
+        """
+        Submitting the search form of a decomposition link's results, unchanged,
+        returns the same forms; so does an older link by space_label
+        """
+        from lmfdb.siegel_modular_forms.siegel_modular_form import decomp_postprocess, display_decomp
+        label = "2.P.2.10.12.a"
+        self.need_spaces(label)
+        space = db.smf_newspaces.lookup(label, ["label", "level", "weight", "char_orbit_label", "new_cusp_dim"])
+        decomp_postprocess([space], {}, {})
+        if not space["hecke_orbit_dims"]:
+            self.skipTest("no forms of %s on devmirror" % label)
+        with self.app.test_request_context():
+            html = display_decomp(space["level"], space["weight"], space["char_orbit_label"],
+                                  space["hecke_orbit_dims"], space["new_cusp_dim"], space["label"])
+        queries = [link.split("?", 1)[1] for link in re.findall(r"href='([^']*)'", html) if "?" in link]
+        if not queries:
+            self.skipTest("no grouped decomposition term in %s" % label)
+        mult = next((m for d, m, f in space["hecke_orbit_dims"] if m > 1), 1)
+        queries.append("space_label=%s&dim=1&is_cuspidal=yes&multiplicity=%s" % (label, mult))
+        forms_of = lambda page: set(re.findall(re.escape(label) + r"\.[a-z]+\b", page))
+        for query in queries:
+            page = self.tc.get("/ModularForm/GSp/Q/?" + query, follow_redirects=True).get_data(as_text=True)
+            found = forms_of(page)
+            assert found, (query, "no forms")
+            again = self.form_submission(page)
+            page2 = self.tc.get("/ModularForm/GSp/Q/?" + again, follow_redirects=True).get_data(as_text=True)
+            assert forms_of(page2) == found, (query, again)
+            assert "family=principal" in again, again
+
     def test_multiplicity_column(self):
         """
         An ordinary newform search shows the Mult column when a result has
