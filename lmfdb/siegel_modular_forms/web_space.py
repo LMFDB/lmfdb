@@ -314,6 +314,9 @@ class WebNewformSpace():
 #        self.has_projective_image_types = all(typ+'_dim' in data for typ in ('dihedral','a4','s4','a5'))
         # The following can be removed once we change the behavior of lucky to include Nones
         self.num_forms = data.get('num_forms')
+        # NULL for the spaces whose dimensions are not known (lucky leaves out the Nones)
+        self.cusp_dim = data.get('cusp_dim')
+        self.new_cusp_dim = data.get('new_cusp_dim')
         self.dims_proved = data.get('dims_proved') is not False
 #        self.trace_bound = data.get('trace_bound')
         self.has_trace_form = (data.get('traces') is not None)
@@ -326,7 +329,7 @@ class WebNewformSpace():
 #        self.oldspaces = [(old['sub_level'], old['sub_char_orbit_index'], old['sub_conrey_indexes'][0], old['sub_mult']) for old in oldspaces]
         self.dim_grid = DimGrid.from_db(data)
 #        self.plot =  db.mf_newspace_portraits.lookup(self.label, projection = "portrait")
-        self.is_display_decomp = (self.cusp_dim > 0) or (getattr(self, 'total_dim', 0) > 0)
+        self.is_display_decomp = ((self.cusp_dim or 0) > 0) or ((getattr(self, 'total_dim', 0) or 0) > 0)
 
         # Properties
         self.properties = [('Label',self.label)]
@@ -346,7 +349,7 @@ class WebNewformSpace():
             ('Character orbit', '%s.%s' % (self.level, self.char_orbit_label)),
 #            ('Rep. character', '$%s$' % self.char_conrey_str),
             ('Character field',r'$\Q%s$' % ('' if self.char_degree==1 else r'(\zeta_{%s})' % self.char_order)),
-            ('Dimension', prop_int_pretty(self.cusp_dim) + ('' if self.dims_proved else conjectural_mark())),
+            ('Dimension', ('?' if self.cusp_dim is None else prop_int_pretty(self.cusp_dim)) + ('' if self.dims_proved else conjectural_mark())),
         ]
         if self.num_forms is not None:
             self.properties.append(('Newform subspaces', prop_int_pretty(self.num_forms)))
