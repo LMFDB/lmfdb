@@ -870,14 +870,64 @@ newform_only_fields = {
     'is_self_dual': 'Is self dual',
 }
 
+VECTOR_WEIGHT_RE = re.compile(r'^\s*[\(\[]\s*(\d+)\s*(?:,\s*(\d+)\s*)?[\)\]]\s*$')
+VECTOR_WEIGHT_ITEM = r'[\(\[][^\(\)\[\]]*[\)\]]'
+VECTOR_WEIGHT_LIST_RE = re.compile(r'^\s*%s(\s*-\s*%s)?(\s*,\s*%s(\s*-\s*%s)?)*\s*,?\s*$' % ((VECTOR_WEIGHT_ITEM,) * 4))
+
+# The error messages below do not contain the input: callers flash them after escaping it.
+
+def vector_weight(s):
+    """
+    The weight (k, j) written as "(k,j)", "[k,j]", "(k)" or "[k]" (then j = 0).
+    """
+    m = VECTOR_WEIGHT_RE.match(s)
+    if m is None:
+        raise ValueError("A weight must have the form (k,j)")
+    return int(m.group(1)), int(m.group(2) or 0)
+
+def vector_weight_options(s, max_opts=200):
+    """
+    The weights (k, j) of a comma-separated list of weights (k,j) and ranges
+    (k1,j)-(k2,j) of the same j.
+    """
+    if not VECTOR_WEIGHT_LIST_RE.match(s):
+        raise ValueError("It needs to be a comma-separated list of weights (k,j) and ranges (k1,j)-(k2,j)")
+    wts = []
+    for item in re.findall(r'%s(?:\s*-\s*%s)?' % (VECTOR_WEIGHT_ITEM, VECTOR_WEIGHT_ITEM), s):
+        ends = [vector_weight(w) for w in item.split('-')]
+        if len(ends) == 1:
+            wts.append(ends[0])
+            continue
+        (k1, j1), (k2, j2) = ends
+        if j1 != j2:
+            raise ValueError("A range of weights (k1,j)-(k2,j) must keep j fixed")
+        if k2 - k1 + 1 > max_opts:
+            raise ValueError("Table too large: at most %d options for weight" % max_opts)
+        wts.extend((k, j1) for k in range(k1, k2 + 1))
+    if len(wts) > max_opts:
+        raise ValueError("Table too large: at most %d options for weight" % max_opts)
+    return wts
+
 def parse_weight(info, query, qfield='weight', fname="Weight", braces="{}"):
     if qfield in info:
-        if info[qfield][0] in ['(', '[']:
-            if '-' in info[qfield]:
-                wts = [braces[0] + w[1:-1] + braces[1] for w in info[qfield].split('-')]
-                query[qfield] = { '$gte' : wts[0], '$lte' : wts[1] }
-            else:
-                query[qfield] = str(list(eval(info[qfield]))).replace('[',braces[0]).replace(']',braces[1])
+        inp = info[qfield]
+        if inp.strip()[:1] in ['(', '[']:
+            try:
+                ends = inp.split('-')
+                if len(ends) == 2 and ',' not in re.sub(VECTOR_WEIGHT_ITEM, '', inp):
+                    # a single range: all weights between the two in the lexicographic order
+                    wts = [braces[0] + '%d,%d' % vector_weight(w) + braces[1] for w in ends]
+                    query[qfield] = { '$gte' : wts[0], '$lte' : wts[1] }
+                else:
+                    wts = vector_weight_options(inp)
+                    if len(wts) == 1:
+                        query[qfield] = braces[0] + '%d, %d' % wts[0] + braces[1]
+                    else:
+                        query[qfield] = {'$in': [list(w) for w in wts]}
+            except ValueError as err:
+                flash_error("%s is not a valid input for %s. " + str(err) + ".", inp, fname)
+                info["err"] = ""
+                raise
         else:
             parse_ints(info, query, qfield, name=fname)
             if type(query[qfield]) == int:
@@ -1202,17 +1252,13 @@ def set_rows_cols(info, query):
     Sets weight_list and level_list, which are the row and column headers
     """
     info['degree'] = int(info['degree'])
-    try:
-        info['weight_list'] = integer_options(info['weight'], max_opts=200)
-        wt_list = []
-        for wt in info['weight_list']:
-            subinfo = {'weight' : str(wt)}
-            query = {}
-            parse_weight(subinfo, query, 'weight',braces="()")
-            wt_list.append(eval(query['weight']))
-        info['weight_list'] = wt_list
-    except ValueError:
-        raise ValueError("Table too large: at most 200 options for weight")
+    if info['weight'].strip()[:1] in ['(', '[']:
+        info['weight_list'] = vector_weight_options(info['weight'], max_opts=200)
+    else:
+        try:
+            info['weight_list'] = [(int(k), 0) for k in integer_options(info['weight'], max_opts=200)]
+        except ValueError:
+            raise ValueError("Table too large: at most 200 options for weight")
     if 'weight_parity' in query:
         if query['weight_parity'] == -1:
             info['weight_list'] = [(k,j) for (k,j) in info['weight_list'] if j%2 == 1]

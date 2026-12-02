@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 # See templates/newform.html for how functions are called
 from collections import defaultdict
+from ast import literal_eval
 import bisect
 import re
 
@@ -469,7 +470,7 @@ class WebNewform():
                     self.hecke_types = ['lambda_p', 'lambda_p_square']
                 if eigenvals.get('qexp'):
                     self.has_exact_qexp = True
-                    self.qexp = {eval(k) : eigenvals['qexp'][k] for k in eigenvals['qexp'].keys()}
+                    self.qexp = {literal_eval(k) : eigenvals['qexp'][k] for k in eigenvals['qexp'].keys()}
                     self.qexp_prec = max([k[0]+k[1] for k in self.qexp.keys()])
                 for attr in hecke_cols:
                     setattr(self, attr, eigenvals.get(attr))

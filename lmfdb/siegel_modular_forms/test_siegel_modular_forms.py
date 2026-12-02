@@ -1022,3 +1022,26 @@ class SmfTest(LmfdbTest):
             self.skipTest("no space without dimensions")
         level, wt = label.split(".")[2], ".".join(label.split(".")[3:5])
         self.check("2/%s/%s/%s/a/" % (label.split(".")[1], level, wt), ["Space of Siegel modular forms", label])
+
+    def test_vector_weight_input(self):
+        """
+        A weight (k,j), a list of them or a range (k1,j)-(k2,j) in the
+        dimension table and the newform search; input that is not of this
+        form is reported as an input error, with the input escaped
+        """
+        self.need_spaces("2.K.87.4.2.a")
+        # 2.K.87.4.2.a decomposes as 20 + 13 + 10 + 31 = 74
+        self.check("?search_type=Dimensions&degree=2&family=K&weight=%283%2C2%29%2C%284%2C2%29&level=85-87",
+                   ["Level 85 86 87", "(3, 2) 16 15 20", "(4, 2) 66 60 74"])
+        self.check("?search_type=Dimensions&degree=2&family=K&weight=%283%2C2%29-%284%2C2%29&level=87",
+                   ["(3, 2) 20", "(4, 2) 74"])
+        self.check("?search_type=List&degree=2&family=K&weight=%283%2C2%29%2C%284%2C2%29&level=87",
+                   ["2.K.87.3.2.a.a", "2.K.87.4.2.a.a"])
+        for bad, msg in [("%28k%2Cj%29", "is not a valid input for"),
+                         ("%28%3Cb%3E4%3C%2Fb%3E%2C2%29", "&lt;b&gt;4&lt;/b&gt;"),
+                         ("%283%2C2%29%2C%284%2C2%29x", "is not a valid input for")]:
+            for st in ["Dimensions", "List", "Spaces"]:
+                data = self.check("?search_type=%s&degree=2&family=K&weight=%s&level=1" % (st, bad), msg)
+                assert "<b>4</b>" not in data
+        self.check("?search_type=Dimensions&degree=2&family=K&weight=%283%2C2%29-%285%2C4%29&level=11",
+                   "must keep j fixed")
