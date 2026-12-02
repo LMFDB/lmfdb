@@ -586,6 +586,166 @@ class SmfTest(LmfdbTest):
         data = self.check("2/K/992/3.0/a/t/", "Coefficient ring")
         assert r"\Z[a_1" not in data
 
+    def test_multiplicity_and_conjectural_dims(self):
+        """
+        A form of multiplicity > 1 gets a Mult column, and a conjectural
+        dimension a starred knowl; NULL means multiplicity 1 and proved
+        """
+        from lmfdb.siegel_modular_forms.web_space import display_dim
+        from lmfdb.siegel_modular_forms.siegel_modular_form import show_mult_col
+        assert display_dim(24) == r'\(24\)'
+        assert display_dim(24, None) == r'\(24\)'
+        with self.app.test_request_context():
+            starred = display_dim(24, False)
+        assert starred.startswith(r'\(24\)') and r'\(^*\)' in starred
+        assert not show_mult_col({'results': [{'multiplicity': None}, {'multiplicity': 1}, {}]})
+        assert show_mult_col({'results': [{'multiplicity': 1}, {'multiplicity': 5}]})
+    def test_unknown_dims(self):
+        """
+        A NULL dimension (the Eisenstein part of some spaces of weight (2, j) on
+        Gamma[2] is not known) is '?' in the dimension grid, as a missing one, and
+        stays '?' in sums; the space page then shows only the cusp forms
+        """
+        from lmfdb.siegel_modular_forms.web_space import DimGrid
+        data = {'total_dim': None, 'new_total_dim': None, 'old_total_dim': 0,
+                'cusp_dim': 6, 'new_cusp_dim': 6, 'old_cusp_dim': 0,
+                'eis_dim': None, 'new_eis_dim': None, 'old_eis_dim': 0}
+        d = DimGrid.from_db(data)
+        assert d['M']['all'] == '?' and d['E']['new'] == '?' and d['S']['new'] == 6
+        assert not d.has_eis_dim() and d.disp_keys() == ['S']
+        assert (d + d)['M']['all'] == '?' and (d + d)['S']['all'] == 12 and (2 * d)['E']['all'] == '?'
+    def test_space_decomposition(self):
+        """
+        The Decomp. column of the space search: the stored orbits of cusp
+        forms, d x m for a form of multiplicity m, and what is not computed
+        """
+        from lmfdb.siegel_modular_forms.siegel_modular_form import display_decomp
+        with self.app.test_request_context():
+            assert display_decomp(2, [10, 12], 'a', [], 0) == ''
+            assert display_decomp(2, [10, 12], 'a', [], 27) == r'\(27\) not computed'
+            full = display_decomp(924, [3, 0], 'a', [(1, 1), (1, 1), (2, 1)], 4)
+            assert 'not computed' not in full and r'\(1\)+\(1\)' in full and r'\(2\)' in full
+            part = display_decomp(2, [10, 12], 'a', [(1, 1), (1, 5), (1, 5)], 27)
+            assert r'\(1\times5\)+\(1\times5\)' in part and r'\(16\) not computed' in part
+        # on the site: a level-2 space with lifts of multiplicity 5, partly stored (num_forms is NULL);
+        # it is shown by default, since some of its forms are stored
+        for extra in ["&all_spaces=yes", ""]:
+            self.check("?search_type=Spaces&degree=2&family=P&level=2&weight=%2810%2C12%29" + extra,
+                       ["2.P.2.10.12.a", r"\times5\)", "not computed"])
+
+    def test_decomposition_links(self):
+        """
+        Each term of the Decomp. column leads to the forms it counts: a single
+        orbit to its page, several orbits of the same dimension and
+        multiplicity to a search returning exactly those forms
+        """
+        from collections import defaultdict
+        from lmfdb.siegel_modular_forms.siegel_modular_form import decomp_postprocess, display_decomp, url_for_label
+        label = "2.P.2.10.12.a"
+        self.need_spaces(label)
+        space = db.smf_newspaces.lookup(label, ["label", "level", "weight", "char_orbit_label", "new_cusp_dim"])
+        decomp_postprocess([space], {}, {})
+        groups = defaultdict(set)
+        for dim, mult, form in space["hecke_orbit_dims"]:
+            groups[dim, mult].add(form)
+        if not groups:
+            self.skipTest("no forms of %s on devmirror" % label)
+        with self.app.test_request_context():
+            html = display_decomp(space["level"], space["weight"], space["char_orbit_label"],
+                                  space["hecke_orbit_dims"], space["new_cusp_dim"], space["label"])
+            singles = {url_for_label(next(iter(forms))) for forms in groups.values() if len(forms) == 1}
+        links = re.findall(r"href='([^']*)'", html)
+        assert len(links) == len(groups), html
+        searches = [link for link in links if link not in singles]
+        assert len(searches) == len([forms for forms in groups.values() if len(forms) > 1])
+        for link in searches:
+            # outside the blueprint url_for('.index') is "/", so keep only the query
+            page = self.tc.get("/ModularForm/GSp/Q/?" + link.split("?", 1)[1],
+                               follow_redirects=True).get_data(as_text=True)
+            found = set(re.findall(re.escape(label) + r"\.[a-z]+\b", page))
+            assert found in groups.values(), (link, found)
+
+    @staticmethod
+    def form_submission(page):
+        """
+        The query string the search form on page submits: its inputs with a
+        value, and the selected option of each select
+        """
+        from html.parser import HTMLParser
+        from urllib.parse import urlencode
+
+        class FormFields(HTMLParser):
+            def __init__(self):
+                super().__init__()
+                self.fields, self.select, self.first = [], None, None
+
+            def handle_starttag(self, tag, attrs):
+                a = dict(attrs)
+                if tag == "input" and a.get("name") and a.get("type") not in ("submit", "button", "checkbox", "radio"):
+                    self.fields.append((a["name"], a.get("value") or ""))
+                elif tag == "select":
+                    self.select, self.first = a.get("name"), None
+                elif tag == "option" and self.select:
+                    if self.first is None:
+                        self.first = a.get("value", "")
+                    if "selected" in a:
+                        self.fields.append((self.select, a.get("value", "")))
+                        self.select = None
+
+            def handle_endtag(self, tag):
+                if tag == "select" and self.select:
+                    # no option selected: the browser submits the first
+                    self.fields.append((self.select, self.first or ""))
+                    self.select = None
+
+        parser = FormFields()
+        parser.feed(page)
+        return urlencode([(k, v) for k, v in parser.fields if v and k not in ("start", "count")])
+
+    def test_decomposition_links_resubmit(self):
+        """
+        Submitting the search form of a decomposition link's results, unchanged,
+        returns the same forms; so does an older link by space_label
+        """
+        from lmfdb.siegel_modular_forms.siegel_modular_form import decomp_postprocess, display_decomp
+        label = "2.P.2.10.12.a"
+        self.need_spaces(label)
+        space = db.smf_newspaces.lookup(label, ["label", "level", "weight", "char_orbit_label", "new_cusp_dim"])
+        decomp_postprocess([space], {}, {})
+        if not space["hecke_orbit_dims"]:
+            self.skipTest("no forms of %s on devmirror" % label)
+        with self.app.test_request_context():
+            html = display_decomp(space["level"], space["weight"], space["char_orbit_label"],
+                                  space["hecke_orbit_dims"], space["new_cusp_dim"], space["label"])
+        queries = [link.split("?", 1)[1] for link in re.findall(r"href='([^']*)'", html) if "?" in link]
+        if not queries:
+            self.skipTest("no grouped decomposition term in %s" % label)
+        mult = next((m for d, m, f in space["hecke_orbit_dims"] if m > 1), 1)
+        queries.append("space_label=%s&dim=1&is_cuspidal=yes&multiplicity=%s" % (label, mult))
+        forms_of = lambda page: set(re.findall(re.escape(label) + r"\.[a-z]+\b", page))
+        for query in queries:
+            page = self.tc.get("/ModularForm/GSp/Q/?" + query, follow_redirects=True).get_data(as_text=True)
+            found = forms_of(page)
+            assert found, (query, "no forms")
+            again = self.form_submission(page)
+            page2 = self.tc.get("/ModularForm/GSp/Q/?" + again, follow_redirects=True).get_data(as_text=True)
+            assert forms_of(page2) == found, (query, again)
+            assert "family=principal" in again, again
+
+    def test_multiplicity_column(self):
+        """
+        An ordinary newform search shows the Mult column when a result has
+        multiplicity > 1, and a NULL multiplicity is displayed as 1
+        """
+        from lmfdb.siegel_modular_forms.siegel_modular_form import newform_columns
+        self.need_forms()
+        if not db.smf_newforms.count({"space_label": "2.P.2.10.12.a", "multiplicity": 5}):
+            self.skipTest("no forms of multiplicity 5 on devmirror")
+        self.check("?search_type=List&degree=2&family=P&space_label=2.P.2.10.12.a", ["Results (", "Mult", "multiplicity"])
+        col = [c for c in newform_columns.columns if c.name == "multiplicity"][0]
+        assert col.display({"multiplicity": None}) == col.display({"multiplicity": 1}) != col.display({"multiplicity": 5})
+        assert "1" in col.display({"multiplicity": None}) and "5" in col.display({"multiplicity": 5})
+
     def test_saito_kurokawa_lfunction(self):
         r"""
         A Saito-Kurokawa lift F of weight k of a classical newform f (of
@@ -754,3 +914,134 @@ class SmfTest(LmfdbTest):
             "1 + ? * 2^{-s} + 1080 * 3^{-s}",
             "97740 * 5^{-s}",
         ])
+
+    def test_paramodular_vector_weight_pages(self):
+        """
+        Newform, space and search pages of the paramodular weights (3,2) and
+        (4,2).  At a prime p || N the spin coefficient is a_p = c =
+        lambda_p + eps p^a and lambda_{p^2} = -eps p^a c - p^(2a+1), with
+        a = k - 3 + j/2 (Roberts-Schmidt): for 2.K.11.4.2.a.a (a = 2,
+        eps = +1), lambda_11 = 4488, a_11 = 4609, lambda_{11^2} = -718740;
+        for 2.K.19.3.2.a.a (a = 1, eps = -1), lambda_19 = -950,
+        lambda_{19^2} = -25270
+        """
+        self.need_forms("2.K.11.4.2.a.a")
+        self.check("2/K/11/4.2/a/a/", [
+            "Newform orbit 2.K.11.4.2.a.a",
+            "General type (G)",
+            "4609 * 11^{-s}",
+            "- 92180 * 22^{-s}",  # a_22 = a_2 a_11 = -20 * 4609
+            "4488",
+            "-718740",
+        ])
+        self.need_forms("2.K.19.3.2.a.a")
+        self.check("2/K/19/3.2/a/a/", ["Newform orbit 2.K.19.3.2.a.a", "-950", "-25270"])
+        self.need_forms("2.K.87.4.2.a.c")
+        self.check("2/K/87/4.2/a/c/", [
+            "x^{20} - 60 x^{19} - 559 x^{18}",
+            r"\Z[\lambda_1, \ldots, \lambda_{5}]",
+        ])
+        self.need_spaces("2.K.87.4.2.a")
+        self.check("2/K/87/4.2/a/", [
+            "Space of Siegel modular forms of level 87 and weight (4, 2)",
+            "2.K.87.4.2.a.c",
+        ])
+        self.check("?search_type=List&degree=2&family=K&weight=%284%2C2%29&level=11-13",
+                   ["both matches", "2.K.11.4.2.a.a", "2.K.13.4.2.a.a"])
+        self.check("?search_type=Spaces&degree=2&family=K&weight=%284%2C2%29&level=87",
+                   ["2.K.87.4.2.a", r"\(10\) + \(13\) + \(20\) + \(31\)"])
+        self.check("?search_type=Traces&degree=2&family=K&weight=%284%2C2%29&level=11",
+                   ["2.K.11.4.2.a.a", "4609", "-558175"])
+
+    def test_paramodular_spaces_complete(self):
+        """
+        A paramodular space with num_forms set holds that many stored forms,
+        and the dimensions of its stored cusp forms add up to new_cusp_dim:
+        a space is empty or complete, never partly populated
+        """
+        self.need_spaces()
+        bad = []
+        n = 0
+        for w in [[3, 0], [4, 0], [3, 2], [4, 2]]:
+            forms = {}
+            for f in db.smf_newforms.search({"family": "K", "weight": w},
+                                            ["space_label", "dim", "aut_rep_type", "multiplicity"]):
+                forms.setdefault(f["space_label"], []).append(f)
+            for s in db.smf_newspaces.search({"family": "K", "weight": w, "num_forms": {"$exists": True}},
+                                             ["label", "num_forms", "new_cusp_dim"]):
+                n += 1
+                fs = forms.get(s["label"], [])
+                cusp = sum(f["dim"] * (f.get("multiplicity") or 1) for f in fs if f["aut_rep_type"] in "GPY")
+                if len(fs) != s["num_forms"] or cusp != s["new_cusp_dim"]:
+                    bad.append(s["label"])
+        assert n > 0 and not bad, "partly populated spaces: %s" % bad[:10]
+
+    def test_paramodular_bad_primes(self):
+        """
+        At p || N a form of general type of weight (k,j) has, in traces over
+        its orbit of dimension d, a_p = lambda_p + eps d p^a and
+        lambda_{p^2} = -eps p^a a_p - d p^(2a+1), with a = k - 3 + j/2 and
+        eps its Atkin-Lehner sign at p (Roberts-Schmidt)
+        """
+        self.need_forms()
+        primes = [2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73, 79, 83, 89, 97]
+        bad = []
+        n = 0
+        for w in [[3, 0], [4, 0], [3, 2], [4, 2]]:
+            a = w[0] - 3 + w[1] // 2
+            for f in db.smf_newforms.search(
+                    {"family": "K", "weight": w, "aut_rep_type": "G", "level": {"$lte": 97}},
+                    ["label", "level", "dim", "traces", "trace_lambda_p", "trace_lambda_p_square",
+                     "atkin_lehner_eigenvals"]):
+                eps = dict(f.get("atkin_lehner_eigenvals") or [])
+                tl = f.get("trace_lambda_p") or []
+                tq = f.get("trace_lambda_p_square") or []
+                tr = f.get("traces") or []
+                N, d = f["level"], f["dim"]
+                for i, p in enumerate(primes[:len(tl)]):
+                    if N % p or N % (p * p) == 0 or p not in eps or tl[i] is None:
+                        continue
+                    if p > len(tr) or tr[p - 1] is None:
+                        continue
+                    n += 1
+                    if tr[p - 1] != tl[i] + eps[p] * d * p**a:
+                        bad.append((f["label"], p, "a_p"))
+                    if i < len(tq) and tq[i] is not None and tq[i] != -eps[p] * p**a * tr[p - 1] - d * p**(2 * a + 1):
+                        bad.append((f["label"], p, "lambda_p^2"))
+        assert n > 0 and not bad, "bad-prime values off the Roberts-Schmidt relations: %s" % bad[:10]
+
+    def test_space_without_dimensions(self):
+        """
+        A space whose dimensions are not known (cusp_dim NULL, as the
+        paramodular spaces of weight (3,0) at the non-squarefree levels
+        1000-2499) shows '?' for its dimension
+        """
+        self.need_spaces()
+        label = db.smf_newspaces.lucky({"cusp_dim": None}, "label")
+        if label is None:
+            self.skipTest("no space without dimensions")
+        level, wt = label.split(".")[2], ".".join(label.split(".")[3:5])
+        self.check("2/%s/%s/%s/a/" % (label.split(".")[1], level, wt), ["Space of Siegel modular forms", label])
+
+    def test_vector_weight_input(self):
+        """
+        A weight (k,j), a list of them or a range (k1,j)-(k2,j) in the
+        dimension table and the newform search; input that is not of this
+        form is reported as an input error, with the input escaped
+        """
+        self.need_spaces("2.K.87.4.2.a")
+        # 2.K.87.4.2.a decomposes as 20 + 13 + 10 + 31 = 74
+        self.check("?search_type=Dimensions&degree=2&family=K&weight=%283%2C2%29%2C%284%2C2%29&level=85-87",
+                   ["Level 85 86 87", "(3, 2) 16 15 20", "(4, 2) 66 60 74"])
+        self.check("?search_type=Dimensions&degree=2&family=K&weight=%283%2C2%29-%284%2C2%29&level=87",
+                   ["(3, 2) 20", "(4, 2) 74"])
+        self.check("?search_type=List&degree=2&family=K&weight=%283%2C2%29%2C%284%2C2%29&level=87",
+                   ["2.K.87.3.2.a.a", "2.K.87.4.2.a.a"])
+        for bad, msg in [("%28k%2Cj%29", "is not a valid input for"),
+                         ("%28%3Cb%3E4%3C%2Fb%3E%2C2%29", "&lt;b&gt;4&lt;/b&gt;"),
+                         ("%283%2C2%29%2C%284%2C2%29x", "is not a valid input for")]:
+            for st in ["Dimensions", "List", "Spaces"]:
+                data = self.check("?search_type=%s&degree=2&family=K&weight=%s&level=1" % (st, bad), msg)
+                assert "<b>4</b>" not in data
+        self.check("?search_type=Dimensions&degree=2&family=K&weight=%283%2C2%29-%285%2C4%29&level=11",
+                   "must keep j fixed")
