@@ -914,3 +914,111 @@ class SmfTest(LmfdbTest):
             "1 + ? * 2^{-s} + 1080 * 3^{-s}",
             "97740 * 5^{-s}",
         ])
+
+    def test_paramodular_vector_weight_pages(self):
+        """
+        Newform, space and search pages of the paramodular weights (3,2) and
+        (4,2).  At a prime p || N the spin coefficient is a_p = c =
+        lambda_p + eps p^a and lambda_{p^2} = -eps p^a c - p^(2a+1), with
+        a = k - 3 + j/2 (Roberts-Schmidt): for 2.K.11.4.2.a.a (a = 2,
+        eps = +1), lambda_11 = 4488, a_11 = 4609, lambda_{11^2} = -718740;
+        for 2.K.19.3.2.a.a (a = 1, eps = -1), lambda_19 = -950,
+        lambda_{19^2} = -25270
+        """
+        self.need_forms("2.K.11.4.2.a.a")
+        self.check("2/K/11/4.2/a/a/", [
+            "Newform orbit 2.K.11.4.2.a.a",
+            "General type (G)",
+            "4609 * 11^{-s}",
+            "- 92180 * 22^{-s}",  # a_22 = a_2 a_11 = -20 * 4609
+            "4488",
+            "-718740",
+        ])
+        self.need_forms("2.K.19.3.2.a.a")
+        self.check("2/K/19/3.2/a/a/", ["Newform orbit 2.K.19.3.2.a.a", "-950", "-25270"])
+        self.need_forms("2.K.87.4.2.a.c")
+        self.check("2/K/87/4.2/a/c/", [
+            "x^{20} - 60 x^{19} - 559 x^{18}",
+            r"\Z[\lambda_1, \ldots, \lambda_{5}]",
+        ])
+        self.need_spaces("2.K.87.4.2.a")
+        self.check("2/K/87/4.2/a/", [
+            "Space of Siegel modular forms of level 87 and weight (4, 2)",
+            "2.K.87.4.2.a.c",
+        ])
+        self.check("?search_type=List&degree=2&family=K&weight=%284%2C2%29&level=11-13",
+                   ["both matches", "2.K.11.4.2.a.a", "2.K.13.4.2.a.a"])
+        self.check("?search_type=Spaces&degree=2&family=K&weight=%284%2C2%29&level=87",
+                   ["2.K.87.4.2.a", r"\(10\) + \(13\) + \(20\) + \(31\)"])
+        self.check("?search_type=Traces&degree=2&family=K&weight=%284%2C2%29&level=11",
+                   ["2.K.11.4.2.a.a", "4609", "-558175"])
+
+    def test_paramodular_spaces_complete(self):
+        """
+        A paramodular space with num_forms set holds that many stored forms,
+        and the dimensions of its stored cusp forms add up to new_cusp_dim:
+        a space is empty or complete, never partly populated
+        """
+        self.need_spaces()
+        bad = []
+        n = 0
+        for w in [[3, 0], [4, 0], [3, 2], [4, 2]]:
+            forms = {}
+            for f in db.smf_newforms.search({"family": "K", "weight": w},
+                                            ["space_label", "dim", "aut_rep_type", "multiplicity"]):
+                forms.setdefault(f["space_label"], []).append(f)
+            for s in db.smf_newspaces.search({"family": "K", "weight": w, "num_forms": {"$exists": True}},
+                                             ["label", "num_forms", "new_cusp_dim"]):
+                n += 1
+                fs = forms.get(s["label"], [])
+                cusp = sum(f["dim"] * (f.get("multiplicity") or 1) for f in fs if f["aut_rep_type"] in "GPY")
+                if len(fs) != s["num_forms"] or cusp != s["new_cusp_dim"]:
+                    bad.append(s["label"])
+        assert n > 0 and not bad, "partly populated spaces: %s" % bad[:10]
+
+    def test_paramodular_bad_primes(self):
+        """
+        At p || N a form of general type of weight (k,j) has, in traces over
+        its orbit of dimension d, a_p = lambda_p + eps d p^a and
+        lambda_{p^2} = -eps p^a a_p - d p^(2a+1), with a = k - 3 + j/2 and
+        eps its Atkin-Lehner sign at p (Roberts-Schmidt)
+        """
+        self.need_forms()
+        primes = [2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73, 79, 83, 89, 97]
+        bad = []
+        n = 0
+        for w in [[3, 0], [4, 0], [3, 2], [4, 2]]:
+            a = w[0] - 3 + w[1] // 2
+            for f in db.smf_newforms.search(
+                    {"family": "K", "weight": w, "aut_rep_type": "G", "level": {"$lte": 97}},
+                    ["label", "level", "dim", "traces", "trace_lambda_p", "trace_lambda_p_square",
+                     "atkin_lehner_eigenvals"]):
+                eps = dict(f.get("atkin_lehner_eigenvals") or [])
+                tl = f.get("trace_lambda_p") or []
+                tq = f.get("trace_lambda_p_square") or []
+                tr = f.get("traces") or []
+                N, d = f["level"], f["dim"]
+                for i, p in enumerate(primes[:len(tl)]):
+                    if N % p or N % (p * p) == 0 or p not in eps or tl[i] is None:
+                        continue
+                    if p > len(tr) or tr[p - 1] is None:
+                        continue
+                    n += 1
+                    if tr[p - 1] != tl[i] + eps[p] * d * p**a:
+                        bad.append((f["label"], p, "a_p"))
+                    if i < len(tq) and tq[i] is not None and tq[i] != -eps[p] * p**a * tr[p - 1] - d * p**(2 * a + 1):
+                        bad.append((f["label"], p, "lambda_p^2"))
+        assert n > 0 and not bad, "bad-prime values off the Roberts-Schmidt relations: %s" % bad[:10]
+
+    def test_space_without_dimensions(self):
+        """
+        A space whose dimensions are not known (cusp_dim NULL, as the
+        paramodular spaces of weight (3,0) at the non-squarefree levels
+        1000-2499) shows '?' for its dimension
+        """
+        self.need_spaces()
+        label = db.smf_newspaces.lucky({"cusp_dim": None}, "label")
+        if label is None:
+            self.skipTest("no space without dimensions")
+        level, wt = label.split(".")[2], ".".join(label.split(".")[3:5])
+        self.check("2/%s/%s/%s/a/" % (label.split(".")[1], level, wt), ["Space of Siegel modular forms", label])
