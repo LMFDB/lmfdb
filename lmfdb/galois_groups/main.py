@@ -812,4 +812,4 @@ class GaloisStats(StatsDisplay):
 
     @property
     def short_summary(self):
-        return r'The database currently contains %s groups, including all transitive subgroups of $S_n$ (up to conjugacy) for $n \le 47$ and $n \ne 32$.  Here are some <a href="%s">further statistics</a>.' % (comma(self.ngroups), url_for(".statistics"))
+        return r'The database currently contains %s groups, including all transitive subgroups of $S_n$ (up to conjugacy) for $n \le 47$ and $n \ne 32$.  Here are some <a href="%s">further statistics</a>.  <b>Data on constants in Malle\'s conjecture are still being computed and the interface refined.</b>' % (comma(self.ngroups), url_for(".statistics"))
