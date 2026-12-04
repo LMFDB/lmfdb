@@ -202,13 +202,6 @@ class WebGaloisGroup:
         return fr"$c\ X^{{{a}}} \log(X)^{{{b1}}}$ where {c}"
 
     @lazy_attribute
-    def malle_a(self):
-        if self.n() == 1:
-            return "0"
-        else:
-            return f"1/{self._data['malle_ainv']}"
-
-    @lazy_attribute
     def malle_b(self):
         return self._data["malle_b"]
 
