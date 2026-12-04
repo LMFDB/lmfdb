@@ -19,7 +19,6 @@ from lmfdb.utils.search_columns import SearchColumns, LinkCol, ProcessedCol, Mul
 from lmfdb.api import datapage
 from lmfdb.number_fields.web_number_field import modules2string
 from lmfdb.galois_groups import galois_groups_page
-from lmfdb.groups.abstract.main import abstract_group_display_knowl
 from .transitive_group import (
     galois_module_knowl_guts, group_display_short,
     subfield_display, resolve_display, chartable,
