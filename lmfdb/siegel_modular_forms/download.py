@@ -142,6 +142,23 @@ class SMF_download(Downloader):
 
 
 
+    @staticmethod
+    def _qexp_rule(k, j):
+        if j == 0:
+            return ("If T' is the form T(alpha x + beta y, gamma x + delta y), where alpha delta - beta gamma = +-1\n"
+                    "and N | beta, then a(T') = (alpha delta - beta gamma)^k a(T), here with k = %s." % k)
+        return ("The weight is det^%s Sym^%s: a(T) is a polynomial P(x, y) of degree %s, and GL_2 acts by\n"
+                "rho(g) P(x, y) = det(g)^%s P((x, y) g).  If T' = U^t T U with U in GL_2(Z), N | U[0, 1],\n"
+                "then a(T') = rho(U^t) a(T)." % (k, j, j, k))
+
+    @staticmethod
+    def _qexp_coeff_shape(j):
+        if j == 0:
+            return "The coefficient a(T) is a vector of coordinates.  "
+        return ("The coefficient a(T) is a list of %s vectors of coordinates: the coefficients of\n"
+                "x^%s, x^%s y, ..., y^%s in P(x, y)%s.  " % (j + 1, j, j - 1, j,
+                " (for j = 2, P = (x, y) M (x, y)^t for a symmetric matrix M, and\nthe list is M11, 2 M12, M22)" if j == 2 else ""))
+
     def download_qexp(self, label, lang='sage'):
         """
         The stored Fourier coefficients of a newform (tables smf_qexp_reduction and
@@ -157,7 +174,7 @@ class SMF_download(Downloader):
             return abort(404, "No Fourier coefficients stored for %s" % label)
         hecke_nf = db.smf_hecke_nf.lookup(label, ['field_poly', 'hecke_ring_power_basis', 'hecke_ring_numerators', 'hecke_ring_denominators',
                                                   'qexp_order_index', 'qexp_order_numerators', 'qexp_order_denominators', 'qexp_ideal_index', 'qexp_ideal'])
-        level, k = form['level'], form['weight'][0]
+        level, (k, j) = form['level'], form['weight']
         data = []
         for r in db.smf_qexp_reduction.search({'level': level, 'family': form['family']},
                                               ['qf_legendre', 'qf_tag', 'qf_orbit_rep'], sort=['index']):
@@ -200,20 +217,19 @@ and level N = {level}.  It is
 over the positive definite half-integral matrices T = [[a, b/2], [b/2, c]] with N | c.
 Below, [a, b, c] stands for T, and also for the binary quadratic form a x^2 + b x y + c y^2.
 
-If T' is the form T(alpha x + beta y, gamma x + delta y), where alpha delta - beta gamma = +-1
-and N | beta, then a(T') = (alpha delta - beta gamma)^k a(T), here with k = {k}.
+{self._qexp_rule(k, j)}
 fourier_data lists one [T, a(T)] for each class of T under these substitutions, for every
 class with a member [a, b, c] with a + c/N < {self._qexp_box(data, level)}; the coefficient of
 the other members follows from that rule.  (T and its image under a substitution of
 determinant -1 are in general listed separately.)
 
-The coefficient a(T) is a vector of coordinates in the basis basis_data of {ring},
+{self._qexp_coeff_shape(j)}The coordinates are in the basis basis_data of {ring},
 each basis element given as [numerator, denominator], with the numerator the list of
 coefficients of a polynomial in a root nu of the defining polynomial poly_data (constant
 term first).  {norm}
 
-To get a dictionary from [a, b, c] to a(T), as an element of the coefficient field,
-type "F = make_data()".
+To get a dictionary from [a, b, c] to a(T), as an element of the coefficient field
+{"(for j > 0, the list of its j + 1 components)" if j else ""}, type "F = make_data()".
 """
         code = """
 def make_data():
@@ -225,7 +241,10 @@ def make_data():
         K = NumberField(poly, 'nu')
         nu = K.gen()
     basis = [sum(QQ(c) * nu**i for i, c in enumerate(num)) / den for num, den in basis_data]
-    return {tuple(T): sum(c * b for c, b in zip(v, basis)) for T, v in fourier_data}
+    elt = lambda v: sum(c * b for c, b in zip(v, basis))
+    if weight[1] == 0:
+        return {tuple(T): elt(v) for T, v in fourier_data}
+    return {tuple(T): [elt(c) for c in v] for T, v in fourier_data}
 
 """
         explain = "\n".join(" " + line if line else line for line in explain.split("\n"))

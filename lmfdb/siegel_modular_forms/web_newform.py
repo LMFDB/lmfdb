@@ -1907,6 +1907,8 @@ function switch_basis(btype) {
                   r"contains \(\mathcal{O}\) with index \(%s\); they are written in the basis \(1, %s\) of \(\mathcal{O}'\) below. ") % (ring, idx, self._fourier_gamma_names())
             o = r"\(\mathcal{O}'\)"
             O = r"\mathcal{O}'"
+        if self.weight[1]:
+            s += r"Here the coefficients are the components of all the \(a(T)\). "
         if jdx == 1:
             return s + r"They are normalized to generate %s: this determines the form up to a unit of \(%s\)." % (o, O)
         return s + (r"No multiple of the form has coefficients generating %s, as \(I\) is not a principal ideal of \(%s\). "
@@ -1935,6 +1937,29 @@ function switch_basis(btype) {
         if self._fourier_ring is None:
             return self._elt(coeff)
         return sum(c * g for c, g in zip(coeff, self._fourier_ring[1]))
+
+    def _coeff_tex(self, coeff):
+        """TeX of a stored coefficient: an element of the coefficient field, or for weight
+        det^k Sym^j (j > 0) the column of its j + 1 components (the coefficients of x^j, x^(j-1) y,
+        ..., y^j of the polynomial P(x, y))."""
+        if self.weight[1] == 0:
+            return latex(self._fourier_elt(coeff))
+        return r"\begin{pmatrix} %s \end{pmatrix}" % r" \\ ".join(latex(self._fourier_elt(c)) for c in coeff)
+
+    @lazy_attribute
+    def fourier_vector_note(self):
+        """For weight det^k Sym^j, j > 0: how a coefficient is written (empty for scalar weight)."""
+        k, j = self.weight
+        if j == 0:
+            return ""
+        mons = [("x^{%d}" % (j - i) if j - i > 1 else ("x" if j - i == 1 else "")) + ("y^{%d}" % i if i > 1 else ("y" if i == 1 else "")) for i in range(j + 1)]
+        return (r"The weight is \(\det^{%d} \mathrm{Sym}^{%d}\), realized on the polynomials \(P(x, y)\) of degree %d with "
+                r"\(\rho(g) P(x, y) = \det(g)^{%d} P((x, y)\, g)\); a coefficient \(a(T)\) is shown as the column of the "
+                r"coefficients of \(%s\) in \(P\)%s.  For \(U \in \mathrm{GL}_2(\mathbb{Z})\) with \(N \mid U_{12}\), "
+                r"\(a(U^t T U) = \rho(U^t)\, a(T)\).") % (
+                    k, j, j, k, ", ".join(mons),
+                    r" (for \(j = 2\), \(P = (x, y)\, M (x, y)^t\) for the symmetric matrix \(M = a(T)\), "
+                    r"so the column is \(M_{11}, 2M_{12}, M_{22}\))" if j == 2 else "")
 
     def fourier_order_basis(self):
         """A table giving the basis 1, gamma_1, ... of O' in terms of the basis of the coefficient ring."""
@@ -2081,11 +2106,12 @@ function switch_basis(btype) {
         return self._qexp_fit(render, min(self.short_qexp_bound, self.QEXP_MMAX))
 
     # ------------------------------------------------------------------ coefficient lookup
-    def _class_value(self, key, sign):
-        """a(T) for T in the class key = (qf_legendre, qf_tag) with sign s (reduce_signed), as a
-        coordinate list, and the stored representative; (None, None) if the class is not stored"""
-        from .qexp_reduction import reduce_signed
-        N, k = self.level, self.weight[0]
+    def _class_value(self, key, sign, t=None):
+        """a(T) for T = t = (a, b, m) in the class key = (qf_legendre, qf_tag) with sign s
+        (reduce_signed), as a coordinate list (for weight det^k Sym^j, j > 0, the list of its j + 1
+        components), and the stored representative; (None, None) if the class is not stored"""
+        from .qexp_reduction import reduce_signed, class_transform, act
+        N, (k, j) = self.level, self.weight
         legendre, tag = [int(x) for x in key[0]], [int(x) for x in key[1]]
         rep = db.smf_qexp_reduction.lucky({'level': N, 'family': self.family, 'qf_legendre': legendre, 'qf_tag': tag},
                                           ['qf_orbit_rep', 'index'])
@@ -2093,6 +2119,11 @@ function switch_basis(btype) {
         if rep is None or c is None:
             return None, None
         r = rep['qf_orbit_rep']
+        if j > 0:
+            U = class_transform(t, (r[0], r[1], r[2] // N), N)
+            if U is None:
+                return None, None
+            return act(c, U, k, j), r
         _, _, sr = reduce_signed((r[0], r[1], r[2] // N), N)
         sr = sr or 1
         if sign == 0:
@@ -2115,11 +2146,11 @@ function switch_basis(btype) {
             out['error'] = "The form is not positive definite, so a(T) = 0 for a cusp form."
         else:
             qf, tag, sign = reduce_signed((a, b, c // N), N)
-            v, rep = self._class_value((qf, tag), sign)
+            v, rep = self._class_value((qf, tag), sign, (a, b, c // N))
             if v is None:
                 out['error'] = "This coefficient is not stored: its class has no representative with a + c/N < %s." % (self.fourier_prec or 16)
             else:
-                out['value'] = latex(self._fourier_elt(v))
+                out['value'] = self._coeff_tex(v)
                 out['rep'] = rep
         return out
 
@@ -2149,7 +2180,7 @@ function switch_basis(btype) {
             v = coeffs.get((tuple(q['qf_legendre']), tuple(q['qf_tag'])))
             if v is not None:
                 a, b, c = q['qf_orbit_rep']
-                rows.append((b * b - 4 * a * c, q['qf_orbit_rep'], latex(self._fourier_elt(v))))
+                rows.append((b * b - 4 * a * c, q['qf_orbit_rep'], self._coeff_tex(v)))
         return rows, err
 
     @lazy_attribute
@@ -2178,7 +2209,7 @@ function switch_basis(btype) {
             coeff = coeffs.get((tuple(q['qf_legendre']), tuple(q['qf_tag'])))
             if coeff is None:
                 continue
-            fourier_coefficient.append([q['qf_orbit_rep'], latex(self._fourier_elt(coeff))])
+            fourier_coefficient.append([q['qf_orbit_rep'], self._coeff_tex(coeff)])
         return fourier_coefficient
 
 
