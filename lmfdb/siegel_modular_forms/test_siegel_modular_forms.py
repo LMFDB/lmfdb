@@ -1647,3 +1647,20 @@ class SmfTest(LmfdbTest):
             data = self.check("?search_type=List&label=%s&showcol=self_twist.inner_twist_count.is_twist_minimal" % f["label"],
                               ["Self-twists", "Inner twists", "Twist minimal", f["label"]])
             assert str(abs(f["self_twist_discs"][0])) in data
+
+    def test_oldspace_decomposition(self):
+        """
+        The old subspace of S_{5,0}(K(123)), 123 = 3 * 41: each newform of level
+        41 of general type occurs floor((1+2)^2/4) = 2 times (paramodular vectors
+        of level 3 in an unramified generic representation), each Saito-Kurokawa
+        lift once; 5*2 + 10*1 = 20 = dim S_{5,0}^old(K(123)).  At 1012 = 4*253 the
+        old dimensions are not all computed, so the decomposition is not shown
+        """
+        self.need_spaces("2.K.123.5.0.a")
+        self.check("2/K/123/5.0/a/", [
+            "into lower level spaces",
+            "S_{5,0}^{\\mathrm{new}}(K(41))_{\\mathrm{G}}\\) \\(^{\\oplus 2}",   # tags stripped
+            "S_{5,0}^{\\mathrm{new}}(K(41))_{\\mathrm{P}}\\) \\(^{\\oplus 1}",
+        ])
+        self.need_spaces("2.K.1012.3.0.a")
+        self.check("2/K/1012/3.0/a/", ["The decomposition is not available"])
