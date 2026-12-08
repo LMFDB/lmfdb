@@ -205,8 +205,9 @@ class SMF_download(Downloader):
             norm = ("The newform is scaled by a rational number so that the coordinates of its Fourier\n"
                     "coefficients in basis_data are coprime integers, the first nonzero coordinate at the\n"
                     "index of least discriminant being positive.  This determines it up to sign only: the\n"
-                    "finer normalization by an element of the coefficient field needs the maximal order of\n"
-                    "the field, which is not known.")
+                    "finer normalization by an element of the coefficient field needs the ring of integers,\n"
+                    "the class group and the units of the field, which were not computed (the class group\n"
+                    "and units are computed under GRH, within 24 hours).")
         elif ideal_index == 1:
             norm = ("The newform is normalized so that its Fourier coefficients generate %s,\n"
                     "which determines it up to a unit of %s." % (o, o))

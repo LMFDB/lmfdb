@@ -1913,7 +1913,8 @@ function switch_basis(btype) {
         if rational_only:
             return s + (r"They are scaled by a rational number so that their coordinates in the basis of the %s are coprime integers, "
                         r"the first nonzero coordinate at the index of least discriminant being positive: this determines the form up to sign. "
-                        r"The finer normalization by an element of the coefficient field needs the maximal order of the field, which is not known.") % ring
+                        r"The finer normalization by an element of the coefficient field needs the ring of integers, the class group and the units of the field, "
+                        r"which were not computed (the class group and units are computed under GRH, within 24 hours).") % ring
         if jdx == 1:
             return s + r"They are normalized to generate %s: this determines the form up to a unit of \(%s\)." % (o, O)
         return s + (r"No multiple of the form has coefficients generating %s, as \(I\) is not a principal ideal of \(%s\). "
