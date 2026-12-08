@@ -20,7 +20,7 @@ from lmfdb.utils import (
     SubsetBox, ParityMod, CountBox,
     StatsDisplay, proportioners, totaler, integer_divisors,
     redirect_no_cache)
-from psycodict.utils import range_formatter
+from psycodict.utils import range_formatter, SearchParsingError
 from lmfdb.utils.search_parsing import search_parser
 from lmfdb.utils.interesting import interesting_knowls
 from lmfdb.utils.search_columns import SearchColumns, LinkCol, MathCol, ProcessedCol, MultiProcessedCol, ColGroup, SpacerCol
@@ -913,7 +913,21 @@ def newform_parse(info, query):
             parse_ints(info, query, 'dim', qfield='relative_dim', name="Dimension")
         else:
             parse_ints(info, query, 'dim', name="Dimension")
-    
+    check_columns(query, db.smf_newforms)
+
+
+def check_columns(query, table):
+    """Searching on a column the Siegel tables do not have (the parsers come from the classical
+    pages: CM/RM, inner twists, projective image, analytic conductor, ...) is an input error, not a
+    database error."""
+    cols = set(table.search_cols) | {'id'}
+    bad = sorted(k for k in query if not k.startswith('_') and not k.startswith('$') and k not in cols)
+    if bad:
+        msg = "Searching by %s is not available for Siegel modular forms"
+        flash_error(msg, ", ".join(bad))
+        raise SearchParsingError(msg % ", ".join(bad))
+
+
 def newspace_parse(info, query):
     for key, display in newform_only_fields.items():
         if key in info:
@@ -938,6 +952,7 @@ def newspace_parse(info, query):
         if 'num_forms' not in query and info.get('all_spaces') != 'yes':
             # Don't show spaces that only include dimension data but no newforms (Nk2 > 4000, nontrivial character)
             query['num_forms'] = {'$exists':True}
+    check_columns(query, db.smf_newspaces)
 
 def _trace_col(i):
     return ProcessedCol("traces", None, rf"$a_{{{nth_prime(i+1)}}}$", lambda tdisp:\
@@ -1584,12 +1599,11 @@ class SMFSearchArray(SearchArray):
         ('dim', 'dimension', ['dim', 'level', 'weight']),
         ('relative_dim', 'relative dimension', ['relative_dim', 'level', 'weight']),
         ('analytic_rank', 'analytic rank', ['analytic_rank', 'level', 'weight']),
-        ('hecke_ring_index_factorization', 'coeff ring index', ['hecke_ring_index', 'level', 'weight']),
     ]
     for name, disp, sord in _sort:
         if 'char_orbit_index' not in sord:
             sord.append('char_orbit_index')
-    _sort_spaces = _sort[:-4]
+    _sort_spaces = _sort[:-3]       # dim, relative_dim, analytic_rank: newforms only
     _sort_spaces += [('cusp_dim', 'dim. cusp', ['cusp_dim','level'])]
     _sort_forms = [(name, disp, sord + ['dim', 'hecke_orbit']) for (name, disp, sord) in _sort]
     sorts = {'List': _sort_forms,
@@ -1743,13 +1757,6 @@ class SMFSearchArray(SearchArray):
             example='500-1000',
             example_span='500-1000')
 
-        coefficient_ring_index = TextBox(
-            name='hecke_ring_index',
-            label='Coefficient ring index',
-            knowl='mf.siegel.coefficient_ring',
-            example='1',
-            example_span='1, 2-4')
-
         hecke_ring_generator_nbound = TextBox(
             name='hecke_ring_generator_nbound',
             label='Coefficient ring gens.',
@@ -1795,14 +1802,14 @@ class SMFSearchArray(SearchArray):
             [level_primes, character],
             [char_order, char_primitive],
             [dim, coefficient_field],
-            [coefficient_ring_index, hecke_ring_generator_nbound],
+            [hecke_ring_generator_nbound],
             [results, Nk2],
             [aut_type]
 ]
         self.refine_array = [
             [degree, family, level, weight],
             [level_primes, character, char_primitive, char_order, coefficient_field],
-            [coefficient_ring_index, hecke_ring_generator_nbound, Nk2, dim, aut_type]
+            [hecke_ring_generator_nbound, Nk2, dim, aut_type]
         ]
         self.space_array = [
             [degree, family, level, weight, Nk2],
