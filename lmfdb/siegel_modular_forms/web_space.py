@@ -7,7 +7,7 @@ from sage.all import ZZ
 from sage.databases.cremona import cremona_letter_code
 from lmfdb.number_fields.web_number_field import nf_display_knowl, cyclolookup, rcyclolookup
 from lmfdb.utils import (
-    display_knowl, web_latex, coeff_to_power_series,
+    display_knowl,
     web_latex_factored_integer, prop_int_pretty)
 from flask import url_for
 
@@ -203,8 +203,10 @@ def convert_spacelabel_from_conrey(spacelabel_conrey):
 
 
 def trace_expansion_generic(space, prec_max=10):
-    prec = min(len(space.traces)+1, prec_max)
-    return web_latex(coeff_to_power_series([0] + space.traces[:prec-1],prec=prec),enclose=True)
+    """The trace form of the space as a Dirichlet series sum Tr(a_n) n^(-s) (smf_newspaces.traces:
+    the traces of the coefficients of the spin L-functions of its newforms), as on newform pages."""
+    from lmfdb.siegel_modular_forms.web_newform import raw_typeset_lfunc   # web_newform imports this module
+    return raw_typeset_lfunc([[0]] + [[int(x)] for x in space.traces[:prec_max - 1]])   # index n: a_n (a_0 = 0)
 
 
 class DimGrid():
@@ -294,12 +296,14 @@ class WebNewformSpace():
 #        self.char_conrey = self.conrey_indexes[0]
 #        self.char_conrey_str = r'\chi_{%s}(%s,\cdot)' % (self.level, self.char_conrey)
         self.newforms = list(db.smf_newforms.search({'space_label':self.label}, projection=2))
-        self.newforms = sorted(self.newforms, key=lambda f : (aut_rep_type_sort_key(f['aut_rep_type']), f['dim']))
+        self.newforms = sorted(self.newforms, key=lambda f : (aut_rep_type_sort_key(f['aut_rep_type']), f['dim'], f.get('hecke_orbit', 0)))
 #        oldspaces = db.mf_subspaces.search({'label':self.label, 'sub_level':{'$ne':self.level}}, ['sub_level', 'sub_char_orbit_index', 'sub_conrey_indexes', 'sub_mult'])
 #        self.oldspaces = [(old['sub_level'], old['sub_char_orbit_index'], old['sub_conrey_indexes'][0], old['sub_mult']) for old in oldspaces]
         self.dim_grid = DimGrid.from_db(data)
 #        self.plot =  db.mf_newspace_portraits.lookup(self.label, projection = "portrait")
-        self.is_display_decomp = (self.cusp_dim > 0) or (getattr(self, 'total_dim', 0) > 0)
+        # psycodict leaves out NULL columns: the dimensions of 567 spaces (levels >= 1000) are not computed
+        self.cusp_dim = data.get('cusp_dim')
+        self.is_display_decomp = ((self.cusp_dim or 0) > 0) or ((data.get('total_dim') or 0) > 0)
 
         # Properties
         self.properties = [('Label',self.label)]
@@ -319,7 +323,7 @@ class WebNewformSpace():
             ('Character orbit', '%s.%s' % (self.level, self.char_orbit_label)),
 #            ('Rep. character', '$%s$' % self.char_conrey_str),
             ('Character field',r'$\Q%s$' % ('' if self.char_degree==1 else r'(\zeta_{%s})' % self.char_order)),
-            ('Dimension', prop_int_pretty(self.cusp_dim)),
+            ('Dimension', prop_int_pretty(self.cusp_dim) if self.cusp_dim is not None else 'not computed'),
         ]
         if self.num_forms is not None:
             self.properties.append(('Newform subspaces', prop_int_pretty(self.num_forms)))

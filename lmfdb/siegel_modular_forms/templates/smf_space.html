@@ -89,13 +89,39 @@
 
 {% endif %}
 
-{% if space.trivial_character and space.new_cusp_dim > 0 and space.ALdims %}
+{% if space.trivial_character and (space.new_cusp_dim or 0) > 0 and space.ALdims %}
 <p>The following table gives the dimensions of the cuspidal new subspaces with specified eigenvalues for the {{ KNOWL('mf.siegel.atkin-lehner',title='Atkin-Lehner operators') }}{% if space.factored_level %} and the {{ KNOWL('mf.siegel.fricke',title='Fricke involution') }}{% endif %}.</p>
 
 {{ space.ALdim_table() | safe }}
 {% endif %}
 
 {% if space.is_display_decomp %}
+
+{% if space.has_trace_form and space.traces %}
+<script>
+function show_qexp(qstyle) {
+    $('.smalloutput').hide();
+    $('.mediumoutput').hide();
+    $('.'+qstyle).show();
+    return false;
+  }
+</script>
+<h2 id="qexp-anchor"> {{ KNOWL('mf.siegel.trace_form', title='Trace form') }} </h2>
+<form id="qexp">
+  <table><tr><td>
+  <div class="smalloutput">
+    <span>\(L_{\rm spin}(\operatorname{Tr}(S),s)\) = {{ space.trace_expansion(prec_max=10) | safe }}</span>
+  </div>
+  <div class="mediumoutput nodisplay">
+    <span>\(L_{\rm spin}(\operatorname{Tr}(S),s)\) = {{ space.trace_expansion(prec_max=100) | safe }}</span>
+  </div></td></tr></table>
+  <p style="padding-left: 1ch;">
+    <a onclick="show_qexp('mediumoutput'); return false" href="#" class="mediumoutput nodisplay">Show fewer terms</a>
+    <a onclick="show_qexp('smalloutput'); return false" href="#" class="smalloutput">Show more terms</a>
+  </p>
+</form>
+<p>The sum of the {{ KNOWL('lfunction.dirichlet_series', title='Dirichlet series') }} of the spin \(L\)-functions of the newforms of the space, with multiplicity.</p>
+{% endif %}
 
 {% if space.dim_grid.has_eis_dim() %}
 
