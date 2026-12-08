@@ -1599,11 +1599,12 @@ class SMFSearchArray(SearchArray):
         ('dim', 'dimension', ['dim', 'level', 'weight']),
         ('relative_dim', 'relative dimension', ['relative_dim', 'level', 'weight']),
         ('analytic_rank', 'analytic rank', ['analytic_rank', 'level', 'weight']),
+        ('hecke_ring_index', 'coeff ring index', ['hecke_ring_index', 'level', 'weight']),
     ]
     for name, disp, sord in _sort:
         if 'char_orbit_index' not in sord:
             sord.append('char_orbit_index')
-    _sort_spaces = _sort[:-3]       # dim, relative_dim, analytic_rank: newforms only
+    _sort_spaces = _sort[:-4]       # dim, relative_dim, analytic_rank, hecke_ring_index: newforms only
     _sort_spaces += [('cusp_dim', 'dim. cusp', ['cusp_dim','level'])]
     _sort_forms = [(name, disp, sord + ['dim', 'hecke_orbit']) for (name, disp, sord) in _sort]
     sorts = {'List': _sort_forms,
@@ -1757,6 +1758,13 @@ class SMFSearchArray(SearchArray):
             example='500-1000',
             example_span='500-1000')
 
+        coefficient_ring_index = TextBox(
+            name='hecke_ring_index',
+            label='Coefficient ring index',
+            knowl='mf.siegel.coefficient_ring',
+            example='1',
+            example_span='1, 2-4')
+
         hecke_ring_generator_nbound = TextBox(
             name='hecke_ring_generator_nbound',
             label='Coefficient ring gens.',
@@ -1802,14 +1810,14 @@ class SMFSearchArray(SearchArray):
             [level_primes, character],
             [char_order, char_primitive],
             [dim, coefficient_field],
-            [hecke_ring_generator_nbound],
+            [coefficient_ring_index, hecke_ring_generator_nbound],
             [results, Nk2],
             [aut_type]
 ]
         self.refine_array = [
             [degree, family, level, weight],
             [level_primes, character, char_primitive, char_order, coefficient_field],
-            [hecke_ring_generator_nbound, Nk2, dim, aut_type]
+            [coefficient_ring_index, hecke_ring_generator_nbound, Nk2, dim, aut_type]
         ]
         self.space_array = [
             [degree, family, level, weight, Nk2],
