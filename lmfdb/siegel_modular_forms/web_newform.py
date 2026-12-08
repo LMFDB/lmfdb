@@ -1896,6 +1896,7 @@ function switch_basis(btype) {
         if P is None:
             return ""
         idx = getattr(self, 'fourier_order_index', None) or 1
+        rational_only = getattr(self, 'fourier_ideal_index', None) is None    # no maximal order of the field
         jdx = getattr(self, 'fourier_ideal_index', None) or 1
         ring = display_knowl('mf.siegel.coefficient_ring', title='coefficient ring')
         s = r"The coefficients \(a(T)\) with \(T = [a, b, c]\), \(a + c/N \lt %s\), are stored. " % P
@@ -1909,6 +1910,10 @@ function switch_basis(btype) {
             O = r"\mathcal{O}'"
         if self.weight[1]:
             s += r"Here the coefficients are the components of all the \(a(T)\). "
+        if rational_only:
+            return s + (r"They are scaled by a rational number so that their coordinates in the basis of the %s are coprime integers, "
+                        r"the first nonzero coordinate at the index of least discriminant being positive: this determines the form up to sign. "
+                        r"The finer normalization by an element of the coefficient field needs the maximal order of the field, which is not known.") % ring
         if jdx == 1:
             return s + r"They are normalized to generate %s: this determines the form up to a unit of \(%s\)." % (o, O)
         return s + (r"No multiple of the form has coefficients generating %s, as \(I\) is not a principal ideal of \(%s\). "
