@@ -43,6 +43,23 @@ Installation
    [here](https://doc.sagemath.org/html/en/installation/source.html#building-the-notebook-with-ssl-support),
    respectively.
 
+ * Alternatively, install a prebuilt Sage from conda-forge, which needs no
+   compilation.  With [Miniforge](https://conda-forge.org/download/) installed,
+   in the `lmfdb/` directory:
+
+   ```
+   conda create -n sage sage
+   conda activate sage
+   pip install -r requirements.txt
+   ```
+
+   and skip the next step.  Activate the environment whenever you work on the
+   LMFDB.  Recent conda-forge builds of Sage have a `sage` command without the
+   `-python` and `-pip` options used below; in the activated environment,
+   `python` and `pip` are Sage's own, so use `python start-lmfdb.py --debug`
+   where these instructions say `sage -python start-lmfdb.py --debug`.
+   `./test.sh` and `./codestyle.sh` find the right command themselves.
+
  * Install dependencies.  This requires you to have write access to the
    Sage installation directory, so should be no problem on a personal
    machine, but if you are using a system-wide Sage install on a shared
@@ -128,6 +145,9 @@ Running
    ```
    sage -python start-lmfdb.py --debug
    ```
+
+   (With Sage from conda-forge, run `python start-lmfdb.py --debug` in the
+   activated environment.)
 
  * The effect of the (optional) --debug is that you will be running
    with the beta flag switched on as at dev.lmfdb.org, and also that
@@ -297,31 +317,24 @@ Code development and sharing your work
 LMFDB On Windows
 ================
 
-We do not recommend attempting to run LMFDB from within the Sage virtual image.
-For anyone who would like to attempt it, the following steps should theoretically work.
+Sage does not run natively on Windows, but the LMFDB runs well in the Windows
+Subsystem for Linux (WSL2).  Alternatively, a Codespace (see the top of this
+file) needs no local installation at all.
 
- * Download `VirtualBox` and the Sage appliance, following the instructions [here](https://wiki.sagemath.org/SageAppliance).
+ * In a PowerShell run as administrator:
 
- * The default Sage appliance does not have enough space to install LMFDB's prerequisites.  Moreover, the default
-   file type (vmdk) installed by `VirtualBox` does not support resizing.  You will need to
-   increase the available space by cloning into a vdi file, increasing the space and cloning back, following the
-   instructions [here](https://stackoverflow.com/questions/11659005/how-to-resize-a-virtualbox-vmdk-file) and
-   [here](https://www.howtogeek.com/124622/how-to-enlarge-a-virtual-machines-disk-in-virtualbox-or-vmware/).  We had
-   trouble at this stage: make sure to keep the .ova file in case you screw up your virtual image.
+   ```
+   wsl --install -d Ubuntu-24.04
+   ```
 
- * The resulting disk image needs to be repartitioned to make the space available.  Unfortunately, the Sage appliance
-   does not include gparted, the linux partition editor.  So, you'll need to install gparted into the appliance
-   (perhaps following instructions [here](https://gembuls.wordpress.com/2011/02/12/how-to-install-epel-repository-on-centos/))
-   and use it to repartition.
+   then restart Windows and create your Linux user when Ubuntu first starts.
 
- * You now need to set up port forwarding so that the sage appliance can use the ports 37777 and 37010 used by lmfdb.
-   See Section 6.3.1 [here](https://www.virtualbox.org/manual/ch06.html).
+ * In the Ubuntu terminal, install Sage from conda-forge and the LMFDB's
+   dependencies as described under [Installation](#installation).  Clone the
+   repository into your Linux home directory (for example `~/lmfdb`) rather
+   than under `/mnt/c`: from WSL, files on the Windows drive are much slower
+   to access.
 
- * Clone the LMFDB git repository into your host OS, and set up shared folders so that you can access
-   the LMFDB code from within the Sage appliance.  See the [Sage instructions](https://wiki.sagemath.org/SageAppliance) for how to share folders.
-
- * Now you need to run ssh-keygen within the Sage appliance and e-mail the result to Harald Schilly, Jonathan Bober or John Cremona (see above).
-   Since copy-and-paste can be tricky from inside the virtual image, we suggest writing to a file shared by the host OS.
-
- * The instructions for Linux/OS X should now work.  You should be able to run `sage -python start-lmfdb.py` within the Sage appliance,
-   and access the resulting website from your host OS' web browser.
+ * A server started in WSL is reachable from a Windows browser at
+   http://localhost:37777/.  To edit the code from Windows, install the WSL
+   extension of VS Code and run `code .` in `~/lmfdb`.
