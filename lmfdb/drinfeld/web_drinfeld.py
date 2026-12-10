@@ -64,7 +64,7 @@ def module_points_tex(module_points_str):
 def height_tex(height, rank):
     s = "$%s$" % height
     if height == 1 and rank > 1:
-        s += " (%s)" % display_knowl("drinfeld.ordinary", "ordinary")
+        s += " (%s)" % display_knowl("drinfeld.height", "ordinary")
     elif height == rank:
         s += " (%s)" % display_knowl("drinfeld.supersingular", "supersingular")
     return s
@@ -118,11 +118,11 @@ class DrinfeldBase(WebObj):
 
 
 class WebDrinfeldIsogenyClass(DrinfeldBase):
-    table = db.drinfeld_isog
+    table = db.drinfeld_fq_isog
 
     @lazy_attribute
     def modules(self):
-        return list(db.drinfeld_modules.search(
+        return list(db.drinfeld_fq_isom.search(
             {"isogeny_label": self.label},
             ["label", "ore_poly", "ore_poly_str", "automorphisms", "module_points_str"],
             sort=["ore_poly"]))
@@ -159,7 +159,7 @@ class WebDrinfeldIsogenyClass(DrinfeldBase):
 
     @lazy_attribute
     def weighted_size_tex(self):
-        q = QQ(self.weighted_size_Q)
+        q = QQ(self.weighted_size_rational)
         if q.denominator() == 1:
             return str(q)
         return r"\frac{%s}{%s}" % (q.numerator(), q.denominator())
@@ -167,6 +167,16 @@ class WebDrinfeldIsogenyClass(DrinfeldBase):
     @lazy_attribute
     def height_tex(self):
         return height_tex(self.height, self.rank)
+
+    @lazy_attribute
+    def model_links(self):
+        """
+        Links to the isogeny classes over subfields that base change to this one;
+        models over fields outside the database's range are shown as plain labels.
+        """
+        models = self.primitive_models or []
+        present = set(db.drinfeld_fq_isog.search({"label": {"$in": models}}, "label")) if models else set()
+        return ['<a href="%s">%s</a>' % (url_for_label(x), x) if x in present else x for x in models]
 
     @lazy_attribute
     def title(self):
@@ -197,11 +207,11 @@ class WebDrinfeldIsogenyClass(DrinfeldBase):
 
 
 class WebDrinfeldModule(DrinfeldBase):
-    table = db.drinfeld_modules
+    table = db.drinfeld_fq_isom
 
     @lazy_attribute
     def isogeny_class(self):
-        return db.drinfeld_isog.lookup(self.isogeny_label)
+        return db.drinfeld_fq_isog.lookup(self.isogeny_label)
 
     @lazy_attribute
     def ore_poly_tex(self):

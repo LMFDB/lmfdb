@@ -2,7 +2,7 @@
 
 {% block content %}
 
-<h2> {{ KNOWL('drinfeld.definition', 'Drinfeld module') }} </h2>
+<h2> {{ KNOWL('drinfeld.drinfeld_module', 'Drinfeld module') }} </h2>
 
 <p>
   The Drinfeld $\F_{ {{ obj.q }} }[T]$-module $\phi$ of {{ KNOWL('drinfeld.rank', 'rank') }} ${{ obj.rank }}$
@@ -15,11 +15,11 @@
 <table>
   <tr><td>{{ KNOWL('drinfeld.base_field', 'Base field') }}:</td><td>$L = {{ obj.L_tex }}$, of degree $n = {{ obj.n }}$ over $\F_q = {{ obj.Fq_tex }}$</td></tr>
   <tr><td>{{ KNOWL('drinfeld.rank', 'Rank') }}:</td><td>${{ obj.rank }}$</td></tr>
-  <tr><td>{{ KNOWL('drinfeld.structure_map', '$\\gamma(T)$') }}:</td><td>${{ obj.gamma_tex }}$</td></tr>
+  <tr><td>{{ KNOWL('drinfeld.a_characteristic', '$\\gamma(T)$') }}:</td><td>${{ obj.gamma_tex }}$</td></tr>
   <tr><td>{{ KNOWL('drinfeld.a_characteristic', 'Characteristic') }}:</td><td>$\mathfrak{p} = ({{ obj.char_poly_tex }})$, of degree ${{ obj.char_degree }}$</td></tr>
   <tr><td>{{ KNOWL('drinfeld.height', 'Height') }}:</td><td>{{ obj.height_tex | safe }}</td></tr>
-  <tr><td>{{ KNOWL('drinfeld.isogeny_class', 'Isogeny class') }}:</td><td><a href="{{ url_for('.by_label', label=obj.isogeny_label) }}">{{ obj.isogeny_label }}</a></td></tr>
-  <tr><td>{{ KNOWL('drinfeld.frobenius_charpoly', 'Frobenius polynomial') }}:</td><td>${{ obj.frob_poly_tex }}$</td></tr>
+  <tr><td>{{ KNOWL('drinfeld.isogeny', 'Isogeny class') }}:</td><td><a href="{{ url_for('.by_label', label=obj.isogeny_label) }}">{{ obj.isogeny_label }}</a></td></tr>
+  <tr><td>{{ KNOWL('drinfeld.frobenius_polynomial', 'Frobenius polynomial') }}:</td><td>${{ obj.frob_poly_tex }}$</td></tr>
 </table>
 
 {% if obj.generators %}
@@ -28,7 +28,7 @@
 </p>
 {% endif %}
 
-<h2> {{ KNOWL('drinfeld.automorphism_group', 'Automorphism group') }} </h2>
+<h2> {{ KNOWL('drinfeld.automorphism', 'Automorphism group') }} </h2>
 
 <p>$\mathrm{Aut}_L(\phi) \cong {{ obj.aut_tex }}$, of order ${{ obj.automorphisms }}$.</p>
 
@@ -43,7 +43,7 @@
   {% endfor %}
 </ul>
 
-<h2> {{ KNOWL('drinfeld.rational_points', 'Rational points') }} </h2>
+<h2> {{ KNOWL('drinfeld.module_of_points', 'Rational points') }} </h2>
 
 <p>As an $\F_q[T]$-module, $\phi(L) \cong {{ obj.module_points_tex }}$.</p>
 

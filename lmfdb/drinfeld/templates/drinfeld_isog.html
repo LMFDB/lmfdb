@@ -2,11 +2,11 @@
 
 {% block content %}
 
-<h2> {{ KNOWL('drinfeld.isogeny_class', 'Isogeny class') }} </h2>
+<h2> {{ KNOWL('drinfeld.isogeny', 'Isogeny class') }} </h2>
 
 <p>
-  {{ KNOWL('drinfeld.definition', 'Drinfeld') }} $\F_{ {{ obj.q }} }[T]$-modules of {{ KNOWL('drinfeld.rank', 'rank') }} ${{ obj.rank }}$
-  over $L = {{ obj.L_tex }}$ with {{ KNOWL('drinfeld.frobenius_charpoly', 'Frobenius polynomial') }}
+  {{ KNOWL('drinfeld.drinfeld_module', 'Drinfeld') }} $\F_{ {{ obj.q }} }[T]$-modules of {{ KNOWL('drinfeld.rank', 'rank') }} ${{ obj.rank }}$
+  over $L = {{ obj.L_tex }}$ with {{ KNOWL('drinfeld.frobenius_polynomial', 'Frobenius polynomial') }}
 </p>
 <p align="center">$f(X) = {{ obj.frob_poly_tex }}$</p>
 
@@ -16,7 +16,7 @@
   <tr><td>{{ KNOWL('drinfeld.base_field', 'Base field') }}:</td><td>$L = {{ obj.L_tex }}$, of degree $n = {{ obj.n }}$ over $\F_q = {{ obj.Fq_tex }}$</td></tr>
   <tr><td>{{ KNOWL('drinfeld.rank', 'Rank') }}:</td><td>${{ obj.rank }}$</td></tr>
   <tr><td>{{ KNOWL('drinfeld.a_characteristic', 'Characteristic') }}:</td><td>$\mathfrak{p} = ({{ obj.char_poly_tex }})$, of degree ${{ obj.char_degree }}$, with $m = [L : \F_q[T]/\mathfrak{p}] = {{ obj.m }}$</td></tr>
-  <tr><td>{{ KNOWL('drinfeld.structure_map', '$\\gamma(T)$') }}:</td><td>
+  <tr><td>{{ KNOWL('drinfeld.a_characteristic', '$\\gamma(T)$') }}:</td><td>
     {% if obj.possible_gamma|length == 1 %}
     ${{ obj.possible_gamma_tex }}$
     {% else %}
@@ -30,13 +30,16 @@
   <tr><td>{{ KNOWL('drinfeld.endomorphism_algebra', 'Endomorphism algebra') }}:</td><td>
     {% if obj.commutative_endomorphisms %}commutative{% else %}noncommutative{% endif %}
   </td></tr>
-  <tr><td>{{ KNOWL('drinfeld.geometric_extension_degree', 'Geometric extension degree') }}:</td><td>
-    ${{ obj.geometric_extension_degree }}$
-    {% if obj.geometric_extension_degree == 1 %}
+  <tr><td>{{ KNOWL('drinfeld.endomorphism_ring', 'Geometric extension degree') }}:</td><td>
+    ${{ obj.abs_endomorphisms_deg }}$
+    {% if obj.abs_endomorphisms_deg == 1 %}
     (all geometric endomorphisms are defined over $L$)
     {% else %}
-    (all geometric endomorphisms are defined over $\F_{ {{ obj.q }}^{ {{ obj.n * obj.geometric_extension_degree }} } }$)
+    (all geometric endomorphisms are defined over $\F_{ {{ obj.q }}^{ {{ obj.n * obj.abs_endomorphisms_deg }} } }$)
     {% endif %}
+  </td></tr>
+  <tr><td>{{ KNOWL('drinfeld.primitive', 'Primitive') }}:</td><td>
+    {% if obj.primitive %}yes{% else %}no, a {{ KNOWL('drinfeld.base_change', 'base change') }} of {{ obj.model_links | join(', ') | safe }}{% endif %}
   </td></tr>
 </table>
 
@@ -50,16 +53,16 @@
 
 <p>
   This isogeny class contains ${{ obj.size }}$ isomorphism classes over $L$, with
-  {{ KNOWL('drinfeld.isogeny_class_size', 'weighted count') }} $\sum 1/\#\mathrm{Aut}(\phi) = {{ obj.weighted_size_tex }}$.
+  {{ KNOWL('drinfeld.isomorphism', 'weighted count') }} $\sum 1/\#\mathrm{Aut}(\phi) = {{ obj.weighted_size_tex }}$.
 </p>
 
 <table class="ntdata">
   <thead>
     <tr>
       <th>{{ KNOWL('drinfeld.label', 'Label') }}</th>
-      <th>{{ KNOWL('drinfeld.definition', '$\\phi_T$') }}</th>
-      <th>{{ KNOWL('drinfeld.automorphism_group', '$\\#\\mathrm{Aut}(\\phi)$') }}</th>
-      <th>{{ KNOWL('drinfeld.rational_points', '$\\phi(L)$') }}</th>
+      <th>{{ KNOWL('drinfeld.drinfeld_module', '$\\phi_T$') }}</th>
+      <th>{{ KNOWL('drinfeld.automorphism', '$\\#\\mathrm{Aut}(\\phi)$') }}</th>
+      <th>{{ KNOWL('drinfeld.module_of_points', '$\\phi(L)$') }}</th>
     </tr>
   </thead>
   <tbody>

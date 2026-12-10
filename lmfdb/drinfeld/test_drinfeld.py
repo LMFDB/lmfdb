@@ -52,11 +52,33 @@ class DrinfeldTest(LmfdbTest):
         assert "degree must be at most" in page
 
     def test_filters_across_search_types(self):
-        # isogeny invariants restrict module searches, and vice versa
-        page = self.tc.get("/DrinfeldModule/Fq/?search_type=Modules&q=2&n=2&rank=2&height=2").get_data(as_text=True)
-        assert "7 matches" in page
-        page = self.tc.get("/DrinfeldModule/Fq/?q=2&n=2&rank=2&automorphisms=3").get_data(as_text=True)
-        assert "7 matches" in page
+        # isogeny invariants restrict module searches, and vice versa, whatever
+        # shape the parsed query takes (alternatives go under $or, negations under $and)
+        base = "/DrinfeldModule/Fq/?q=2&n=2&rank=2"  # 12 isogeny classes, 18 modules
+        for query, count in [("&search_type=Modules&height=2", 7),
+                             ("&search_type=Modules&height=~1", 7),
+                             ("&search_type=Modules&height=~1&size=2", 4),
+                             ("&search_type=Modules&primitive=no", 4),
+                             ("&automorphisms=3", 7),
+                             ("&automorphisms=3,15", 7),
+                             ("&automorphisms=~3", 7),
+                             ("&search_type=Random&automorphisms=3,15", None)]:
+            page = self.tc.get(base + query, follow_redirects=True).get_data(as_text=True)
+            if count is None:
+                assert "isogeny class 2.2.2." in page
+            else:
+                assert "%s matches" % count in page, query
+
+    def test_char_poly_with_negations(self):
+        # q is read even when another box, or the characteristic itself, is negated
+        page = self.tc.get("/DrinfeldModule/Fq/?q=2&rank=~1&char_poly=T%2B1").get_data(as_text=True)
+        assert "37 matches" in page
+        page = self.tc.get("/DrinfeldModule/Fq/?q=2&char_poly=~T%2B1").get_data(as_text=True)
+        assert "107 matches" in page
+
+    def test_primitive(self):
+        page = self.tc.get("/DrinfeldModule/Fq/2.2.2.0_4").get_data(as_text=True)
+        assert "base change" in page and "2.2.1.0_2" in page
 
     def test_char_poly_needs_q(self):
         page = self.tc.get("/DrinfeldModule/Fq/?char_poly=T%2B1").get_data(as_text=True)
