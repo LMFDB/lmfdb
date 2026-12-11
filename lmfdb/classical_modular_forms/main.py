@@ -548,6 +548,14 @@ def mf_data(label):
         labels = [form_label, form_label, space_label, form_label, ocode, form_label, ocode]
         label_cols = ["label", "label", "label", "source_label", "hecke_orbit_code", "label", "hecke_orbit_code"]
         title = f"Newform data - {label}"
+    elif len(slabel) == 3 and slabel[2] == "E":
+        # Eisenstein part of a Gamma1 space N.k.E
+        if db.mf_gamma1_eis.lookup(label, "label") is None:
+            return abort(404, f"{label} not in database")
+        tables = ["mf_gamma1_eis", "mf_gamma1_portraits"]
+        labels = label
+        label_cols = None
+        title = fr"$\Gamma_1$ data - {label}"
     elif len(slabel) == 3:
         ocode = db.mf_newspaces_eis.lookup(label, "hecke_orbit_code")
         if ocode is None:
