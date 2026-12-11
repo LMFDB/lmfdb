@@ -10,7 +10,7 @@ class CmfTest(LmfdbTest):
 
     def test_expression_divides(self):
         # checks search of conductors dividing 1000
-        self.check_args('/ModularForm/GL2/Q/holomorphic/?level_type=divides&level=1000', '40.2.E.f.a')
+        self.check_args('/ModularForm/GL2/Q/holomorphic/?level_type=divides&level=1000&is_cuspidal=no', '40.2.E.f.a')
 
     def test_browse_page(self):
         r"""
@@ -20,12 +20,9 @@ class CmfTest(LmfdbTest):
         assert 'Is cuspidal' in data
 
     def test_dynamic_stats(self):
-        page = self.tc.get("/ModularForm/GL2/Q/holomorphic/dynamic_stats?char_order=2&col1=level&buckets1=1-1000%2C1001-10000&proportions=recurse&col2=weight&buckets2=1-8%2C9-316&search_type=DynStats")
+        page = self.tc.get("/ModularForm/GL2/Q/holomorphic/dynamic_stats?char_order=2&col1=level&buckets1=1-1000%2C1001-10000&proportions=recurse&col2=weight&buckets2=1-8%2C9-316&search_type=DynStats&is_cuspidal=Any")
         data = page.get_data(as_text=True)
-        # The proportions are against the unconstrained number, which now includes the Eisenstein series.
-        # Therefore, we update the percentages accordingly. 
-        # Eventually should allow generation of statistics with respect to imposed constraints
-        # for x in ["16576", "24174", "6172", "20.90%", "30.46%", "13.26%"]:
+        # Cusp forms and Eisenstein series together; test_cmf.test_dynamic_stats has the cusp forms alone
         for x in ["19943", "24174", "6448", "30.67%", "16.84%", "13.26%"]:
             assert x in data
 
@@ -48,7 +45,7 @@ class CmfTest(LmfdbTest):
         assert "Eisenstein newforms" in data
     
     def test_badp(self):
-        data = self.tc.get("/ModularForm/GL2/Q/holomorphic/?level_primes=7&count=100").get_data(as_text=True)
+        data = self.tc.get("/ModularForm/GL2/Q/holomorphic/?level_primes=7&count=100&is_cuspidal=no").get_data(as_text=True)
         assert '7.2.E.a.a' in data
         assert '21.2.E.g.d' in data
     
@@ -63,7 +60,7 @@ class CmfTest(LmfdbTest):
         assert r'\Q(\zeta_{10})' in page.get_data(as_text=True)
         assert '248.2.E.q.d' in page.get_data(as_text=True)
         assert r'\Q(\sqrt{-3})' in page.get_data(as_text=True)
-        page = self.tc.get('/ModularForm/GL2/Q/holomorphic/248/?weight=10&level=9', follow_redirects=True)
+        page = self.tc.get('/ModularForm/GL2/Q/holomorphic/248/?weight=10&level=9&is_cuspidal=Any', follow_redirects=True)
         assert 'Results (7 matches)' in page.get_data(as_text=True)
         assert '9.10.E.c.b' in page.get_data(as_text=True)
         assert '1023' in page.get_data(as_text=True)

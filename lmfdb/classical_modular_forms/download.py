@@ -296,7 +296,7 @@ class CMF_download(Downloader):
 #        return self._download_cc(label, lang, 'angles', '.angles', 'Satake angles')
 
     def download_embedding(self, label, lang='text'):
-        return redirect(url_for("cmf.mf_hecke_cc_eis", label=label), 301)
+        return redirect(url_for("cmf.mf_hecke_cc", label=label), 301)
 
     def download_newform(self, label, lang='text'):
         data = db.mf_newforms_eis.lookup(label)
