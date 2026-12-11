@@ -1581,11 +1581,11 @@ def _stat_list(cuspidal):
          'title_joiner': ' by ',
          'proportioner': proportioners.per_col_total,
          'totaler': totaler(col_counts=False, corner_count=False)},
+        # Eisenstein series have no CM or RM discriminants, so these counts need no
+        # constraint (psycodict cannot combine a constraint with split lists)
         {'cols': 'cm_discs',
-         'constraint': con,
          'totaler': {}},
         {'cols': 'rm_discs',
-         'constraint': con,
          'totaler': {}},
     ]
 
