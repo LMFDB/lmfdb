@@ -796,6 +796,10 @@ class CmfTest(LmfdbTest):
         for url in ['13/2/E/e/a/4/1', '25/4/E/b/a/24/1']:
             page = self.tc.get('/ModularForm/GL2/Q/holomorphic/%s/' % url, follow_redirects=True)
             assert page.status_code == 200, url
+            # the "Embedding" breadcrumb keeps the automorphic type E
+            crumb = re.search(r'href="([^"]*)">\s*Embedding', page.get_data(as_text=True)).group(1)
+            assert '/E/' in crumb, crumb
+            assert self.tc.get(crumb, follow_redirects=True).status_code == 200, crumb
 
         # Embedded newform page: complex \(q\)-expansion from cc data.
         page = self.tc.get(
