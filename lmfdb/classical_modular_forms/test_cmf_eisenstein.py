@@ -360,35 +360,22 @@ class CmfTest(LmfdbTest):
     def test_hecke_charpolys_eisenstein(self):
         r"""
         Hecke characteristic polynomial block on Eisenstein newform pages
-        (cf. ``test_cmf2.test_hecke_charpolys``).
-
-        On current LMFDB mirrors, ``mf_hecke_charpolys`` has **no** rows whose
-        ``hecke_orbit_code`` comes from ``mf_newforms_eis`` with ``is_cuspidal=false``
-        (empty SQL inner join). Then ``WebNewform.display_hecke_char_polys``
-        returns ``None`` and the knowl heading is omitted—same mechanism as when
-        the polynomial table is empty for a cuspidal form.
-
-        When Eisenstein Hecke char polynomials are stored for some orbits, extend
-        this test with ``\(T \pm \cdots\)`` substring checks for fixed labels, as in
-        the cuspidal ``test_data`` dict in ``test_cmf2``.
+        (cf. ``test_cmf2.test_hecke_charpolys``).  For E_{psi,phi},
+        a_p = psi(p) + phi(p) p^(k-1), and F_p(T) is the norm of T - a_p
+        to the coefficient field.
         """
-        # Cuspidal control: the section title must appear on a classical newform
-        # that has ``mf_hecke_charpolys`` data (so we are not testing a dead string).
-        ref = self.tc.get(
-            '/ModularForm/GL2/Q/holomorphic/11/2/a/a/',
-            follow_redirects=True).get_data(as_text=True)
-        assert 'Hecke characteristic polynomials' in ref
-
-        for url_path in [
-                '/ModularForm/GL2/Q/holomorphic/1/4/E/a/a/',   # dim 1, trivial character
-                '/ModularForm/GL2/Q/holomorphic/11/2/E/a/a/',
-                '/ModularForm/GL2/Q/holomorphic/13/2/E/e/a/',  # dim 2, nontrivial character
-                '/ModularForm/GL2/Q/holomorphic/47/2/E/c/a/',  # large dim (no q-exp row)
-                ]:
-            page = self.tc.get(url_path, follow_redirects=True)
-            assert page.status_code == 200, url_path
+        test_data = {
+            '1/4/E/a/a': [r'\( T - 9 \)', r'\( T - 28 \)', r'\( T - 344 \)'],      # sigma_3(p) = 1 + p^3
+            '11/2/E/a/a': [r'\( T - 3 \)', r'\( T - 4 \)', r'\( T - 1 \)'],   # 1 + p; a_11 = 1
+            '13/2/E/e/a': [r'\( T^{2} - 4T + 7 \)', r'\( (T + 4)^{2} \)', r'\( (T - 1)^{2} \)'],  # p = 2, 5, 13
+        }
+        for label, polys in test_data.items():
+            page = self.tc.get('/ModularForm/GL2/Q/holomorphic/%s/' % label, follow_redirects=True)
+            assert page.status_code == 200, label
             t = page.get_data(as_text=True)
-            assert 'Hecke characteristic polynomials' not in t, url_path
+            assert 'Hecke characteristic polynomials' in t, label
+            for poly in polys:
+                assert poly in t, (label, poly)
 
     def test_character_pair_eisenstein(self):
         r"""
@@ -766,8 +753,10 @@ class CmfTest(LmfdbTest):
             follow_redirects=True)
         assert page.status_code == 200
         t = page.get_data(as_text=True)
+        # alpha_p = phi(p) p^((k-1)/2), beta_p = psi(p) p^(-(k-1)/2): for E_4, p^(3/2) and p^(-3/2)
         assert 'alpha_{2}' in t
-        assert '1.00000' in t
+        assert '2.82843' in t and '5.19615' in t and '11.1803' in t
+        assert '0.353553' in t
 
         page = self.tc.get(
             '/ModularForm/GL2/Q/holomorphic/1/4/E/a/a/?format=satake_angle&n=2-5',
@@ -776,14 +765,14 @@ class CmfTest(LmfdbTest):
         t = page.get_data(as_text=True)
         assert r'\theta_{2}' in t or 'theta_{2}' in t
 
-        # Level 2 weight 2: two complex embeddings; displayed Satake magnitudes are 1 on the rows shown.
+        # Level 2 weight 2 (E_2(z) - 2 E_2(2z)): alpha_p = sqrt(p), beta_p = 1/sqrt(p).
         page = self.tc.get(
             '/ModularForm/GL2/Q/holomorphic/2/2/E/a/a/?format=satake&n=2-7',
             follow_redirects=True)
         assert page.status_code == 200
         t = page.get_data(as_text=True)
         assert '2.2.E.a.a' in t
-        assert t.count('1.00000') >= 4
+        assert '1.73205' in t and '0.577350' in t
 
         # Nontrivial character: two embeddings share coefficient field \(\Q(\sqrt{-3})\).
         page = self.tc.get(
@@ -792,7 +781,21 @@ class CmfTest(LmfdbTest):
         assert page.status_code == 200
         t = page.get_data(as_text=True)
         assert '13.2.E.e.a' in t
-        assert '0.956350' in t
+        # psi = 1.a, phi = 13.e: alpha_2 = phi(2) sqrt(2) = sqrt(2) e^(pi i/3), beta_2 = 1/sqrt(2)
+        assert '1.22474' in t
+        assert '0.707107' in t
+
+        page = self.tc.get(
+            '/ModularForm/GL2/Q/holomorphic/13/2/E/e/a/?format=satake_angle&n=2-7',
+            follow_redirects=True)
+        assert page.status_code == 200
+        t = page.get_data(as_text=True)
+        assert r'0.333333\pi' in t
+
+        # Embedded pages with nontrivial character (assaferan/lmfdb#93)
+        for url in ['13/2/E/e/a/4/1', '25/4/E/b/a/24/1']:
+            page = self.tc.get('/ModularForm/GL2/Q/holomorphic/%s/' % url, follow_redirects=True)
+            assert page.status_code == 200, url
 
         # Embedded newform page: complex \(q\)-expansion from cc data.
         page = self.tc.get(
