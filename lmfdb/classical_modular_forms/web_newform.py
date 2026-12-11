@@ -1418,6 +1418,13 @@ function switch_basis(btype) {
     def _get_alpha(self, m, p, i):
         theta = CBF(self.cc_data[m]['angles'][p])
         unit = (2 * theta).exppii()
+        if not self.is_cuspidal:
+            # For an Eisenstein series E_{psi,phi} (a_p = psi(p) + phi(p) p^(k-1))
+            # the Satake parameters are alpha_p = phi(p) p^((k-1)/2) and
+            # beta_p = psi(p) p^(-(k-1)/2): not on the unit circle.  The stored
+            # angle is Arg(alpha_p), so we restore its absolute value here;
+            # beta_p = chi(p)/alpha_p is computed below as for cusp forms.
+            unit *= CBF(p) ** ((ZZ(self.weight) - 1) / 2)
         if i == 0:
             res = unit
         else:
