@@ -977,6 +977,33 @@ function switch_basis(btype) {
             ord_deg_min = r" (of %s \(%d\), %s \(%d\), %s)" % (ord_knowl, self.char_order, deg_knowl, self.char_degree, min_knowl)
         return self.char_orbit_link + ord_deg_min
 
+    @property
+    def eisenstein_character_pair(self):
+        r"""
+        For an Eisenstein newform `E_{\psi,\varphi}`, with
+        `a_n = \sum_{m \mid n} \psi(n/m) \varphi(m) m^{k-1}`, the labels of the
+        Galois orbits of `\psi` and `\varphi`, in that order; ``None`` for cusp forms.
+
+        They are the two Dirichlet character links in ``related_objects``,
+        which the data stores in the order `(\psi, \varphi)`.
+        """
+        if self.is_cuspidal:
+            return None
+        pair = tuple('.'.join(url.split('/')[2:4]) for url in self.related_objects
+                     if url.startswith('Character/Dirichlet/'))
+        return pair if len(pair) == 2 else None
+
+    def display_eisenstein_series(self):
+        pair = self.eisenstein_character_pair
+        if pair is None:
+            return None
+        if self.weight == 2 and self.level > 1 and pair == ('1.a', '1.a'):
+            # the newform at prime level N built from the quasimodular E_2
+            return r'\(E_2(z) - %d E_2(%dz)\)' % (self.level, self.level)
+        psi, phi = (display_knowl('character.dirichlet.orbit_data', title=label, kwargs={'label': label})
+                    for label in pair)
+        return r'\(E_{\psi,\varphi}\), where \([\psi] = \) %s and \([\varphi] = \) %s' % (psi, phi)
+
     def display_character_values(self):
         gens = [r'      <td class="dark border-right border-bottom">\(n\)</td>']
         vals = [r'      <td class="dark border-right">\(\chi(n)\)</td>']

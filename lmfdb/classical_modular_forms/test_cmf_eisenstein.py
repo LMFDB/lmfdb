@@ -1,3 +1,4 @@
+import re
 from urllib.parse import quote
 
 from lmfdb.tests import LmfdbTest
@@ -388,6 +389,30 @@ class CmfTest(LmfdbTest):
             assert page.status_code == 200, url_path
             t = page.get_data(as_text=True)
             assert 'Hecke characteristic polynomials' not in t, url_path
+
+    def test_character_pair_eisenstein(self):
+        r"""
+        Eisenstein newform pages name the characters of `E_{\psi,\varphi}`,
+        `a_n = \sum_{m \mid n} \psi(n/m) \varphi(m) m^{k-1}`, and cusp forms do not.
+        """
+        for label, psi, phi in [
+                ('1/4/E/a/a', '1.a', '1.a'),     # E_4
+                ('13/2/E/e/a', '1.a', '13.e'),
+                ('35/2/E/f/a', '7.b', '5.c'),    # both characters nontrivial
+                ('25/4/E/b/a', '5.c', '5.c'),
+                ]:
+            t = self.tc.get('/ModularForm/GL2/Q/holomorphic/%s/' % label,
+                            follow_redirects=True).get_data(as_text=True)
+            i = t.index(r'E_{\psi,\varphi}')
+            row = re.sub(r'\s+', ' ', re.sub(r'<[^>]+>', ' ', t[i:t.index('</tr>', i)]))
+            assert r'\([\psi] = \) %s and \([\varphi] = \) %s' % (psi, phi) in row, (label, row)
+        # prime level, weight 2: the newform comes from the quasimodular E_2
+        t = self.tc.get('/ModularForm/GL2/Q/holomorphic/7/2/E/a/a/',
+                        follow_redirects=True).get_data(as_text=True)
+        assert r'E_2(z) - 7 E_2(7z)' in t
+        t = self.tc.get('/ModularForm/GL2/Q/holomorphic/11/2/a/a/',
+                        follow_redirects=True).get_data(as_text=True)
+        assert r'E_{\psi,\varphi}' not in t
 
     def test_dimension_eisenstein_one(self):
         r"""
