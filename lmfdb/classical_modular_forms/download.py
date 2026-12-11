@@ -695,7 +695,7 @@ class CMF_download(Downloader):
                 # would be an extra possibly expensive linear algebra step
                 '        B := Basis(S, prec + 1);',
                 '        S_basismat := Matrix([AbsEltseq(g): g in B]);',
-                '        if Rank(S_basismat) eq Min(NumberOfRows(S_basismat), NumberOfColumns(S_basismat)) then',
+                '        if Rank(S_basismat) eq NumberOfRows(S_basismat) then',
                 '            S_basismat := ChangeRing(S_basismat,Kf);',
                 '            f_lincom := Solution(S_basismat,trunc_vec);',
                 '            f := &+[f_lincom[i]*Basis(S)[i] : i in [1..#Basis(S)]];',
