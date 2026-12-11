@@ -198,18 +198,14 @@ class WebNewform():
                 for attr in hecke_cols:
                     setattr(self, attr, eigenvals.get(attr))
                 m = self.hecke_ring_cyclotomic_generator
-                # if m is None or m == 0:
-                #    m = 0
-                #    zero = [0] * self.dim
-                # else:
-                #    zero = []
-                if m is None:
+                if m is None or m == 0:
                     m = 0
-                if 'a0_num' not in eigenvals:
-                    eigenvals['a0_num'] = 0 
-                a0_num = eigenvals['a0_num']
-                # This is only the numerator, has to add the denominator
-                self.qexp = [a0_num] + eigenvals['an']
+                    zero = [0] * self.dim
+                else:
+                    zero = []
+                # a_0 is stored (as a numerator over a0_denom) only for Eisenstein series
+                a0_num = eigenvals.get('a0_num')
+                self.qexp = [zero if a0_num is None else a0_num] + eigenvals['an']
                 self.qexp_prec = len(self.qexp)
                 self.single_generator = self.hecke_ring_power_basis or (self.dim == 2)
                 # This is not enough, for some reason
