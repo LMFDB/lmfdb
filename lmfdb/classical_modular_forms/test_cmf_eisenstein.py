@@ -729,10 +729,12 @@ class CmfTest(LmfdbTest):
                 (
                     '7.2.E.c.a',
                     (
-                        'q + (2*nu - 1)*q^2 + (2*nu - 1)*q^3 + (-12*nu + 21)*q^4 + '
-                        '(26*nu - 34)*q^5 + (-16*nu + 29)*q^6 + (12*nu - 11)*q^7 + '
-                        '(-32*nu + 55)*q^8 + (76*nu - 108)*q^9 + (-54*nu + 90)*q^10 + '
-                        '(-14*nu + 31)*q^11 + O(q^12)'
+                        # E_{1,chi}, chi = 7.c, chi(3) = -nu: a_n = sum_{m | n} chi(m) m,
+                        # a_0 = -B_{2,chi}/4
+                        '1/7*(-nu - 2) + q + (2*nu - 1)*q^2 + (-3*nu + 1)*q^3 + '
+                        '(-2*nu - 1)*q^4 + (5*nu - 4)*q^5 + (-nu + 5)*q^6 + q^7 + '
+                        '(-2*nu + 7)*q^8 + (6*nu - 8)*q^9 + (-3*nu - 6)*q^10 + '
+                        '(-11*nu + 1)*q^11 + O(q^12)'
                     ),
                     (
                         'EisensteinSubspace(ModularForms(chi, 2))',
