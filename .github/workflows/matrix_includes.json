@@ -110,7 +110,7 @@
         "server": "devmirror"
     },
     {
-        "files": "lmfdb/classical_modular_forms/test_cmf_eisenstein.py",
+        "files": "lmfdb/classical_modular_forms/test_cmf_eisenstein.py lmfdb/classical_modular_forms/test_cmf_eisenstein_data.py",
         "folders": "classical_modular_forms/eisenstein",
         "server": "devmirror"
     },
