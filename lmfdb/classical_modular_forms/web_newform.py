@@ -402,6 +402,17 @@ class WebNewform():
                 for lfun_label in self.embedding_labels:
                     lfun_url = '/L' + cmf_base + lfun_label.replace('.', '/')
                     res.append(('L-function ' + lfun_label, lfun_url))
+        elif not self.is_cuspidal and db.mf_hecke_cc_eis.exists({'hecke_orbit_code': self.hecke_orbit_code}):
+            # The L-function of an Eisenstein series is a product of two Dirichlet
+            # L-functions, and its page is put together from them; there is one
+            # for each embedding, and for the orbit when it has a single embedding.
+            # Beyond dimension 1 it needs the characters of each embedding.
+            if self.dim == 1:
+                res.append(('L-function ' + self.label, '/L' + nf_url + '/'))
+            elif self.embedded_related_objects and (self.embedding_label is not None or self.dim <= 20):
+                for lfun_label in self.embedding_labels:
+                    lfun_url = '/L' + cmf_base + lfun_label.replace('.', '/') + '/'
+                    res.append(('L-function ' + lfun_label, lfun_url))
 
         return res
 

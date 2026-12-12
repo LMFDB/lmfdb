@@ -1,0 +1,122 @@
+{% extends 'homepage.html' %}
+{% block content %}
+
+<p>
+This is the L-function of the {{ KNOWL('cmf.eisenstein_newform', title='Eisenstein newform') }}
+\(f\) = <a href="{{ newform_url }}">{{ label }}</a>
+{% if quasimodular %}
+\(= E_2(z) - {{ level }} E_2({{ level }}z)\),
+{% else %}
+\(= E_{\psi,\varphi}\) of weight \({{ weight }}\), with
+\(\psi = {{ '1' if psi.is_trivial else psi.texname }}\) and \(\varphi = {{ '1' if phi.is_trivial else phi.texname }}\),
+{% endif %}
+in the arithmetic normalization, with center \(s = {{ center }}\).
+It is a product of {{ KNOWL('lfunction.primitive', title='primitive') }} L-functions that are in the database,
+and the data on this page is computed from theirs.
+</p>
+
+<h2>{{ KNOWL('lfunction.dirichlet_series', title='Dirichlet series') }}</h2>
+<div style="margin-left:10px;">{{ dirichlet|safe }}</div>
+{% if not quasimodular %}
+<div style="margin-left:10px;">
+\[ a_n = \sum_{d \mid n} \psi(n/d)\, \varphi(d)\, d^{ {{- weight - 1 -}} } \]
+</div>
+{% endif %}
+
+<h2>Factorization</h2>
+<div style="margin-left:10px;">
+\[ {{ factorization }} \]
+<p>
+where
+{% for factor in factors %}
+{% if not loop.first %} and {% endif %}
+{% if factor.is_trivial %}
+\(\zeta(s)\) is the <a href="{{ factor.lfunction_url }}">Riemann zeta function</a>
+{% else %}
+<a href="{{ factor.lfunction_url }}">\({{ factor.lname('s') }}\)</a>, of label {{ factor.label }}, is the L-function of the
+Dirichlet character <a href="{{ factor.character_url }}">\({{ factor.texname }}\)</a>
+{% endif %}
+{% endfor %}.
+</p>
+</div>
+
+<h2>{{ KNOWL('lfunction.euler_product', title='Euler product') }}</h2>
+<div style="margin-left:10px;">\[ {{ eulerproduct }} \]</div>
+
+<h2>{{ KNOWL('lfunction.functional_equation', title='Functional equation') }}</h2>
+<div style="margin-left:10px;">
+\[ {{ functionalequation }} \]
+{% if quasimodular %}
+<p>The function \(\Lambda(s)\) has simple poles at \(s = 0\) and \(s = 2\).</p>
+{% else %}
+<p>
+where
+{% if self_dual_fe %}
+\(\tilde f = f\)
+{% elif dual_url %}
+\(\tilde f = E_{\bar\varphi,\bar\psi}\) is the Eisenstein newform <a href="{{ dual_url }}">{{ dual_label }}</a>
+{% else %}
+\(\tilde f = E_{\bar\varphi,\bar\psi}\)
+{% endif %}
+and \(\varepsilon = {{ sign[1:-1] }}\).
+The series \(\tilde f\) is the image of \(f\) under the Fricke involution, which for an Eisenstein series is
+in general not the complex conjugate of \(f\).
+The functional equation follows from those of the two Dirichlet L-functions:
+\(\varepsilon = (-1)^{(k-a-b)/2}\, \varepsilon_\psi \varepsilon_\varphi\),
+where \(a, b \in \{0,1\}\) are the parities of \(\psi\) and \(\varphi\) and \(\varepsilon_\psi, \varepsilon_\varphi\)
+are the root numbers of their L-functions.
+</p>
+{% endif %}
+</div>
+
+<h2>{{ KNOWL('lfunction.invariants', title='Invariants') }}</h2>
+<table>
+  <tr>
+    <td>{{ KNOWL('lfunction.degree', title='Degree') }}:</td>
+    <td>\({{ degree }}\)</td>
+  </tr>
+  <tr>
+    <td>{{ KNOWL('lfunction.conductor', title='Conductor') }}:</td>
+    <td>\({{ level }}\)</td>
+  </tr>
+  <tr>
+    <td>{{ KNOWL('lfunction.sign', title='Sign') }}:</td>
+    <td>{{ sign }}</td>
+  </tr>
+  <tr>
+    <td>{{ KNOWL('lfunction.motivic_weight', title='Motivic weight') }}:</td>
+    <td>\({{ motivic_weight }}\)</td>
+  </tr>
+  <tr>
+    <td>{{ KNOWL('lfunction.primitive', title='Primitive') }}:</td>
+    <td>no</td>
+  </tr>
+  <tr>
+    <td>{{ KNOWL('lfunction.analytic_rank', title='Analytic rank') }}:</td>
+    <td>\({{ rank }}\)</td>
+  </tr>
+</table>
+
+<h2>Zeros</h2>
+<p>
+The nontrivial zeros of \(L(s,f)\) are those of its two factors, which lie on two different lines,
+neither of which is the line \(\mathrm{Re}(s) = {{ center }}\) through the center.
+Imaginary parts of the first few zeros:
+</p>
+<table>
+{% for z in zeros %}
+  <tr>
+    <td>\({{ z.name }}\), on \(\mathrm{Re}(s) = {{ z.shift }}\):</td>
+    <td><span class='redhighlight'>{{ z.negative|safe }}</span>{% if z.negative and z.positive %}, {% endif %}<span class='positivezero'>{{ z.positive|safe }}</span></td>
+  </tr>
+{% endfor %}
+</table>
+<p>
+{% if rank %}
+At the center, \(L(s,f)\) has a zero of order {{ rank }}, coming from a trivial zero of a factor.
+{% else %}
+\(L(s,f)\) does not vanish at the center.
+{% endif %}
+</p>
+
+{% endblock %}
