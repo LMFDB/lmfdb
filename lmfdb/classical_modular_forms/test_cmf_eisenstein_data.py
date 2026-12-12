@@ -153,7 +153,7 @@ class EisensteinTwistTest(LmfdbTest):
     """
     # newforms with many kinds of twists, among them the weight 2 class with lambda = 1
     SAMPLE = ['1.6.E.a.a', '2.2.E.a.a', '3.3.E.b.b', '7.3.E.d.a', '9.2.E.a.a', '12.4.E.b.a',
-              '13.2.E.e.a', '25.2.E.b.a', '40.2.E.f.a', '45.2.E.e.a', '63.3.E.k.a', '1.12.E.a.a']
+              '13.2.E.e.a', '25.2.E.b.a', '40.2.E.f.a', '63.3.E.k.a', '121.2.E.c.b', '1.12.E.a.a']
 
     def runTest(self):
         pass
@@ -220,7 +220,8 @@ class EisensteinTwistTest(LmfdbTest):
                     c, n = r['conductor'], r['twisting_conrey_index']
                     for p in primes:
                         if (N * c) % p:
-                            assert abs(an[r['target_label']][p] - char_value(c, n, p) * an[e['label']][p]) < 1e-8, (e['label'], r['target_label'], p)
+                            ap = an[e['label']][p]
+                            assert abs(an[r['target_label']][p] - char_value(c, n, p) * ap) <= 1e-9 * max(1, abs(ap)), (e['label'], r['target_label'], p)
                     checked += 1
                 # every primitive character of small conductor twisting into the database gives a twist
                 for c in range(1, 13):
