@@ -6,6 +6,7 @@ The characters of a newform orbit are its two Dirichlet character links in
 ``related_objects`` (in the order `\psi, \varphi`), and those of each embedding
 are in ``embedded_related_objects``.
 """
+import re
 from collections import defaultdict
 from functools import lru_cache
 
@@ -237,6 +238,71 @@ class EisensteinTraceTest(LmfdbTest):
         f, pairs = self.forms({'label': '40.10.E.k.a'})[0]
         page = self.tc.get('/ModularForm/GL2/Q/holomorphic/download_traces/40.10.E.k.a', follow_redirects=True).get_data(as_text=True)
         assert '[0, ' + ', '.join(map(str, eisenstein_traces(f, pairs, 6))) in page.replace('\n', '')
+
+
+class EisensteinTraceHashTest(LmfdbTest):
+    r"""
+    The trace hashes of the Eisenstein newforms, `\sum_{2^{12} < p < 2^{13}}
+    \mathrm{Tr}(a_p) c_p \bmod 2^{61} - 1`, against the traces of `a_p` computed from the
+    characters: `\mathrm{Tr}(a_p) = \sum \psi(p) + p^{k-1} \sum \varphi(p)` for these `p`,
+    which are prime to the level, and `1 + p` for `E_2(z) - qE_2(qz)`.
+    """
+    def runTest(self):
+        pass
+
+    @staticmethod
+    def trace_ap(f, pairs, p):
+        if f['weight'] == 2 and set(pairs) == {((1, 1), (1, 1))}:
+            return 1 + p
+        res = []
+        for chars in [[psi for psi, phi in pairs], [phi for psi, phi in pairs]]:
+            v = sum(_char_value(q, n, p % q) for q, n in chars)
+            assert abs(v - v.real().round()) < 1e-6
+            res.append(int(v.real().round()))
+        return res[0] + p**(f['weight'] - 1) * res[1]
+
+    def test_trace_hashes(self):
+        r"""
+        The stored trace hash of the Eisenstein newforms of level at most 12, of level
+        1000, and of weight at least 50; and every Eisenstein newform has one.
+        """
+        from lmfdb.utils.trace_hash import TraceHash_from_ap, TH_P
+        from lmfdb.classical_modular_forms.eisenstein_twists import NEWFORM_COLUMNS, character_pairs
+        assert db.mf_newforms_eis.count({'is_cuspidal': False, 'trace_hash': None}) == 0
+        wrong = []
+        count = 0
+        for query in [{'level': {'$lte': 12}}, {'level': 1000}, {'weight': {'$gte': 50}}]:
+            forms = list(db.mf_newforms_eis.search(dict(query, is_cuspidal=False), NEWFORM_COLUMNS + ['trace_hash']))
+            pairs = character_pairs(forms)
+            for f in forms:
+                count += 1
+                if f['trace_hash'] != TraceHash_from_ap([self.trace_ap(f, pairs[f['label']], p) for p in TH_P]):
+                    wrong.append(f['label'])
+        assert count > 100 and not wrong, (count, wrong[:10])
+
+    def test_trace_hash_jump(self):
+        r"""
+        The jump box finds Eisenstein newforms by their trace hashes. Some newforms
+        share their traces of `a_p` for `p \nmid N`, so their hashes: the
+        `E_2(z) - qE_2(qz)`, and the newforms `E_{\psi,\varphi}` and `E_{\psi,\bar\varphi}`
+        of the same Galois orbits of characters. Then it lists all of them.
+        """
+        for label in ['1.4.E.a.a', '13.2.E.e.a', '997.2.E.a.a', '1000.2.E.o.a', '1.62.E.a.a']:
+            h = db.mf_newforms_eis.lookup(label, 'trace_hash')
+            same = sorted(db.mf_newforms_eis.search({'trace_hash': h}, 'label'))
+            page = self.tc.get('/ModularForm/GL2/Q/holomorphic/?jump=%%23%d' % h, follow_redirects=True).get_data(as_text=True)
+            if len(same) == 1:
+                assert 'Newform orbit %s' % label in page, label
+            elif len(same) == 2:
+                assert 'displaying both matches' in page and all(other in page for other in same), (label, same)
+            else:
+                assert re.search(r'Results \((1-\d+ of )?%s matches\)' % len(same), page), (label, len(same))
+                assert label in page or len(same) > 50, label
+        # the E_2(z) - qE_2(qz) for the 168 primes q < 1000 share their hash
+        h = db.mf_newforms_eis.lookup('2.2.E.a.a', 'trace_hash')
+        assert db.mf_newforms_eis.count({'trace_hash': h}) == 168
+        page = self.tc.get('/ModularForm/GL2/Q/holomorphic/?jump=%%23%d' % h, follow_redirects=True).get_data(as_text=True)
+        assert 'Results (1-50 of 168 matches)' in page
 
 
 class EisensteinLargeParameterTest(LmfdbTest):

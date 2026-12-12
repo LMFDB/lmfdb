@@ -804,9 +804,14 @@ def jump_box(info):
             jump = newjump
     #handle direct trace_hash search
     if re.match(r'^\#\d+$', jump) and ZZ(jump[1:]) < 2**61:
-        label = db.mf_newforms_eis.lucky({'trace_hash': ZZ(jump[1:].strip())}, projection="label")
-        if label:
-            return redirect(url_for_label(label), 301)
+        h = ZZ(jump[1:].strip())
+        forms = list(db.mf_newforms_eis.search({'trace_hash': h}, ['label', 'is_cuspidal'], limit=2))
+        if len(forms) == 1:
+            return redirect(url_for_label(forms[0]['label']), 301)
+        elif forms:
+            # newforms with the same traces of a_p for 2^12 < p < 2^13, such as the Eisenstein
+            # newforms E_2(z) - qE_2(qz): list them all
+            return redirect(url_for('.index', trace_hash=h, is_cuspidal='yes' if forms[0]['is_cuspidal'] else 'no'), 302)
         else:
             errmsg = "hash %s not found"
     elif jump == 'yes':
@@ -991,6 +996,11 @@ def newform_parse(info, query):
     parse_bool(info, query, 'is_twist_minimal')
     parse_ints(info, query, 'inner_twist_count')
     parse_ints(info, query, 'analytic_rank')
+    if info.get('trace_hash'):
+        # set by the jump box, for a trace hash shared by several newforms
+        if not re.match(r'^\d+$', info['trace_hash'].strip()):
+            raise ValueError("Trace hash must be a nonnegative integer")
+        query['trace_hash'] = int(info['trace_hash'].strip())
     parse_noop(info, query, 'atkin_lehner_string')
     parse_ints(info, query, 'fricke_eigenval')
     parse_bool(info, query, 'is_self_dual')
