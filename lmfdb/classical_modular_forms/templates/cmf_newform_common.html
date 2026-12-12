@@ -36,6 +36,12 @@
     <td> {{ KNOWL('cmf.cusp_form', title='Cuspidal') }}: </td>
     <td>{% if newform.is_cuspidal %}yes{% else %}no{% endif %}</td>
   </tr>
+  {% if newform.eisenstein_character_pair %}
+  <tr>
+    <td> {{ KNOWL('cmf.eisenstein', title='Eisenstein series') }}: </td>
+    <td> {{ newform.display_eisenstein_series() | safe }} </td>
+  </tr>
+  {% endif %}
 </table>
 
 <h2> Newform invariants </h2>

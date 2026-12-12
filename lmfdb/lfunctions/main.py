@@ -23,6 +23,7 @@ from markupsafe import escape
 
 from . import LfunctionPlot
 
+from .EisensteinLfunction import EisensteinLfunctionError, eisenstein_lfunction_info
 from .Lfunction import (
     Lfunction_from_db,
     # on the fly L-functions
@@ -972,6 +973,27 @@ def l_function_ecnf_page(field_label, conductor_label, isogeny_class_label):
     # if it passed the label_redirect_wrapper, then the url is not in the database
     label = '-'.join(map(str, [field_label, conductor_label, isogeny_class_label]))
     return abort(404, "L-function for elliptic curve isogeny class with label %s not found" % label)
+
+
+# L-function of Eisenstein newform #############################################
+
+@l_function_page.route("/ModularForm/GL2/Q/holomorphic/<int:level>/<int:weight>/E/<char_orbit_label>/<hecke_orbit>/<int:character>/<int:number>/")
+def l_function_cmf_eisenstein_page(level, weight, char_orbit_label, hecke_orbit, character, number):
+    return render_eisenstein_lfunction(level, weight, char_orbit_label, hecke_orbit, character, number)
+
+
+@l_function_page.route("/ModularForm/GL2/Q/holomorphic/<int:level>/<int:weight>/E/<char_orbit_label>/<hecke_orbit>/")
+def l_function_cmf_eisenstein_orbit(level, weight, char_orbit_label, hecke_orbit):
+    return render_eisenstein_lfunction(level, weight, char_orbit_label, hecke_orbit)
+
+
+def render_eisenstein_lfunction(level, weight, char_orbit_label, hecke_orbit, character=None, number=None):
+    try:
+        info = eisenstein_lfunction_info(level, weight, char_orbit_label, hecke_orbit, character, number)
+    except EisensteinLfunctionError as err:
+        return abort(404, str(err))
+    info['learnmore'] = learnmore_list(request.path)
+    return render_template('EisensteinLfunction.html', **info)
 
 
 # L-function of Cusp form ############################################

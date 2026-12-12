@@ -7,6 +7,7 @@ import yaml
 
 from flask import url_for
 from lmfdb.characters.TinyConrey import get_sage_genvalues, ConreyCharacter
+from lmfdb.classical_modular_forms.eisenstein_twists import eisenstein_twists, eisenstein_embedded_twists
 from sage.all import (prime_range, latex, QQ, PolynomialRing, prime_pi, gcd, previous_prime,
                       CDF, ZZ, CBF, cached_method, vector, lcm, RR, lazy_attribute)
 from sage.databases.cremona import cremona_letter_code, class_to_int
@@ -198,18 +199,14 @@ class WebNewform():
                 for attr in hecke_cols:
                     setattr(self, attr, eigenvals.get(attr))
                 m = self.hecke_ring_cyclotomic_generator
-                # if m is None or m == 0:
-                #    m = 0
-                #    zero = [0] * self.dim
-                # else:
-                #    zero = []
-                if m is None:
+                if m is None or m == 0:
                     m = 0
-                if 'a0_num' not in eigenvals:
-                    eigenvals['a0_num'] = 0 
-                a0_num = eigenvals['a0_num']
-                # This is only the numerator, has to add the denominator
-                self.qexp = [a0_num] + eigenvals['an']
+                    zero = [0] * self.dim
+                else:
+                    zero = []
+                # a_0 is stored (as a numerator over a0_denom) only for Eisenstein series
+                a0_num = eigenvals.get('a0_num')
+                self.qexp = [zero if a0_num is None else a0_num] + eigenvals['an']
                 self.qexp_prec = len(self.qexp)
                 self.single_generator = self.hecke_ring_power_basis or (self.dim == 2)
                 # This is not enough, for some reason
@@ -241,10 +238,17 @@ class WebNewform():
         self.has_complex_qexp = False  # stub, overwritten by setup_cc_data.
 
         # lookup twists (of newform orbits or embedded newforms as appropriate)
+        # (those of Eisenstein newforms are not stored, but computed from their characters)
         if self.embedding_label is None:
-            self.twists = list(db.mf_twists_nf.search({'source_label': self.label}))
+            if self.is_cuspidal:
+                self.twists = list(db.mf_twists_nf.search({'source_label': self.label}))
+            else:
+                self.twists = eisenstein_twists(self)
         else:
-            self.embedded_twists = list(db.mf_twists_cc.search({'source_label': self.label + '.' + self.embedding_label}))
+            if self.is_cuspidal:
+                self.embedded_twists = list(db.mf_twists_cc.search({'source_label': self.label + '.' + self.embedding_label}))
+            else:
+                self.embedded_twists = eisenstein_embedded_twists(self, self.embedding_label)
             if self.embedded_twists:
                 self.embedded_minimal_twist = self.embedded_twists[0]["twist_class_label"]
 
@@ -405,6 +409,17 @@ class WebNewform():
             if self.dim > 1:
                 for lfun_label in self.embedding_labels:
                     lfun_url = '/L' + cmf_base + lfun_label.replace('.', '/')
+                    res.append(('L-function ' + lfun_label, lfun_url))
+        elif not self.is_cuspidal and db.mf_hecke_cc_eis.exists({'hecke_orbit_code': self.hecke_orbit_code}):
+            # The L-function of an Eisenstein series is a product of two Dirichlet
+            # L-functions, and its page is put together from them; there is one
+            # for each embedding, and for the orbit when it has a single embedding.
+            # Beyond dimension 1 it needs the characters of each embedding.
+            if self.dim == 1:
+                res.append(('L-function ' + self.label, '/L' + nf_url + '/'))
+            elif self.embedded_related_objects and (self.embedding_label is not None or self.dim <= 20):
+                for lfun_label in self.embedding_labels:
+                    lfun_url = '/L' + cmf_base + lfun_label.replace('.', '/') + '/'
                     res.append(('L-function ' + lfun_label, lfun_url))
 
         return res
@@ -977,6 +992,33 @@ function switch_basis(btype) {
             ord_deg_min = r" (of %s \(%d\), %s \(%d\), %s)" % (ord_knowl, self.char_order, deg_knowl, self.char_degree, min_knowl)
         return self.char_orbit_link + ord_deg_min
 
+    @property
+    def eisenstein_character_pair(self):
+        r"""
+        For an Eisenstein newform `E_{\psi,\varphi}`, with
+        `a_n = \sum_{m \mid n} \psi(n/m) \varphi(m) m^{k-1}`, the labels of the
+        Galois orbits of `\psi` and `\varphi`, in that order; ``None`` for cusp forms.
+
+        They are the two Dirichlet character links in ``related_objects``,
+        which the data stores in the order `(\psi, \varphi)`.
+        """
+        if self.is_cuspidal:
+            return None
+        pair = tuple('.'.join(url.split('/')[2:4]) for url in self.related_objects
+                     if url.startswith('Character/Dirichlet/'))
+        return pair if len(pair) == 2 else None
+
+    def display_eisenstein_series(self):
+        pair = self.eisenstein_character_pair
+        if pair is None:
+            return None
+        if self.weight == 2 and self.level > 1 and pair == ('1.a', '1.a'):
+            # the newform at prime level N built from the quasimodular E_2
+            return r'\(E_2(z) - %d E_2(%dz)\)' % (self.level, self.level)
+        psi, phi = (display_knowl('character.dirichlet.orbit_data', title=label, kwargs={'label': label})
+                    for label in pair)
+        return r'\(E_{\psi,\varphi}\), where \([\psi] = \) %s and \([\varphi] = \) %s' % (psi, phi)
+
     def display_character_values(self):
         gens = [r'      <td class="dark border-right border-bottom">\(n\)</td>']
         vals = [r'      <td class="dark border-right">\(\chi(n)\)</td>']
@@ -1418,6 +1460,13 @@ function switch_basis(btype) {
     def _get_alpha(self, m, p, i):
         theta = CBF(self.cc_data[m]['angles'][p])
         unit = (2 * theta).exppii()
+        if not self.is_cuspidal:
+            # For an Eisenstein series E_{psi,phi} (a_p = psi(p) + phi(p) p^(k-1))
+            # the Satake parameters are alpha_p = phi(p) p^((k-1)/2) and
+            # beta_p = psi(p) p^(-(k-1)/2): not on the unit circle.  The stored
+            # angle is Arg(alpha_p), so we restore its absolute value here;
+            # beta_p = chi(p)/alpha_p is computed below as for cusp forms.
+            unit *= CBF(p) ** ((ZZ(self.weight) - 1) / 2)
         if i == 0:
             res = unit
         else:
