@@ -7,6 +7,7 @@ import yaml
 
 from flask import url_for
 from lmfdb.characters.TinyConrey import get_sage_genvalues, ConreyCharacter
+from lmfdb.classical_modular_forms.eisenstein_twists import eisenstein_twists, eisenstein_embedded_twists
 from sage.all import (prime_range, latex, QQ, PolynomialRing, prime_pi, gcd, previous_prime,
                       CDF, ZZ, CBF, cached_method, vector, lcm, RR, lazy_attribute)
 from sage.databases.cremona import cremona_letter_code, class_to_int
@@ -237,10 +238,17 @@ class WebNewform():
         self.has_complex_qexp = False  # stub, overwritten by setup_cc_data.
 
         # lookup twists (of newform orbits or embedded newforms as appropriate)
+        # (those of Eisenstein newforms are not stored, but computed from their characters)
         if self.embedding_label is None:
-            self.twists = list(db.mf_twists_nf.search({'source_label': self.label}))
+            if self.is_cuspidal:
+                self.twists = list(db.mf_twists_nf.search({'source_label': self.label}))
+            else:
+                self.twists = eisenstein_twists(self)
         else:
-            self.embedded_twists = list(db.mf_twists_cc.search({'source_label': self.label + '.' + self.embedding_label}))
+            if self.is_cuspidal:
+                self.embedded_twists = list(db.mf_twists_cc.search({'source_label': self.label + '.' + self.embedding_label}))
+            else:
+                self.embedded_twists = eisenstein_embedded_twists(self, self.embedding_label)
             if self.embedded_twists:
                 self.embedded_minimal_twist = self.embedded_twists[0]["twist_class_label"]
 
