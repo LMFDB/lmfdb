@@ -406,6 +406,7 @@ class WebNewform():
             if elt not in data:
                 data[elt] = None
         self.__dict__.update(data)
+        self.sato_tate_group = data.get('sato_tate_group')  # the column may not exist yet
         self._data = data
         self.embedding_label = embedding_label
         self.embedded_minimal_twist = None  # stub filled in below when embedding_label is set
@@ -563,6 +564,8 @@ class WebNewform():
             self.properties += [('Analytic rank', prop_int_pretty(self.analytic_rank))]
 
         self.properties += [('Dimension', prop_int_pretty(self.dim))]
+        if self.sato_tate_group:
+            self.properties += [('Sato-Tate group', self.sato_tate_display())]
 
 #        if self.projective_image:
 #            self.properties += [('Projective image', '$%s$' % self.projective_image_latex)]
@@ -1778,7 +1781,8 @@ function switch_basis(btype) {
         return '\n'.join(twists1) + '\n<div style="float: left">&emsp;&emsp;&emsp;&emsp;</div>\n' + '\n'.join(twists2) + '\n<br clear="all" />\n'
 
     def sato_tate_display(self):
-        return st_display_knowl(self.sato_tate_group) if self.sato_tate_group else ''
+        # sato_tate_group is NULL where the group is not known (and absent before the column exists)
+        return st_display_knowl(self.sato_tate_group) if self.sato_tate_group else 'not computed'
 
     def q_expansion_cc(self, prec_max):
         eigseq = self.cc_data[self.embedding_m]['an_normalized']
