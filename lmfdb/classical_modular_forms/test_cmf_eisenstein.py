@@ -59,6 +59,34 @@ class CmfTest(LmfdbTest):
             assert self.tc.get(P + url).status_code == 200
         assert self.tc.get(P + 'data/1.70.E').status_code == 404
 
+    def test_eisenstein_lfunction(self):
+        """
+        L-function pages of Eisenstein newforms, put together from the stored
+        Dirichlet L-functions of their two characters.
+        """
+        L = '/L/ModularForm/GL2/Q/holomorphic/'
+        # E_6: zeta(s) zeta(s-5), which vanishes at the center s = 3 since zeta(-2) = 0
+        data = self.tc.get(L + '1/6/E/a/a/').get_data(as_text=True)
+        assert r'L(s,f) = \zeta(s)\, \zeta(s-5)' in data
+        assert r'\varepsilon = -1' in data
+        assert 'zero of order 1' in data
+        # E_2(z) - 11 E_2(11z) has an extra Euler factor at 11, and is its own dual
+        data = self.tc.get(L + '11/2/E/a/a/').get_data(as_text=True)
+        assert r'\left(1 - 11^{1-s}\right) \zeta(s)\, \zeta(s-1)' in data
+        assert r'\Lambda(s) = \Lambda(2-s)' in data
+        # characters of different moduli: the dual series swaps them
+        data = self.tc.get(L + '40/2/E/f/a/').get_data(as_text=True)
+        assert r'L(s,\chi_{8}(5,\cdot))\, L(s-1,\chi_{5}(4,\cdot))' in data
+        assert r'\left(\tfrac{5}{8}\right)^{1/2}' in data
+        assert '/L/ModularForm/GL2/Q/holomorphic/40/2/E/f/b/29/1/' in data
+        assert '/L/1/2e3/8.5/r0/0/0' in data
+        # the newform page links to its L-function
+        data = self.tc.get('/ModularForm/GL2/Q/holomorphic/1/6/E/a/a/').get_data(as_text=True)
+        assert '/L/ModularForm/GL2/Q/holomorphic/1/6/E/a/a/' in data
+        # a Galois orbit of dimension 2 has an L-function for each embedding, not for the orbit
+        assert self.tc.get(L + '13/2/E/e/a/').status_code == 404
+        assert self.tc.get(L + '1/70/E/a/a/').status_code == 404
+
     def test_badp(self):
         data = self.tc.get("/ModularForm/GL2/Q/holomorphic/?level_primes=7&count=100&is_cuspidal=no").get_data(as_text=True)
         assert '7.2.E.a.a' in data
