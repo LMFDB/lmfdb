@@ -673,8 +673,12 @@ def raw_typeset_qexp(coeffs_list,
                 coeff_compress_threshold,
                 decreasing=True)
             if (i == 0) and (a0_denom != 1):
-                # tset = f"\\frac{{" + tset + f"}}{{{a0_denom}}}"
-                tset = f"\\frac{{{tset}}}{{{a0_denom}}}"
+                if poly.is_constant() and poly[0] < 0:
+                    # a negative rational constant term: -\frac{1}{504}, not \frac{ - 1}{504}
+                    tset = compress_polynomial(-poly, coeff_compress_threshold, decreasing=True)
+                    tset = f"-\\frac{{{tset}}}{{{a0_denom}}}"
+                else:
+                    tset = f"\\frac{{{tset}}}{{{a0_denom}}}"
                 raw += f"/{a0_denom}"
         if not superscript:
             raw = raw.replace('^', '').replace(rawvar + " ", rawvar + "1 ")
