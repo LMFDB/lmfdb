@@ -148,12 +148,17 @@ class SatoTateGroupTest(LmfdbTest):
         L = self.tc.get('/SatoTateGroup/3.4.H.2.1a').get_data(as_text=True)
         assert '3.4.H.1.1a' in L and '1780' in L
         L = self.tc.get('/SatoTateGroup/3.4.I.1.1a').get_data(as_text=True)
-        assert '16384' in L and 'Pr[a_1=4]=1' in L
+        assert '16384' in L and 'Pr}[a_1=4]=1' in L
         L = self.tc.get('/SatoTateGroup/7.4.SU(2)xSO(1)_2', follow_redirects=True).get_data(as_text=True)
         assert '7.4.G.1.1a' in L
 
     def test_degree4_knowls(self):
+        from lmfdb.app import app
         from lmfdb.sato_tate_groups.main import st_anchor, st_knowl, st_name
+        with app.test_request_context():
+            self._degree4_knowls(st_anchor, st_knowl, st_name)
+
+    def _degree4_knowls(self, st_anchor, st_knowl, st_name):
         assert st_anchor('3.4.B.2.1a') == r'$N(\mathrm{SU}(2)\times\mathrm{SU}(2))$'
         assert st_anchor('3.4.G.1.1a') == r'$\mathrm{SU}(2)\times\mathrm{SO}(1)_2$'
         assert st_name('3.4.A.1.1a')[0] == r'\mathrm{USp}(4)'

@@ -770,7 +770,7 @@ class SmfTest(LmfdbTest):
         assert r"N(\mathrm{SU}(2)\times\mathrm{SU}(2))" in data
         # generic, and a Yoshida lift
         self.check("2/S/1/20.0/a/d/", ["Sato-Tate group", "37.4.A.1.1a"])
-        self.check("2/P/2/2/12/a/a/", ["Sato-Tate group", "13.4.B.1.1a"])
+        self.check("2/P/2/2.12/a/a/", ["Sato-Tate group", "13.4.B.1.1a"])
         # NULL: Saito-Kurokawa lift (group not yet written)
         self.check("2/S/1/12.0/a/c/", ["Sato-Tate group", "not computed"])
         # search by name (any weight) and by label; the column
