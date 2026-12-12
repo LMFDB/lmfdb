@@ -160,7 +160,7 @@ def _class_members(newform, pair):
     """
     if newform['weight'] == 2 and pair[0] == pair[1]:
         # lambda = 1 in weight 2: the E_{alpha,alpha}, of square level, and the E^{(q)} for q | N
-        levels = sorted({c * c for c in range(2, 101)} | set(prime_divisors(newform['level'])))
+        levels = sorted({c * c for c in range(2, 101)} | {int(q) for q in prime_divisors(newform["level"])})
         return list(db.mf_newforms_eis.search({'weight': 2, 'is_cuspidal': False, 'level': {'$in': levels}}, NEWFORM_COLUMNS))
     if not newform.get('minimal_twist'):
         return None
