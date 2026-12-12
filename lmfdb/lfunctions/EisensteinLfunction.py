@@ -106,10 +106,12 @@ class DirichletFactor():
 
     @property
     def lfunction_url(self):
-        from .main import url_for_lfunction
         if self.q == 1:
             return url_for('l_functions.l_function_riemann_page')
-        return url_for_lfunction(self.label)
+        # as url_for_lfunction, but with the blueprint named, for use outside the L-function pages
+        kwargs = dict(zip(('degree', 'conductor', 'character', 'gamma_real', 'gamma_imag', 'index'), self.label.split('-')))
+        kwargs['degree'] = int(kwargs['degree'])
+        return url_for('l_functions.by_label', **kwargs)
 
     @property
     def character_url(self):
@@ -310,6 +312,7 @@ def eisenstein_lfunction_info(level, weight, char_orbit_label, hecke_orbit, char
         'center': _frac_tex(k / ZZ(2)),
         'rank': newform['analytic_rank'],
         'sign': '$' + styleTheSign(sign) + '$',
+        'epsilon': sign,
         'quasimodular': quasimodular,
         'psi': psi, 'phi': phi,
         # the distinct factors, to describe each once
