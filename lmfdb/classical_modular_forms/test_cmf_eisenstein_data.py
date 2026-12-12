@@ -589,6 +589,21 @@ class EisensteinTwistTest(LmfdbTest):
         assert '/ModularForm/GL2/Q/holomorphic/5/2/E/a/a/1/1' in page
         assert '/ModularForm/GL2/Q/holomorphic/25/2/E/a/a/1/1' in page
 
+    def test_twist_knowls(self):
+        """
+        Eisenstein pages link the Eisenstein knowls for twists and Eisenstein series;
+        cusp form pages keep linking cmf.twist.
+        """
+        for url in ['13/2/E/e/a/', '25/2/E/b/a/24/2/']:
+            page = self.tc.get('/ModularForm/GL2/Q/holomorphic/%s' % url).get_data(as_text=True)
+            assert "cmf.eisenstein_twist" in page
+            assert '"cmf.twist"' not in page and "'cmf.twist'" not in page
+        page = self.tc.get('/ModularForm/GL2/Q/holomorphic/13/2/E/e/a/').get_data(as_text=True)
+        assert "cmf.eisenstein_series" in page
+        for url in ['11/2/a/a/', '11/2/a/a/1/1/']:
+            page = self.tc.get('/ModularForm/GL2/Q/holomorphic/%s' % url).get_data(as_text=True)
+            assert "cmf.twist" in page and "cmf.eisenstein_twist" not in page
+
 
 class EisensteinLfunctionTest(LmfdbTest):
     def runTest(self):

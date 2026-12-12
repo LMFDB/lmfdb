@@ -314,6 +314,10 @@ class WebNewform():
         self.ns_data = db.mf_newspaces_eis.lookup(self.ns_label)
         self.automorphic_type = 'C' if self.is_cuspidal else 'E'
 
+    @property
+    def twist_knowl(self):
+        return 'cmf.twist' if self.is_cuspidal else 'cmf.eisenstein_twist'
+
     # Breadcrumbs
     @property
     def bread(self):
@@ -1127,13 +1131,13 @@ function switch_basis(btype) {
             return '' if r['target_label'] != self.label else ('inner' if not d else ('trivial' if d == 1 else ('CM' if d < 0 else 'RM')))
 
         twists1 = ['<table class="ntdata" style="float: left">', '<thead>',
-                   '<tr><th colspan=8>&emsp;&emsp;&emsp;&emsp;&emsp;&emsp;&emsp;By %s</th></tr>' % display_knowl('cmf.twist','twisting character orbit'), '<tr>',
+                   '<tr><th colspan=8>&emsp;&emsp;&emsp;&emsp;&emsp;&emsp;&emsp;By %s</th></tr>' % display_knowl(self.twist_knowl,'twisting character orbit'), '<tr>',
                   th_wrap('character.dirichlet.galois_orbit_label', 'Char'),
                   th_wrap('character.dirichlet.parity', 'Parity'),
                   th_wrap('character.dirichlet.order', 'Ord'),
                   th_wrap('cmf.twist_multiplicity', 'Mult'),
                   th_wrap('cmf.self_twist_field', 'Type'),
-                  th_wrap('cmf.twist', 'Twist'),
+                  th_wrap(self.twist_knowl, 'Twist'),
                   th_wrap('cmf.twist_minimal', 'Min'),
                   th_wrap('cmf.dimension', 'Dim'),
                   '</tr>', '</thead>', '<tbody>']
@@ -1149,8 +1153,8 @@ function switch_basis(btype) {
         twists1.extend(['</tbody>', '</table>'])
 
         twists2 = ['<table class="ntdata" style="float: left">', '<thead>',
-                   '<tr><th colspan=8>&emsp;&emsp;&emsp;&emsp;&emsp;&emsp;&emsp;&emsp;By %s</th></tr>' % display_knowl('cmf.twist','twisted newform orbit'), '<tr>',
-                  th_wrap('cmf.twist', 'Twist'),
+                   '<tr><th colspan=8>&emsp;&emsp;&emsp;&emsp;&emsp;&emsp;&emsp;&emsp;By %s</th></tr>' % display_knowl(self.twist_knowl,'twisted newform orbit'), '<tr>',
+                  th_wrap(self.twist_knowl, 'Twist'),
                   th_wrap('cmf.twist_minimal', 'Min'),
                   th_wrap('cmf.dimension', 'Dim'),
                   th_wrap('character.dirichlet.galois_orbit_label', 'Char'),
@@ -1199,12 +1203,12 @@ function switch_basis(btype) {
             return ((x & ((1 << 24) - 1)) << 40) | (((x >> 24) & ((1 << 12) - 1)) << 28) | (((x >> 36) & ((1 << 16) - 1)) << 12) | (x >> 52)
 
         twists1 = ['<table class="ntdata" style="float: left">', '<thead>',
-                   '<tr><th colspan=8>&emsp;&emsp;&emsp;&emsp;&emsp;&emsp;&emsp;By %s</th></tr>' % display_knowl('cmf.twist','twisting character'), '<tr>',
+                   '<tr><th colspan=8>&emsp;&emsp;&emsp;&emsp;&emsp;&emsp;&emsp;By %s</th></tr>' % display_knowl(self.twist_knowl,'twisting character'), '<tr>',
                   th_wrap('character.dirichlet.conrey', 'Char'),
                   th_wrap('character.dirichlet.parity', 'Parity'),
                   th_wrap('character.dirichlet.order', 'Ord'),
                   th_wrap('cmf.self_twist_field', 'Type'),
-                  th_wrap('cmf.twist', 'Twist'),
+                  th_wrap(self.twist_knowl, 'Twist'),
                   th_wrap('cmf.twist_minimal', 'Min'),
                   th_wrap('cmf.dimension', 'Dim'),
                   '</tr>', '</thead>', '<tbody>']
@@ -1220,8 +1224,8 @@ function switch_basis(btype) {
         twists1.extend(['</tbody>', '</table>'])
 
         twists2 = ['<table class="ntdata" style="float: left">', '<thead>',
-                   '<tr><th colspan=8>&emsp;&emsp;&emsp;&emsp;&emsp;&emsp;&emsp;&emsp;By %s</th></tr>' % display_knowl('cmf.twist','twisted newform'), '<tr>',
-                  th_wrap('cmf.twist', 'Twist'),
+                   '<tr><th colspan=8>&emsp;&emsp;&emsp;&emsp;&emsp;&emsp;&emsp;&emsp;By %s</th></tr>' % display_knowl(self.twist_knowl,'twisted newform'), '<tr>',
+                  th_wrap(self.twist_knowl, 'Twist'),
                   th_wrap('cmf.twist_minimal', 'Min'),
                   th_wrap('cmf.dimension', 'Dim'),
                   th_wrap('character.dirichlet.conrey', 'Char'),
