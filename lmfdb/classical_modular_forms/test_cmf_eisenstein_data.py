@@ -7,6 +7,7 @@ The characters of a newform orbit are its two Dirichlet character links in
 are in ``embedded_related_objects``.
 """
 from collections import defaultdict
+from functools import lru_cache
 
 try:  # psycodict uses psycopg (3) or psycopg2, depending on the version
     from psycopg.sql import SQL
@@ -144,6 +145,145 @@ class EisensteinDataTest(LmfdbTest):
         assert 'Newform orbit 7.3.E.d.a' in page
         data = db.mf_hecke_nf_eis.lucky({'label': '7.3.E.d.a'}, ['a0_num', 'a0_denom'])
         assert data is not None and data.get('a0_num') is not None
+
+
+@lru_cache(maxsize=None)
+def _char_value(q, n, m):
+    return char_value(q, n, m)
+
+
+def eisenstein_traces(f, pairs, nmax):
+    r"""
+    The traces `\mathrm{Tr}(a_1), \dots, \mathrm{Tr}(a_{n_{\max}})` of the Eisenstein
+    newform orbit ``f`` of weight `k`, computed from the pairs of characters of its
+    embeddings: the sum over the pairs `(\psi, \varphi)` of
+    `\sum_{d \mid n} \psi(n/d) \varphi(d) d^{k-1}`. The sum over the pairs of each
+    value `\psi(n/d) \varphi(d)` is an integer, so this is exact. The exception is
+    `E_2(z) - pE_2(pz)`, of weight 2 and prime level `p`, with `a_n = \sigma_1(n) - p\sigma_1(n/p)`.
+    """
+    from sage.all import ZZ, sigma
+    k = f['weight']
+    if k == 2 and set(pairs) == {((1, 1), (1, 1))}:
+        p = f['level']
+        return [sigma(n, 1) - (p * sigma(n // p, 1) if n % p == 0 else 0) for n in range(1, nmax + 1)]
+    res = []
+    for n in range(1, nmax + 1):
+        t = 0
+        for d in ZZ(n).divisors():
+            v = sum(_char_value(*psi, (n // d) % psi[0]) * _char_value(*phi, d % phi[0]) for psi, phi in pairs)
+            assert abs(v.imag()) < 1e-6 and abs(v.real() - v.real().round()) < 1e-6
+            t += int(v.real().round()) * d**(k - 1)
+        res.append(t)
+    return res
+
+
+class EisensteinTraceTest(LmfdbTest):
+    r"""
+    The traces of the Eisenstein newforms, stored and in Traces searches, against
+    the traces computed from their characters (cf. ``test_cmf2.test_traces``).
+    """
+    def runTest(self):
+        pass
+
+    def forms(self, query):
+        from lmfdb.classical_modular_forms.eisenstein_twists import NEWFORM_COLUMNS, character_pairs
+        query = dict(query, is_cuspidal=False)
+        forms = list(db.mf_newforms_eis.search(query, NEWFORM_COLUMNS + ['traces']))
+        pairs = character_pairs(forms)
+        return [(f, pairs[f['label']]) for f in forms]
+
+    def test_stored_traces(self):
+        r"""
+        The stored traces of all Eisenstein newforms of level at most 30, and of the
+        newforms of largest level and weight, up to `n = 100`.
+        """
+        wrong = []
+        count = 0
+        for query in [{'level': {'$lte': 30}}, {'level': {'$gte': 995}}, {'weight': {'$gte': 30}}]:
+            for f, pairs in self.forms(query):
+                count += 1
+                if f['traces'][:100] != eisenstein_traces(f, pairs, 100):
+                    wrong.append(f['label'])
+        assert count > 500 and not wrong, (count, len(wrong), wrong[:10])
+
+    def test_traces_search(self):
+        r"""
+        Traces searches show the traces of `a_p` of the Eisenstein newforms of a
+        level and weight, and constraints on the traces select the right newforms.
+        """
+        for N, k in [(13, 2), (7, 3), (40, 10)]:
+            forms = self.forms({'level': N, 'weight': k})
+            page = self.tc.get('/ModularForm/GL2/Q/holomorphic/?level=%s&weight=%s&is_cuspidal=no&search_type=Traces&count=50' % (N, k),
+                               follow_redirects=True).get_data(as_text=True)
+            assert ('Results (%s matches)' % len(forms) in page or
+                    (len(forms) == 2 and 'displaying both matches' in page) or
+                    (len(forms) == 1 and 'unique match' in page)), (N, k)
+            for f, pairs in forms:
+                assert f['label'] in page
+                traces = eisenstein_traces(f, pairs, 30)
+                for p in prime_range(12):
+                    assert str(traces[p - 1]) in page, (f['label'], p)
+        # constraints on the traces: the newforms of weight 2 and level at most 30 with Tr(a_2) = 0 and Tr(a_3) = 0
+        forms = self.forms({'level': {'$lte': 30}, 'weight': 2})
+        expected = sorted(f['label'] for f, pairs in forms if eisenstein_traces(f, pairs, 3)[1:3] == [0, 0])
+        page = self.tc.get('/ModularForm/GL2/Q/holomorphic/?level=1-30&weight=2&is_cuspidal=no&search_type=Traces'
+                           '&an_constraints=a2%3D0%2Ca3%3D0&count=100', follow_redirects=True).get_data(as_text=True)
+        assert expected and ('Results (%s matches)' % len(expected) in page or
+                             (len(expected) == 2 and 'displaying both matches' in page) or
+                             (len(expected) == 1 and 'unique match' in page)), expected
+        for label in expected:
+            assert label in page
+        # and the trace form download
+        f, pairs = self.forms({'label': '40.10.E.k.a'})[0]
+        page = self.tc.get('/ModularForm/GL2/Q/holomorphic/download_traces/40.10.E.k.a', follow_redirects=True).get_data(as_text=True)
+        assert '[0, ' + ', '.join(map(str, eisenstein_traces(f, pairs, 6))) in page.replace('\n', '')
+
+
+class EisensteinLargeParameterTest(LmfdbTest):
+    r"""
+    The Eisenstein newforms at the edges of the database, `N k^2 \le 4000`: the
+    largest level (1000, weight 2) and weight (62, level 1), and some spaces
+    with `N k^2` close to 4000.
+    """
+    def runTest(self):
+        pass
+
+    def test_large_spaces(self):
+        from sage.all import ZZ
+        from lmfdb.classical_modular_forms.eisenstein_twists import NEWFORM_COLUMNS, character_pairs
+        assert db.mf_newforms_eis.max('level', {'is_cuspidal': False}) == 1000
+        assert db.mf_newforms_eis.max('weight', {'is_cuspidal': False}) == 62
+        for N, k in [(1, 62), (4, 31), (11, 19), (40, 10), (160, 5), (997, 2), (999, 2), (1000, 2)]:
+            assert N * k**2 <= 4000
+            forms = list(db.mf_newforms_eis.search({'level': N, 'weight': k, 'is_cuspidal': False}, NEWFORM_COLUMNS + ['traces']))
+            # counted by dimension, the newforms are the E_{psi,phi} with primitive psi, phi,
+            # cond(psi) cond(phi) = N and psi phi of the parity of k, and for k = 2 and N
+            # prime, E_2(z) - N E_2(Nz) (for k > 2 all the levels here are composite or 1)
+            npairs = sum(1 for a in ZZ(N).divisors() for chi1 in self.primitive(a) for chi2 in self.primitive(N // a)
+                         if (chi1[1] + chi2[1]) % 2 == k % 2) + (1 if k == 2 and is_prime(N) else 0)
+            assert sum(f['dim'] for f in forms) == npairs, (N, k)
+            pairs = character_pairs(forms)
+            page = self.tc.get('/ModularForm/GL2/Q/holomorphic/%s/%s/E/' % (N, k), follow_redirects=True).get_data(as_text=True)
+            for f in forms:
+                assert f['label'] in page, f['label']
+                assert f['traces'][:20] == eisenstein_traces(f, pairs[f['label']], 20), f['label']
+            f = max(forms, key=lambda f: f['dim'])
+            page = self.tc.get('/ModularForm/GL2/Q/holomorphic/%s/' % f['label'].replace('.', '/'), follow_redirects=True)
+            assert page.status_code == 200 and f['label'] in page.get_data(as_text=True)
+        # no primitive character has conductor 2, so there are no Eisenstein newforms of level 250
+        assert db.mf_newforms_eis.count({'level': 250, 'is_cuspidal': False}) == 0
+        page = self.tc.get('/ModularForm/GL2/Q/holomorphic/?level=1000&weight=2&is_cuspidal=no&search_type=Traces&count=50',
+                           follow_redirects=True).get_data(as_text=True)
+        assert 'Results (40 matches)' in page
+
+    @staticmethod
+    def primitive(q):
+        r"""
+        The primitive Dirichlet characters of conductor `q`, as pairs (Conrey index, parity).
+        """
+        if q == 1:
+            return [(1, 0)]
+        return [(n, int(ConreyCharacter(q, n).is_odd())) for n in range(1, q) if gcd(n, q) == 1 and ConreyCharacter(q, n).conductor() == q]
 
 
 class EisensteinReferenceSeriesTest(LmfdbTest):

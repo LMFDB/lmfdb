@@ -108,20 +108,33 @@ class CmfTest(LmfdbTest):
         assert '9.10.E.c.b' in page.get_data(as_text=True)
         assert '1023' in page.get_data(as_text=True)
 
-    @unittest.skip("Long tests for many newform spaces, should be run & pass before any release")
     def test_many(self):
-        from sage.all import ZZ
-        for Nk2 in range(1, 2001):
-            for N in ZZ(Nk2).divisors():
-                k = (Nk2 // N).sqrt()
-                if k in ZZ and k > 1:
-                    print("testing (N, k) = (%s, %s)" % (N, k))
-                    url = "/ModularForm/GL2/Q/holomorphic/{0}/{1}/E/".format(N, k)
-                    rv = self.tc.get(url,follow_redirects=True)
-                    self.assertTrue(rv.status_code == 200,"Request failed for {0}".format(url))
-                    assert str(N) in rv.get_data(as_text=True)
-                    assert str(k) in rv.get_data(as_text=True)
-                    assert str(N)+'.'+str(k) in rv.get_data(as_text=True)
+        r"""
+        The pages of the Eisenstein spaces `/{N}/{k}/E/` with `N k^2 \le 4000` and `k > 1`, each
+        listing all its newforms. By default, a deterministic sample of about 90 spaces (those
+        of level at most 2 and weight at most 12, and every 40th of the others), which takes about
+        a minute; set the environment variable ``LMFDB_EISENSTEIN_FULL_SWEEP=1`` to check all
+        2,500 or so of them (about 40 minutes), before a release.
+        """
+        import os
+        from collections import defaultdict
+        from lmfdb import db
+        full = os.environ.get('LMFDB_EISENSTEIN_FULL_SWEEP') == '1'
+        newforms = defaultdict(list)
+        for f in db.mf_newforms_eis.search({'is_cuspidal': False, 'weight': {'$gt': 1}}, ['label', 'level', 'weight']):
+            newforms[f['level'], f['weight']].append(f['label'])
+        spaces = [(N, k) for k in range(2, 64) for N in range(1, 4000 // k**2 + 1)]
+        if not full:
+            spaces = [(N, k) for i, (N, k) in enumerate(spaces) if (N <= 2 and k <= 12) or i % 40 == 0]
+        assert len(spaces) > 80
+        for N, k in spaces:
+            url = "/ModularForm/GL2/Q/holomorphic/{0}/{1}/E/".format(N, k)
+            rv = self.tc.get(url, follow_redirects=True)
+            self.assertTrue(rv.status_code == 200, "Request failed for {0}".format(url))
+            page = rv.get_data(as_text=True)
+            assert '%s.%s' % (N, k) in page, url
+            for label in newforms[N, k]:
+                assert label in page, (url, label)
 
     def test_favorite(self):
         r"""
