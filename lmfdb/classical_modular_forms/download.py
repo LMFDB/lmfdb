@@ -39,7 +39,14 @@ class CMF_download(Downloader):
         return data
 
     def _get_traces(self, label):
-        if label.count('.') == 1:
+        parts = label.split('.')
+        if len(parts) == 3 and parts[2] == 'E':
+            # Eisenstein part of a Gamma1 space, N.k.E
+            traces = db.mf_gamma1_eis.lookup(label, projection=['traces'])
+        elif len(parts) == 4 and parts[2] == 'E':
+            # Eisenstein newspace, N.k.E.c
+            traces = db.mf_newspaces_eis.lookup(label, projection=['traces'])
+        elif label.count('.') == 1:
             traces = db.mf_gamma1_eis.lookup(label, projection=['traces'])
         elif label.count('.') == 2:
             traces = db.mf_newspaces_eis.lookup(label, projection=['traces'])

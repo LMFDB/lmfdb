@@ -44,6 +44,21 @@ class CmfTest(LmfdbTest):
         # Making sure that this is the version containing Eisenstein information
         assert "Eisenstein newforms" in data
     
+    def test_eisenstein_space_downloads(self):
+        """
+        Trace and data pages of Eisenstein Gamma1 spaces N.k.E and newspaces N.k.E.c,
+        whose labels have as many parts as those of cuspidal newspaces and newforms.
+        """
+        P = '/ModularForm/GL2/Q/holomorphic/'
+        # The trace form of E_4 has a_n = sigma_3(n)
+        for label in ['1.4.E', '1.4.E.a']:
+            page = self.tc.get(P + 'download_traces/' + label)
+            assert page.status_code == 200
+            assert '[0, 1, 9, 28, 73, 126, 252, 344, 585, 757,' in page.get_data(as_text=True)
+        for url in ['download_traces/13.2.E', 'download_traces/13.2.E.e', 'data/1.4.E', 'data/13.2.E']:
+            assert self.tc.get(P + url).status_code == 200
+        assert self.tc.get(P + 'data/1.70.E').status_code == 404
+
     def test_badp(self):
         data = self.tc.get("/ModularForm/GL2/Q/holomorphic/?level_primes=7&count=100&is_cuspidal=no").get_data(as_text=True)
         assert '7.2.E.a.a' in data
