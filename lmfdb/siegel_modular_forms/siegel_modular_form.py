@@ -944,8 +944,19 @@ def _trace_col(i):
  "" if ((tdisp == '') or (tdisp[i] is None)) else bigint_knowl(tdisp[i], 12), orig="trace_lambda_p", align="right", default=True)
 #    return ProcessedCol("traces", None, rf"$a_{{{nth_prime(i+1)}}}$", lambda tdisp: bigint_knowl(tdisp[i], 12), orig="trace_display", align="right", default=True)
 
+def _AL_sign(evs, p):
+    """The Atkin-Lehner sign at p of a row, or '' if it has none there (forms on which
+    no Atkin-Lehner operator acts, such as those of general type on Gamma[2], store [])."""
+    sign = dict(evs or []).get(p)
+    return "" if sign is None else ("+" if sign == 1 else "-")
+
 def _AL_col(i, p):
-    return ProcessedCol("atkin_lehner", None, str(p), lambda evs: "+" if evs[i][1] == 1 else "-", orig="atkin_lehner_eigenvals", align="center", mathmode=True, default=True)
+    return ProcessedCol("atkin_lehner", None, str(p), lambda evs: _AL_sign(evs, p), orig="atkin_lehner_eigenvals", align="center", mathmode=True, default=True)
+
+def _AL_cols(info):
+    """One column for each prime at which some result has an Atkin-Lehner sign."""
+    primes = sorted({p for mf in info["results"] for p, _ in (mf.get("atkin_lehner_eigenvals") or [])})
+    return [_AL_col(i, p) for i, p in enumerate(primes)] or ""
 
 newform_columns = SearchColumns([
     LinkCol("label", "mf.siegel.label", "Label", url_for_label, default=True),
@@ -991,7 +1002,7 @@ newform_columns = SearchColumns([
              default=True),
     SpacerCol("atkin_lehner", contingent=display_AL, default=True),
     ColGroup("atkin_lehner", "mf.siegel.atkin-lehner", "A-L signs",
-             lambda info: [_AL_col(i, pair[0]) for i, pair in enumerate(info["results"][0]["atkin_lehner_eigenvals"])] if "atkin_lehner_eigenvals" in info["results"][0] else "",
+             _AL_cols,
              contingent=display_AL, default=True, orig=["atkin_lehner_eigenvals"]),
     ProcessedCol("fricke_eigenval", "mf.siegel.fricke", "Fricke sign",
                  lambda ev: "$+$" if ev == 1 else ("$-$" if ev else ""),

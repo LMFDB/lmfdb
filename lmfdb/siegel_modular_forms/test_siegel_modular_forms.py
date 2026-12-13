@@ -754,3 +754,29 @@ class SmfTest(LmfdbTest):
             "1 + ? * 2^{-s} + 1080 * 3^{-s}",
             "97740 * 5^{-s}",
         ])
+
+    def test_atkin_lehner_columns_mixed_rows(self):
+        """
+        The A-L sign columns of the newform search results do not depend on the first
+        result, and rows without an Atkin-Lehner sign at p (the forms of general type
+        on Gamma[2], stored with atkin_lehner_eigenvals []) show an empty cell instead
+        of raising IndexError
+        """
+        from lmfdb.siegel_modular_forms.siegel_modular_form import _AL_cols
+        rows = [{"label": "2.P.2.12.0.a.k", "level": 2, "char_order": 1, "atkin_lehner_eigenvals": []},
+                {"label": "2.P.2.12.0.a.d", "level": 2, "char_order": 1, "atkin_lehner_eigenvals": [[2, 1]]},
+                {"label": "2.P.2.12.0.a.f", "level": 2, "char_order": 1, "atkin_lehner_eigenvals": [[2, -1]]},
+                {"label": "x", "level": 2, "char_order": 1}]
+        cols = _AL_cols({"results": rows})
+        assert [c.title for c in cols] == ["2"]
+        assert [cols[0].display(r) for r in rows] == ["", "$+$", "$-$", ""]
+        assert _AL_cols({"results": [rows[0], rows[3]]}) == ""
+
+    def test_gamma2_general_type_pages(self):
+        """
+        A form of general type on Gamma[2] has no Hecke operator at 2: the level-2
+        search and the newform page render, with the values at 2 left blank or '?'
+        """
+        self.need_forms("2.P.2.12.0.a.k")
+        self.check("?level=2&family=P&weight=12,0", ["2.P.2.12.0.a.k", "2.P.2.12.0.a.d"])
+        self.check("2/P/2/12.0/a/k/", ["General type (G)", "1 + ? * 2^{-s}"])
