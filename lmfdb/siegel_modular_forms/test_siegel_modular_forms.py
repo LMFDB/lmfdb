@@ -330,9 +330,9 @@ class SmfTest(LmfdbTest):
         if not db.smf_qexp_coeffs.exists({"hecke_orbit_code": db.smf_newforms.lookup("2.K.101.3.0.a.b", "hecke_orbit_code")}):
             self.skipTest("Fourier coefficients of 2.K.101.3.0.a.b not loaded on devmirror")
         self.check("2/K/31/4.0/a/a/", ["Fourier coefficients", "[1, -11, 31]", "Fourier coefficients to Sage"])
-        self.check("2/K/101/3.0/a/b/", r"20 + 5 \beta_{1} - 2 \beta_{2} - 7 \beta_{3}")
+        self.check("2/K/101/3.0/a/b/", r"23 - 2 \beta_{1} - 2 \beta_{2} - \beta_{3} - \beta_{4} + 2 \beta_{6}")
         self.check("download_qexp/2.K.101.3.0.a.b", [
-            "fourier_data = [[[1, -20, 101], [20, 5, -2, -7, 5, 4, -3, 2, -2]]",
+            "fourier_data = [[[1, -20, 101], [23, -2, -2, -1, -1, 0, 2, -3, -3]]",
             "a(T') = (alpha delta - beta gamma)^k a(T), here with k = 3",
         ])
         # an orbit whose Fourier coefficients cannot generate the coefficient ring: they are
