@@ -35,6 +35,7 @@ from lmfdb.siegel_modular_forms.web_space import (
     get_bread, get_search_bread, get_dim_bread, newform_search_link,
     ALdim_table, HAS_MULTIPLICITY, HAS_DIMS_PROVED, conjectural_mark, display_dim, NEWLABEL_RE as NEWSPACE_RE, OLDLABEL_RE as OLD_SPACE_LABEL_RE)
 from lmfdb.siegel_modular_forms.download import SMF_download
+from lmfdb.sato_tate_groups.main import st_display_knowl, st4_label_by_name
 
 INT_RE = re.compile("^[0-9]*$")
 POSINT_RE = re.compile("^[1-9][0-9]*$")
@@ -868,6 +869,7 @@ newform_only_fields = {
     'inner_twist_count': 'Inner twist count',
     'analytic_rank': 'Analytic rank',
     'is_self_dual': 'Is self dual',
+    'sato_tate_group': 'Sato-Tate group',
 }
 
 VECTOR_WEIGHT_RE = re.compile(r'^\s*[\(\[]\s*(\d+)\s*(?:,\s*(\d+)\s*)?[\)\]]\s*$')
@@ -974,6 +976,24 @@ def common_parse(info, query, na_check=False):
     parse_ints(info, query, 'char_order', name="Character order")
     parse_primes(info, query, 'level_primes', name='Primes dividing level', mode=info.get('prime_quantifier'), radical='level_radical')
 
+ST4_LABEL_RE = r'^[1-9][0-9]*\.4\.[A-Z]+\.[1-9][0-9]*\.[1-9][0-9]*[a-z]+$'
+
+@search_parser(clean_info=True, error_is_safe=False)
+def parse_sato_tate_group(inp, query, qfield):
+    """
+    A Sato-Tate group label (3.4.A.1.1a) or the name of a group of degree 4
+    (USp(4), N(SU(2)xSU(2)), ...): the name matches the group in every weight.
+    """
+    if 'sato_tate_group' not in db.smf_newforms.search_cols:
+        raise ValueError("Sato-Tate groups are not available")
+    if re.match(ST4_LABEL_RE, inp):
+        query[qfield] = inp
+        return
+    label = st4_label_by_name(1, inp)
+    if label is None:
+        raise ValueError("%s is not the label or name of a Sato-Tate group of degree 4" % inp)
+    query[qfield] = {'$like': '%%.%s' % label.split('.', 1)[1]}
+
 def parse_discriminant(d, sign = 0):
     d = int(d)
     if d*sign < 0:
@@ -1005,6 +1025,7 @@ def newform_parse(info, query):
     parse_noop(info, query, 'projective_image', func=str.upper)
     parse_noop(info, query, 'projective_image_type')
     parse_noop(info, query, 'aut_rep_type')
+    parse_sato_tate_group(info, query, 'sato_tate_group', name='Sato-Tate group')
     parse_ints(info, query, 'artin_degree', name="Artin degree")
     if info.get('space_label'):
         query['space_label'] = info['space_label']
@@ -1141,7 +1162,8 @@ newform_columns = SearchColumns([
                  contingent=display_Fricke, default=lambda info: not display_AL(info), align="center"),
     ProcessedCol("hecke_ring_index_factorization", "mf.siegel.coefficient_ring", "Coefficient ring index",
                  lambda fac: "" if fac=="" else factor_base_factorization_latex(fac), mathmode=True, align="center"),
-#    ProcessedCol("sato_tate_group", "smf.sato_tate", "Sato-Tate", st_display_knowl, short_title="Sato-Tate group"),
+    ProcessedCol("sato_tate_group", "mf.siegel.sato_tate_group", "Sato-Tate", lambda g: st_display_knowl(g) if g else "",
+                 short_title="Sato-Tate group", align="center", default=False),
       ProcessedCol("aut_rep_type", "mf.siegel.automorphic_type", "Aut. Type", lambda x : r'\(\mathbf{(' + x + r')}\)' , align="center", default=True),
     ProcessedCol("aut_rep_type", "mf.siegel.automorphic_type", "Cusp", lambda x : "&#x2713;" if (x not in ['F', 'Q']) else "", align="center", default=True),
     MultiProcessedCol("qexp", "mf.siegel.q-expansion", "$q$-expansion", ["label", "qexp_display"],
@@ -1150,6 +1172,7 @@ newform_columns = SearchColumns([
 ],
 #    ['analytic_conductor', 'analytic_rank', 'atkin_lehner_eigenvals', 'char_conductor', 'char_orbit_label', 'char_order', 'cm_discs', 'dim', 'relative_dim', 'field_disc_factorization', 'field_poly', 'field_poly_is_real_cyclotomic', 'field_poly_root_of_unity', 'fricke_eigenval', 'hecke_ring_index_factorization', 'inner_twist_count', 'is_cm', 'is_rm', 'is_self_dual', 'label', 'level', 'nf_label', 'prim_orbit_index', 'projective_image', 'qexp_display', 'rm_discs', 'sato_tate_group', 'trace_display', 'weight'],
     ['degree', 'weight', 'family', 'field_disc', 'field_poly', 'label', 'qexp_display', 'char_orbit_label', 'char_order', 'char_conductor', 'dim', 'relative_dim', 'field_disc_factorization', 'nf_label', 'level', 'prim_orbit_index', 'field_poly_is_real_cyclotomic', 'field_poly_root_of_unity', 'trace_lambda_p', 'hecke_ring_index_factorization', 'aut_rep_type', 'atkin_lehner_eigenvals', 'fricke_eigenval']
+    + (['sato_tate_group'] if 'sato_tate_group' in db.smf_newforms.search_cols else [])
     + (['multiplicity'] if HAS_MULTIPLICITY else []),
     tr_class=["middle bottomlined", ""])
 
@@ -1883,6 +1906,13 @@ class SMFSearchArray(SearchArray):
                      ('P', '(P)'), ('Q', '(Q)'), ('B', '(B)'), ('F', '(F)')],
             )
 
+        sato_tate_group = TextBox(
+            name='sato_tate_group',
+            knowl='mf.siegel.sato_tate_group',
+            label='Sato-Tate group',
+            example='USp(4)',
+            example_span='USp(4), N(SU(2)xSU(2)), 3.4.A.1.1a')
+
         Nk2 = TextBox(
             name='Nk2',
             knowl='mf.siegel.nk2',
@@ -1944,12 +1974,13 @@ class SMFSearchArray(SearchArray):
             [dim, coefficient_field],
             [coefficient_ring_index, hecke_ring_generator_nbound],
             [results, Nk2],
-            [aut_type]
+            [aut_type, sato_tate_group]
 ]
         self.refine_array = [
             [degree, family, level, weight],
             [level_primes, character, char_primitive, char_order, coefficient_field],
-            [coefficient_ring_index, hecke_ring_generator_nbound, Nk2, dim, aut_type]
+            [coefficient_ring_index, hecke_ring_generator_nbound, Nk2, dim, aut_type],
+            [sato_tate_group]
         ]
         self.space_array = [
             [degree, family, level, weight, Nk2],

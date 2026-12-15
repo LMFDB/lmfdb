@@ -123,3 +123,46 @@ class SatoTateGroupTest(LmfdbTest):
         data = page.get_data(as_text=True)
         # Check that the page loads correctly and shows a supergroup
         assert '1.2.A.c26568' in data
+
+    def test_degree4_higher_weight(self):
+        # the groups of abelian surfaces in odd weight w: same group, same moments
+        L = self.tc.get('/SatoTateGroup/3.4.A.1.1a').get_data(as_text=True)
+        assert 'USp(4)' in L and '223412' in L and 'Moment sequences' in L
+        assert 'Underlying data' not in L and 'Hodge circle' not in L
+        L = self.tc.get('/SatoTateGroup/13.4.B.2.1a').get_data(as_text=True)
+        assert 'N(\\mathrm{SU}(2)\\times\\mathrm{SU}(2))' in L and 'of weight 13' in L and '13.4.B.1.1a' in L
+        L = self.tc.get('/SatoTateGroup/3.4.USp(4)', follow_redirects=True).get_data(as_text=True)
+        assert '3.4.A.1.1a' in L
+        L = self.tc.get('/SatoTateGroup/5.4.N(SU(2)xSU(2))', follow_redirects=True).get_data(as_text=True)
+        assert '5.4.B.2.1a' in L
+        # even weight, unknown letters: not found
+        L = self.tc.get('/SatoTateGroup/2.4.A.1.1a', follow_redirects=True).get_data(as_text=True)
+        assert 'not the label of a Sato-Tate group' in L
+        L = self.tc.get('/SatoTateGroup/3.4.Z.1.1a', follow_redirects=True).get_data(as_text=True)
+        assert 'not the label of a Sato-Tate group' in L
+
+    def test_degree4_new_groups(self):
+        # SU(2) x {1} (Saito-Kurokawa lifts): a_1 = 2 + t, Catalan moments
+        L = self.tc.get('/SatoTateGroup/3.4.G.1.1a').get_data(as_text=True)
+        assert 'SO}(1)_2' in L and '1430' in L and 'Moment sequences' in L
+        L = self.tc.get('/SatoTateGroup/3.4.H.2.1a').get_data(as_text=True)
+        assert '3.4.H.1.1a' in L and '1780' in L
+        L = self.tc.get('/SatoTateGroup/3.4.I.1.1a').get_data(as_text=True)
+        assert '16384' in L and 'Pr}[a_1=4]=1' in L
+        L = self.tc.get('/SatoTateGroup/7.4.SU(2)xSO(1)_2', follow_redirects=True).get_data(as_text=True)
+        assert '7.4.G.1.1a' in L
+
+    def test_degree4_knowls(self):
+        from lmfdb.app import app
+        from lmfdb.sato_tate_groups.main import st_anchor, st_knowl, st_name
+        with app.test_request_context():
+            self._degree4_knowls(st_anchor, st_knowl, st_name)
+
+    def _degree4_knowls(self, st_anchor, st_knowl, st_name):
+        assert st_anchor('3.4.B.2.1a') == r'$N(\mathrm{SU}(2)\times\mathrm{SU}(2))$'
+        assert st_anchor('3.4.G.1.1a') == r'$\mathrm{SU}(2)\times\mathrm{SO}(1)_2$'
+        assert st_name('3.4.A.1.1a')[0] == r'\mathrm{USp}(4)'
+        K = st_knowl('5.4.I.1.1a')
+        assert 'SO}(1)_4' in K and '5.4.I.1.1a' in K
+        K = st_knowl('3.4.E.1.1a')
+        assert 'E_1' in K

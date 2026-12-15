@@ -933,6 +933,30 @@ class SmfTest(LmfdbTest):
             "97740 * 5^{-s}",
         ])
 
+    def need_sato_tate(self):
+        if 'sato_tate_group' not in db.smf_newforms.search_cols:
+            self.skipTest("smf_newforms.sato_tate_group not on this database yet")
+
+    def test_sato_tate_groups(self):
+        """
+        Sato-Tate groups: newform pages (properties and invariants), NULL values, search and column
+        """
+        self.need_sato_tate()
+        self.need_forms("2.K.275.3.0.a.d")
+        # self-twist by chi_5, induced from a Hilbert newform over Q(sqrt 5)
+        data = self.check("2/K/275/3.0/a/d/", ["Sato-Tate group", "3.4.B.2.1a"])
+        assert r"N(\mathrm{SU}(2)\times\mathrm{SU}(2))" in data
+        # generic, and a Yoshida lift
+        self.check("2/S/1/20.0/a/d/", ["Sato-Tate group", "37.4.A.1.1a"])
+        self.check("2/P/2/2.12/a/a/", ["Sato-Tate group", "13.4.B.1.1a"])
+        # NULL: Saito-Kurokawa lift (group not yet written)
+        self.check("2/S/1/12.0/a/c/", ["Sato-Tate group", "not computed"])
+        # search by name (any weight) and by label; the column
+        self.check("?search_type=List&sato_tate_group=N(SU(2)xSU(2))&showcol=sato_tate_group",
+                   ["8 matches", "2.K.578.3.0.a.i", "3.4.B.2.1a"])
+        self.check("?search_type=List&sato_tate_group=13.4.B.1.1a", ["unique match", "2.P.2.2.12.a.a"])
+        self.check("?search_type=List&sato_tate_group=banana", ["is not the label or name of a Sato-Tate group"])
+
     def test_paramodular_vector_weight_pages(self):
         """
         Newform, space and search pages of the paramodular weights (3,2) and
