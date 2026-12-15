@@ -82,6 +82,10 @@
     <td> {{ newform.ring_index_display() | safe }}</td>
   </tr>
   {% endif %}
+  <tr>
+    <td> {{ KNOWL('mf.siegel.sato_tate_group', title='Sato-Tate group') }}: </td>
+    <td> {{ newform.sato_tate_display() | safe }}</td>
+  </tr>
 </table>
 
 {% if newform.embedding_label %}
@@ -368,6 +372,7 @@ function show_qexp(qstyle) {
 {% if newform.has_fourier_coefficients %}
 <h2>{{ KNOWL('mf.siegel.fourier_coefficients', title='Fourier coefficients') }}</h2>
 <p>{{ newform.fourier_normalization() | safe }}</p>
+{% if newform.fourier_vector_note %}<p>{{ newform.fourier_vector_note | safe }}</p>{% endif %}
 {{ newform.fourier_order_basis() | safe }}
 {% if newform.has_short_qexp %}
 <p>The {{ KNOWL('mf.siegel.q-expansion', title='Fourier expansion') }} is

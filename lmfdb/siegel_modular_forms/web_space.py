@@ -7,7 +7,7 @@ from sage.all import ZZ
 from sage.databases.cremona import cremona_letter_code
 from lmfdb.number_fields.web_number_field import nf_display_knowl, cyclolookup, rcyclolookup
 from lmfdb.utils import (
-    display_knowl, web_latex, coeff_to_power_series,
+    display_knowl,
     web_latex_factored_integer, prop_int_pretty)
 from flask import url_for
 
@@ -222,8 +222,10 @@ def convert_spacelabel_from_conrey(spacelabel_conrey):
 
 
 def trace_expansion_generic(space, prec_max=10):
-    prec = min(len(space.traces)+1, prec_max)
-    return web_latex(coeff_to_power_series([0] + space.traces[:prec-1],prec=prec),enclose=True)
+    """The trace form of the space as a Dirichlet series sum Tr(a_n) n^(-s) (smf_newspaces.traces:
+    the traces of the coefficients of the spin L-functions of its newforms), as on newform pages."""
+    from lmfdb.siegel_modular_forms.web_newform import raw_typeset_lfunc   # web_newform imports this module
+    return raw_typeset_lfunc([[0]] + [[int(x)] for x in space.traces[:prec_max - 1]])   # index n: a_n (a_0 = 0)
 
 
 class DimGrid():
@@ -329,7 +331,7 @@ class WebNewformSpace():
 #        self.oldspaces = [(old['sub_level'], old['sub_char_orbit_index'], old['sub_conrey_indexes'][0], old['sub_mult']) for old in oldspaces]
         self.dim_grid = DimGrid.from_db(data)
 #        self.plot =  db.mf_newspace_portraits.lookup(self.label, projection = "portrait")
-        self.is_display_decomp = ((self.cusp_dim or 0) > 0) or ((getattr(self, 'total_dim', 0) or 0) > 0)
+        self.is_display_decomp = ((self.cusp_dim or 0) > 0) or ((data.get('total_dim') or 0) > 0)
 
         # Properties
         self.properties = [('Label',self.label)]

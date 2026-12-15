@@ -80,6 +80,9 @@ st0_dict = {
     'U(1)xUSp(4)': r"\mathrm{U}(1)\times\mathrm{USp}(4)",
     'SU(2)xUSp(4)': r"\mathrm{SU}(2)\times\mathrm{USp}(4)",
     'USp(6)': r"\mathrm{USp}(6)",
+    'SU(2)xSO(1)_2': r"\mathrm{SU}(2)\times\mathrm{SO}(1)_2",
+    'U(1)xSO(1)_2': r"\mathrm{U}(1)\times\mathrm{SO}(1)_2",
+    'SO(1)_4': r"\mathrm{SO}(1)_4",
 }
 
 st_latex_dict = {
@@ -323,7 +326,10 @@ def st_name(label):
         else:
             name = r'\mathrm{SU}(2)[C_{%s}]' % label.split('.')[3][1:]
     else:
-        data = db.gps_st.lookup(label,projection=["name","pretty"])
+        if st4_is_generated(label):
+            data = st4_data(label)
+        else:
+            data = db.gps_st.lookup(label,projection=["name","pretty"])
         name = (data['pretty'] if data['pretty'] else data['name']) if data else None
     return name, label
 
@@ -379,6 +385,12 @@ def st_anchor(label):
         return r"$N(\mathrm{U}(1))$" if label.split('.')[3] == 'd1' else r"$\mathrm{U}(1)[D_{%s}]$" % label.split('.')[3][1:]
     elif re.match(SU2_MU_LABEL_RE, label):
         return r"$\mathrm{SU}(2)$" if label.split('.')[3] == 'c1' else r"$\mathrm{SU}(2)[C_{%s}]$" % label.split('.')[3][1:]
+    elif st4_is_generated(label):
+        w1 = st4_weight1_label(label)
+        if w1 in st_latex_dict:
+            return r"$%s$" % st_latex_dict[w1]
+        data = st4_data(label)
+        return r"$%s$" % data['pretty'] if data else label
     else:
         return label
 
@@ -394,6 +406,8 @@ def st_lookup(label):
         w = ZZ(label.split('.')[0])
         n = ZZ(label.split('.')[3][1:])
         return su2_mu_data(w,n), False
+    elif st4_is_generated(label):
+        return st4_data(label), False
     else:
         return db.gps_st.lookup(label), True
 
@@ -600,6 +614,8 @@ def search_by_label(label):
     if re.match(ST_LABEL_NAME_RE,label):
         slabel = label.split('.')
         rlabel = db.gps_st.lucky({'weight':int(slabel[0]),'degree':int(slabel[1]),'name':slabel[2]}, "label")
+        if not rlabel and slabel[1] == '4':
+            rlabel = st4_label_by_name(int(slabel[0]), slabel[2])
         if not rlabel:
             flash_error("%s is not the label or name of a Sato-Tate group currently in the database", label)
             return redirect(url_for(".index"))
@@ -845,6 +861,192 @@ def nu1_mu_portrait(n):
     plot.axes(False)
     return encode_plot(plot)
 
+###############################################################################
+# Degree-4 groups of odd weight (generated here, not stored in gps_st)
+###############################################################################
+#
+# The 52 groups of weight 1 and degree 4 in gps_st (the Sato-Tate groups of
+# abelian surfaces) are compact subgroups of USp(4), and they make sense in any
+# odd weight w: w.4.X.n.ia is the weight-1 group 1.4.X.n.ia with the weight
+# replaced (the same group, the same moments).  The Hodge circle, which depends
+# on the Hodge numbers and not only on the weight, is not shown for them.
+#
+# The automorphic representations of GSp(4) which are not tempered (Saito-Kurokawa
+# lifts, Siegel Eisenstein series) give, after forgetting the Arthur SL(2), groups
+# whose identity components do not occur for abelian surfaces.  They get the
+# identity component letters after F, by decreasing dimension (a proposal, not yet
+# agreed with the maintainers of the Sato-Tate group data):
+#
+#   G: SU(2)xSO(1)_2 = {diag(A, I_2) : A in SU(2)}  (real dimension 3)
+#   H: U(1)xSO(1)_2  = {diag(A, I_2) : A in U(1)}   (real dimension 1)
+#   I: SO(1)_4       = {I_4}                        (real dimension 0)
+#
+# On each of them the characteristic polynomial is (1 - tT + T^2)(1 - T)^2, with t
+# the trace of the first block, so a_1 = 2 + t and a_2 = 2 + 2t.
+
+ST4_LABEL_SPLIT_RE = r'^([1-9][0-9]*)\.4\.([A-Z])\.([1-9][0-9]*)\.([1-9][0-9]*)([a-z]+)$'
+ST4_WEIGHT1_LETTERS = 'ABCDEF'
+
+# moments E[t^m], m = 0..12, of the trace t of the first block
+_su2_trace_moments = [1, 0, 1, 0, 2, 0, 5, 0, 14, 0, 42, 0, 132]
+_u1_trace_moments = [1, 0, 2, 0, 6, 0, 20, 0, 70, 0, 252, 0, 924]
+_nu1_trace_moments = [1, 0, 1, 0, 3, 0, 10, 0, 35, 0, 126, 0, 462]
+_trivial_trace_moments = [2**m for m in range(13)]
+
+_J2 = r'J_2:=\begin{bmatrix}0&1\\-1&0\end{bmatrix}'
+st4_new_identity_components = {
+    # name: (letter, pretty, real dimension, description)
+    'SU(2)xSO(1)_2': ('G', r'\mathrm{SU}(2)\times\mathrm{SO}(1)_2', 3,
+                      r'\left\{\begin{bmatrix}A&0\\0&I_2\end{bmatrix}: A\in\mathrm{SU}(2)\right\}'),
+    'U(1)xSO(1)_2': ('H', r'\mathrm{U}(1)\times\mathrm{SO}(1)_2', 1,
+                     r'\left\{\begin{bmatrix}A&0\\0&I_2\end{bmatrix}: A\in\mathrm{U}(1)\subseteq\mathrm{SU}(2)\right\}'),
+    'SO(1)_4': ('I', r'\mathrm{SO}(1)_4', 0, r'\left\{I_4\right\}'),
+}
+
+st4_new_groups = {
+    # label without the weight: (name, pretty, identity component, component group, trace moments of the first block,
+    #                            generators, [a_1, a_2] off the identity component, subgroups, supergroups)
+    'G.1.1a': ('SU(2)xSO(1)_2', r'\mathrm{SU}(2)\times\mathrm{SO}(1)_2', 'SU(2)xSO(1)_2', '1.1', _su2_trace_moments, [], None, [], []),
+    'H.1.1a': ('U(1)xSO(1)_2', r'\mathrm{U}(1)\times\mathrm{SO}(1)_2', 'U(1)xSO(1)_2', '1.1', _u1_trace_moments, [], None, [], ['H.2.1a']),
+    'H.2.1a': ('N(U(1))xSO(1)_2', r'N(\mathrm{U}(1))\times\mathrm{SO}(1)_2', 'U(1)xSO(1)_2', '2.1', _nu1_trace_moments,
+               [[['0', '1', '0', '0'], ['-1', '0', '0', '0'], ['0', '0', '1', '0'], ['0', '0', '0', '1']]], [2, 2], ['H.1.1a'], []),
+    'I.1.1a': ('SO(1)_4', r'\mathrm{SO}(1)_4', 'SO(1)_4', '1.1', _trivial_trace_moments, [], None, [], []),
+}
+st4_new_names = {v[0]: k for k, v in st4_new_groups.items()}
+
+def _poly_moment(coeffs, tmoments):
+    """ E[f(t)] for the polynomial f = sum coeffs[i] t^i """
+    return sum(c * tmoments[i] for i, c in enumerate(coeffs))
+
+def _poly_mul(f, g):
+    h = [0] * (len(f) + len(g) - 1)
+    for i, a in enumerate(f):
+        for j, b in enumerate(g):
+            h[i + j] += a * b
+    return h
+
+def _a1_a2_moment(e1, e2, tmoments):
+    """ E[a_1^e1 a_2^e2] with a_1 = 2 + t and a_2 = 2 + 2t """
+    f = [1]
+    for _ in range(e1):
+        f = _poly_mul(f, [2, 1])
+    for _ in range(e2):
+        f = _poly_mul(f, [2, 2])
+    return _poly_moment(f, tmoments)
+
+def st4_new_data(w, key):
+    """ data for one of the degree-4 groups G, H, I of odd weight w (see above) """
+    name, pretty, st0, comp, tmoments, gens, offid, subs, sups = st4_new_groups[key]
+    letter, _, real_dimension, _ = st4_new_identity_components[st0]
+    components = int(comp.split('.')[0])
+    rec = {}
+    rec['label'] = '%d.4.%s' % (w, key)
+    rec['label_components'] = st_label_components(rec['label'])
+    rec['weight'] = int(w)
+    rec['degree'] = 4
+    rec['rational'] = True
+    rec['name'] = name
+    rec['pretty'] = pretty
+    rec['real_dimension'] = real_dimension
+    rec['components'] = components
+    rec['component_group'] = comp
+    rec['component_group_number'] = int(comp.split('.')[1])
+    rec['st0_label'] = '%d.4.%s' % (w, letter)
+    rec['identity_component'] = st0
+    rec['trace_zero_density'] = '0'
+    rec['gens'] = gens
+    rec['subgroups'] = ['%d.4.%s' % (w, s) for s in subs]
+    rec['subgroup_multiplicities'] = [1 for s in subs]
+    rec['supgroups'] = ['%d.4.%s' % (w, s) for s in sups]
+    rec['maximal'] = False
+    rec['moments'] = [['a_1'] + [_a1_a2_moment(m, 0, tmoments) for m in range(13)],
+                      ['a_2'] + [_a1_a2_moment(0, m, tmoments) for m in range(13)]]
+    rec['second_trace_moment'] = rec['moments'][0][3]
+    rec['fourth_trace_moment'] = rec['moments'][0][5]
+    rec['first_a2_moment'] = rec['moments'][1][2]
+    # E[a_1^e1 a_2^e2] for e1 + 2 e2 = 2, 4, ..., 12, by decreasing e2, as in gps_st
+    rec['simplex'] = [_a1_a2_moment(2*(d - e2), e2, tmoments) for d in range(1, 7) for e2 in range(d, -1, -1)]
+    if real_dimension == 0:
+        # the trivial group: a_1 = 4 and a_2 = 6
+        rec['zvector'] = []
+        rec['counts'] = [['a_1', [[4, 1]]], ['a_2', [[6, 1]]]]
+    elif offid:
+        # the identity component has Pr[a_i = n] = 0; the other component has a_1, a_2 = offid
+        rec['zvector'] = []
+        rec['counts'] = [['a_1', [[offid[0], components - 1]]], ['a_2', [[offid[1], components - 1]]]]
+    else:
+        rec['zvector'] = [0] * 11
+        rec['counts'] = []
+    return rec
+
+def st4_weight1_label(label):
+    """ the weight-1 label of a degree-4 label of odd weight with identity component A-F, else None """
+    m = re.match(ST4_LABEL_SPLIT_RE, label)
+    if m and int(m[1]) % 2 == 1 and m[2] in ST4_WEIGHT1_LETTERS:
+        return '1.' + label.split('.', 1)[1]
+    return None
+
+def _reweight(label, w):
+    return '%d.%s' % (w, label.split('.', 1)[1])
+
+def st4_data(label):
+    """
+    data for a degree-4 group of odd weight w which is generated here: the copy in
+    weight w > 1 of a group of weight 1 in gps_st, or one of the groups G, H, I.
+    Returns None for any other label.
+    """
+    m = re.match(ST4_LABEL_SPLIT_RE, label)
+    if not m:
+        return None
+    w = int(m[1])
+    if w % 2 == 0:
+        return None
+    key = label.split('.', 2)[2]
+    if key in st4_new_groups:
+        return st4_new_data(w, key)
+    if w == 1 or m[2] not in ST4_WEIGHT1_LETTERS:
+        return None
+    base = db.gps_st.lookup(st4_weight1_label(label))
+    if base is None:
+        return None
+    rec = dict(base)
+    rec['label'] = label
+    rec['weight'] = w
+    rec['label_components'] = [w] + list(base['label_components'][1:])
+    rec['st0_label'] = _reweight(base['st0_label'], w)
+    for col in ['subgroups', 'supgroups']:
+        if rec.get(col):
+            rec[col] = [_reweight(s, w) for s in rec[col]]
+    rec.pop('old_label', None)
+    rec.pop('id', None)
+    return rec
+
+def st4_is_generated(label):
+    """ whether label is a degree-4 label handled by st4_data (not looked up in gps_st as is) """
+    m = re.match(ST4_LABEL_SPLIT_RE, label)
+    if not m or int(m[1]) % 2 == 0:
+        return False
+    return label.split('.', 2)[2] in st4_new_groups or (m[1] != '1' and m[2] in ST4_WEIGHT1_LETTERS)
+
+def st4_label_by_name(w, name):
+    """ the label of the degree-4 group of odd weight w with the given name (or alias), or None """
+    if w % 2 == 0:
+        return None
+    if name in st4_new_names:
+        return '%d.4.%s' % (w, st4_new_names[name])
+    if name in st_aliases and st_aliases[name].startswith('1.4.'):
+        return _reweight(st_aliases[name], w)
+    rlabel = db.gps_st.lucky({'weight': 1, 'degree': 4, 'name': name}, "label")
+    return _reweight(rlabel, w) if rlabel else None
+
+def st0_lookup(name):
+    """ the identity component with the given name: from gps_st0, or one of G, H, I above """
+    if name in st4_new_identity_components:
+        letter, pretty, real_dimension, description = st4_new_identity_components[name]
+        return {'name': name, 'pretty': pretty, 'real_dimension': real_dimension, 'description': description,
+                'degree': 4, 'symplectic_form': r'\begin{bmatrix}J_2&0\\0&J_2\end{bmatrix},\ ' + _J2}
+    return db.gps_st0.lucky({'name': name})
+
 def st_portrait(label):
     if re.match(MU_LABEL_RE, label):
         return mu_portrait(ZZ(label.split('.')[2]))
@@ -866,12 +1068,13 @@ def render_by_label(label):
     info['ambient'] = st_ambient(info['weight'],info['degree'])
     info['connected'] = boolean_name(info['components'] == 1)
     info['rational'] = boolean_name(info.get('rational',True))
-    st0 = db.gps_st0.lucky({'name':data['identity_component']})
+    st0 = st0_lookup(data['identity_component'])
     if not st0:
         flash_error("%s is not the label of a Sato-Tate identity component currently in the database.", data['identity_component'])
         return redirect(url_for(".index"))
     info['symplectic_form'] = st0.get('symplectic_form')
-    info['hodge_circle'] = st0.get('hodge_circle')
+    # the Hodge circle stored in gps_st0 is that of weight 1; it depends on the Hodge numbers
+    info['hodge_circle'] = st0.get('hodge_circle') if (data['degree'] != 4 or data['weight'] == st0.get('weight')) else None
     info['st0_name'] = st0['name']
     info['identity_component'] = st0['pretty']
     info['st0_description'] = st0['description']
