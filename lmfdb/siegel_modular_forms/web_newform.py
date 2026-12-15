@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 # See templates/newform.html for how functions are called
 from collections import defaultdict
+from ast import literal_eval
 import bisect
 import re
 
@@ -469,7 +470,7 @@ class WebNewform():
                     self.hecke_types = ['lambda_p', 'lambda_p_square']
                 if eigenvals.get('qexp'):
                     self.has_exact_qexp = True
-                    self.qexp = {eval(k) : eigenvals['qexp'][k] for k in eigenvals['qexp'].keys()}
+                    self.qexp = {literal_eval(k) : eigenvals['qexp'][k] for k in eigenvals['qexp'].keys()}
                     self.qexp_prec = max([k[0]+k[1] for k in self.qexp.keys()])
                 for attr in hecke_cols:
                     setattr(self, attr, eigenvals.get(attr))
@@ -478,7 +479,8 @@ class WebNewform():
                     # every prime with a stored T(p); T(p^2) is stored for fewer primes (maxp_square)
                     self.primes = prime_range((self.maxp or self.maxp_square) + 1)
                     self.primes = self.primes[:len(self.lambda_p or [])] or prime_range(self.maxp_square + 1)
-                    self.range_evs = range(len(self.primes))
+                    # no column for the p | N without a Hecke operator
+                    self.range_evs = [i for i, p in enumerate(self.primes) if not self.no_hecke_at(p)]
                 m = self.hecke_ring_cyclotomic_generator
                 if m is None or m == 0:
                     m = 0
@@ -563,6 +565,8 @@ class WebNewform():
             self.properties += [('Analytic rank', prop_int_pretty(self.analytic_rank))]
 
         self.properties += [('Dimension', prop_int_pretty(self.dim))]
+        if (getattr(self, 'multiplicity', None) or 1) > 1:
+            self.properties += [('Multiplicity', prop_int_pretty(self.multiplicity))]
 
 #        if self.projective_image:
 #            self.properties += [('Projective image', '$%s$' % self.projective_image_latex)]
@@ -1801,6 +1805,11 @@ function switch_basis(btype) {
         # Work around bug in Sage's latex
         s = s.replace('betaq', 'beta q')
         return s + r'+O(q^{%d})\)' % prec
+
+    def no_hecke_at(self, p):
+        """In the principal family the eigenvalues at p | N are not stored (the stored values at
+        p | N are the level-1 formulas, not eigenvalues of the Hecke operators of Gamma(N)): the table omits p."""
+        return self.family == 'P' and self.level > 1 and self.level % p == 0
 
     def hecke_eigenvalue(self, hecke_type, n):
         # Display the hecke eigenvalue of this hecke_type at place n. Will be inside \( \).
