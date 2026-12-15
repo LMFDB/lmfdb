@@ -645,11 +645,14 @@ class SmfTest(LmfdbTest):
             assert 'not computed' not in full and r'\(1\)+\(1\)' in full and r'\(2\)' in full
             part = display_decomp(2, [10, 12], 'a', [(1, 1), (1, 5), (1, 5)], 27)
             assert r'\(1\times5\)+\(1\times5\)' in part and r'\(16\) not computed' in part
-        # on the site: a level-2 space with lifts of multiplicity 5, partly stored (num_forms is NULL);
-        # it is shown by default, since some of its forms are stored
+        # on the site: a level-2 space with lifts of multiplicity 5
+        self.check("?search_type=Spaces&degree=2&family=P&level=2&weight=%283%2C10%29",
+                   ["2.P.2.3.10.a", r"\times5\)"])
+        # a level-2 space whose cusp forms are not stored, only its Eisenstein series (num_forms
+        # is NULL); it is shown by default, since some of its forms are stored
         for extra in ["&all_spaces=yes", ""]:
             self.check("?search_type=Spaces&degree=2&family=P&level=2&weight=%2810%2C12%29" + extra,
-                       ["2.P.2.10.12.a", r"\times5\)", "not computed"])
+                       ["2.P.2.10.12.a", "not computed"])
 
     def test_decomposition_links(self):
         """
@@ -956,7 +959,7 @@ class SmfTest(LmfdbTest):
         search and the newform page render, with the values at 2 left blank or '?'
         """
         self.need_forms("2.P.2.12.0.a.k")
-        self.check("?level=2&family=P&weight=12,0", ["2.P.2.12.0.a.k", "2.P.2.12.0.a.d"])
+        self.check("?level=2&family=P&weight=%2812%2C0%29", ["2.P.2.12.0.a.k", "2.P.2.12.0.a.d"])
         self.check("2/P/2/12.0/a/k/", ["General type (G)", "1 + ? * 2^{-s}"])
 
     def need_sato_tate(self):
@@ -980,7 +983,8 @@ class SmfTest(LmfdbTest):
         # search by name (any weight) and by label; the column
         self.check("?search_type=List&sato_tate_group=N(SU(2)xSU(2))&showcol=sato_tate_group",
                    ["8 matches", "2.K.578.3.0.a.i", "3.4.B.2.1a"])
-        self.check("?search_type=List&sato_tate_group=13.4.B.1.1a", ["unique match", "2.P.2.2.12.a.a"])
+        self.check("?search_type=List&level=2&weight=%282%2C12%29&sato_tate_group=13.4.B.1.1a",
+                   ["unique match", "2.P.2.2.12.a.a"])
         self.check("?search_type=List&sato_tate_group=banana", ["is not the label or name of a Sato-Tate group"])
 
     def test_paramodular_vector_weight_pages(self):
