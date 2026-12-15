@@ -104,6 +104,32 @@
 
 {% if space.is_display_decomp %}
 
+{% if space.has_trace_form and space.traces %}
+<script>
+function show_qexp(qstyle) {
+    $('.smalloutput').hide();
+    $('.mediumoutput').hide();
+    $('.'+qstyle).show();
+    return false;
+  }
+</script>
+<h2 id="qexp-anchor"> {{ KNOWL('mf.siegel.trace_form', title='Trace form') }} </h2>
+<form id="qexp">
+  <table><tr><td>
+  <div class="smalloutput">
+    <span>\(L_{\rm spin}(\operatorname{Tr}(S),s)\) = {{ space.trace_expansion(prec_max=10) | safe }}</span>
+  </div>
+  <div class="mediumoutput nodisplay">
+    <span>\(L_{\rm spin}(\operatorname{Tr}(S),s)\) = {{ space.trace_expansion(prec_max=100) | safe }}</span>
+  </div></td></tr></table>
+  <p style="padding-left: 1ch;">
+    <a onclick="show_qexp('mediumoutput'); return false" href="#" class="mediumoutput nodisplay">Show fewer terms</a>
+    <a onclick="show_qexp('smalloutput'); return false" href="#" class="smalloutput">Show more terms</a>
+  </p>
+</form>
+<p>The sum of the {{ KNOWL('lfunction.dirichlet_series', title='Dirichlet series') }} of the spin \(L\)-functions of the newforms of the space, with multiplicity.</p>
+{% endif %}
+
 {% if space.dim_grid.has_eis_dim() %}
 
 <h2> {{ KNOWL('mf.siegel.decomposition.new.gamma0chi', title='Decomposition') }} of \({{ space.new_latex() }}\) into {{ KNOWL('mf.siegel.newform_subspace',title='newform subspaces') }}</h2>
