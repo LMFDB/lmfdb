@@ -261,8 +261,8 @@ function show_qexp(qstyle) {
   <thead>
     <tr>
       <th class="sticky-head dark" style="min-width: 40px;">\( p \)</th>
-      {% for n in newform.primes %}
-      <th class="center dark{% if loop.index0 >= 10 %} evmore nodisplay{% endif %}" colspan="1">\( {{ newform.hecke_ev_header(n) }} \)</th>
+      {% for n in newform.range_evs %}
+      <th class="center dark{% if loop.index0 >= 10 %} evmore nodisplay{% endif %}" colspan="1">\( {{ newform.hecke_ev_header(newform.primes[n]) }} \)</th>
       {% endfor %}
     </tr>
   </thead>
@@ -292,9 +292,12 @@ function show_qexp(qstyle) {
   </tbody>
 </table>
 </div>
-{% if newform.primes | length > 10 %}
+{% if newform.family == 'P' and newform.level > 1 %}
+<p>The table omits the primes \(p \mid {{ newform.level }}\): the eigenvalues of the {{ KNOWL('mf.siegel.hecke_operator', title='Hecke operators') }} at these primes are not in the database. The {{ KNOWL('lfunction.dirichlet_series', title='Dirichlet series') }} is the spin \(L\)-function of the automorphic representation, including its Euler factors at these primes.</p>
+{% endif %}
+{% if newform.range_evs | length > 10 %}
 <p>
-  <a class="evless" href="#" onclick="$('.evmore').show(); $('.evless').hide(); return false;">show the {{ newform.primes | length }} primes up to {{ newform.primes[-1] }}</a>
+  <a class="evless" href="#" onclick="$('.evmore').show(); $('.evless').hide(); return false;">show the {{ newform.range_evs | length }} primes up to {{ newform.primes[newform.range_evs[-1]] }}</a>
   <a class="evmore nodisplay" href="#" onclick="$('.evmore').hide(); $('.evless').show(); return false;">show the first 10 primes</a>
 </p>
 {% endif %}
