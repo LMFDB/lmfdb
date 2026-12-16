@@ -604,6 +604,26 @@ class EisensteinTwistTest(LmfdbTest):
             page = self.tc.get('/ModularForm/GL2/Q/holomorphic/%s' % url).get_data(as_text=True)
             assert "cmf.twist" in page and "cmf.eisenstein_twist" not in page
 
+    def test_sato_tate_knowls(self):
+        """
+        Eisenstein pages link cmf.eisenstein_sato_tate; cusp form pages keep cmf.sato_tate.
+        """
+        for url in ['13/2/E/e/a/', '25/2/E/b/a/24/2/']:
+            page = self.tc.get('/ModularForm/GL2/Q/holomorphic/%s' % url).get_data(as_text=True)
+            assert "cmf.eisenstein_sato_tate" in page
+            assert '"cmf.sato_tate"' not in page and "'cmf.sato_tate'" not in page
+        for url in ['11/2/a/a/', '11/2/a/a/1/1/']:
+            page = self.tc.get('/ModularForm/GL2/Q/holomorphic/%s' % url).get_data(as_text=True)
+            assert "cmf.sato_tate" in page and "cmf.eisenstein_sato_tate" not in page
+
+    def test_sato_tate_groups(self):
+        """
+        The Sato-Tate group of every Eisenstein newform is the label of an abstract group.
+        """
+        groups = set(db.mf_newforms_eis.distinct('sato_tate_group', {'is_cuspidal': False}))
+        known = set(db.gps_groups.search({'label': {'$in': sorted(groups)}}, 'label'))
+        assert groups == known, sorted(groups - known)
+
 
 class EisensteinLfunctionTest(LmfdbTest):
     def runTest(self):

@@ -318,6 +318,10 @@ class WebNewform():
     def twist_knowl(self):
         return 'cmf.twist' if self.is_cuspidal else 'cmf.eisenstein_twist'
 
+    @property
+    def sato_tate_knowl(self):
+        return 'cmf.sato_tate' if self.is_cuspidal else 'cmf.eisenstein_sato_tate'
+
     # Breadcrumbs
     @property
     def bread(self):

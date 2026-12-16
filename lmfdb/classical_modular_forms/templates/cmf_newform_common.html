@@ -161,7 +161,7 @@
   {% endif %}
   {% if newform.weight > 1 %}
   <tr>
-    <td>{{ KNOWL('cmf.sato_tate', title='Sato-Tate group') }}: </td>
+    <td>{{ KNOWL(newform.sato_tate_knowl, title='Sato-Tate group') }}: </td>
     <td>{{ newform.sato_tate_display() | safe }}</td>
   </tr>
   {% endif %}
