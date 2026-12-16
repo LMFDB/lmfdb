@@ -1246,8 +1246,8 @@ class WebNumberField:
         return self._data is None
 
     def used_grh(self):
-        if self.haskey('used_grh'):
-            return self._data['used_grh']
+        #if self.haskey('used_grh'):
+        #    return self._data['used_grh']
         return False
 
     def short_grh_string(self):
