@@ -891,9 +891,10 @@ def nu1_mu_portrait(n):
 # pure motives of weight w.  They describe the tempered part of the Satake
 # parameters: for a Saito-Kurokawa lift of f the normalized Satake parameters at p
 # are {alpha_p, alpha_p^-1, p^(1/2), p^(-1/2)}, and forgetting the Arthur SL(2)
-# replaces p^(1/2), p^(-1/2) by 1, 1 (G, or H when f has CM); for a Siegel
-# Eisenstein series they are {p^(3/2), p^(1/2), p^(-1/2), p^(-3/2)}, which all
-# become 1 (I).  Their pages say so (st4_arthur_note).
+# replaces p^(1/2), p^(-1/2) by 1, 1 (G, or H when f has CM).  For a Siegel
+# Eisenstein series of weight k (w = 2k - 3) they are {p^(w/2), p^(1/2), p^(-1/2),
+# p^(-w/2)}: p^(+-1/2) come from an Arthur SL(2) and p^(+-w/2) from a non-unitary
+# twist, and replacing all four by 1 gives I.  Their pages say so (st4_arthur_note).
 
 ST4_LABEL_SPLIT_RE = r'^([1-9][0-9]*)\.4\.([A-Z])\.([1-9][0-9]*)\.([1-9][0-9]*)([a-z]+)$'
 ST4_WEIGHT1_LETTERS = 'ABCDEF'
@@ -1006,9 +1007,10 @@ def st4_arthur_note(label):
                        r"equidistributed in this group.",
         'H.1.1a': sk + r"When $f$ has complex multiplication by $K$, the conjugacy classes at the primes that split "
                        r"in $K$ are equidistributed in this group.",
-        'I.1.1a': r"For a Siegel Eisenstein series, the normalized Satake parameters at a good prime $p$ are "
-                  r"$p^{3/2}, p^{1/2}, p^{-1/2}, p^{-3/2}$, and forgetting the Arthur $\mathrm{SL}(2)$ replaces "
-                  r"all of them by $1$.",
+        'I.1.1a': (r"For a Siegel Eisenstein series of weight $k = %d$, the normalized Satake parameters at a "
+                   r"good prime $p$ are $p^{\pm %s/2}, p^{\pm 1/2}$: the pair $p^{\pm 1/2}$ comes from an Arthur "
+                   r"$\mathrm{SL}(2)$ and the pair $p^{\pm %s/2}$ from a twist that is not unitary. "
+                   r"Replacing all four by $1$ gives this group.") % ((int(m[1]) + 3) // 2, m[1], m[1]),
     }[key]
     return (r"This group does not contain $-I_4$, so it does not satisfy the Hodge condition "
             r"and is not the Sato-Tate group of a pure motive of weight %s. "

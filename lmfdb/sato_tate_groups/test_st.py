@@ -154,6 +154,10 @@ class SatoTateGroupTest(LmfdbTest):
         assert '$16384$' in L and 'Pr}[a_1=4]=1' in L and 'Pr}[a_2=6]=1' in L
         # the trivial group comes from Siegel Eisenstein series, not from Saito-Kurokawa lifts
         assert 'Siegel Eisenstein series' in L and 'Saito-Kurokawa' not in L
+        # weight w = 2k - 3: the parameters are p^(+-w/2), p^(+-1/2)
+        assert 'weight $k = 3$' in L and 'p^{\\pm 3/2}' in L
+        L = self.tc.get('/SatoTateGroup/7.4.I.1.1a').get_data(as_text=True)
+        assert 'weight $k = 5$' in L and 'p^{\\pm 7/2}' in L and 'p^{3/2}' not in L
         # the same sign as the trivial group of degree 1
         L = self.tc.get('/SatoTateGroup/0.1.1').get_data(as_text=True)
         assert 'Pr}[a_1=1]=1' in L
