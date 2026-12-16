@@ -152,12 +152,15 @@ class SatoTateGroupTest(LmfdbTest):
         assert 'has complex multiplication, the resulting' in L
         L = self.tc.get('/SatoTateGroup/3.4.I.1.1a').get_data(as_text=True)
         assert '$16384$' in L and 'Pr}[a_1=4]=1' in L and 'Pr}[a_2=6]=1' in L
-        # the trivial group comes from Siegel Eisenstein series, not from Saito-Kurokawa lifts
-        assert 'Siegel Eisenstein series' in L and 'Saito-Kurokawa' not in L
-        # weight w = 2k - 3: the parameters are p^(+-w/2), p^(+-1/2)
-        assert 'weight $k = 3$' in L and 'p^{\\pm 3/2}' in L
-        L = self.tc.get('/SatoTateGroup/7.4.I.1.1a').get_data(as_text=True)
-        assert 'weight $k = 5$' in L and 'p^{\\pm 7/2}' in L and 'p^{3/2}' not in L
+        # the trivial group does not come from Saito-Kurokawa lifts
+        assert 'Saito-Kurokawa' not in L
+        # weight w = 2k - 3 with k odd, or k < 4: no Siegel Eisenstein series of trivial character
+        assert 'real powers of $p$' in L and 'For example' not in L
+        L = self.tc.get('/SatoTateGroup/1.4.I.1.1a').get_data(as_text=True)
+        assert 'real powers of $p$' in L and 'For example' not in L
+        # k even: the parameters are p^(+-w/2), p^(+-1/2)
+        L = self.tc.get('/SatoTateGroup/9.4.I.1.1a').get_data(as_text=True)
+        assert 'weight $k = 6$' in L and 'p^{\\pm 9/2}, p^{\\pm 1/2}' in L
         # the same sign as the trivial group of degree 1
         L = self.tc.get('/SatoTateGroup/0.1.1').get_data(as_text=True)
         assert 'Pr}[a_1=1]=1' in L
