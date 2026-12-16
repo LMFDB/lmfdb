@@ -142,13 +142,18 @@ class SatoTateGroupTest(LmfdbTest):
         assert 'not the label of a Sato-Tate group' in L
 
     def test_degree4_new_groups(self):
-        # SU(2) x {1} (Saito-Kurokawa lifts): a_1 = 2 + t, Catalan moments
+        # SU(2) x {1} (Saito-Kurokawa lifts): a_1 = -(2 + t), signed Catalan moments
         L = self.tc.get('/SatoTateGroup/3.4.G.1.1a').get_data(as_text=True)
-        assert 'SO}(1)_2' in L and '1430' in L and 'Moment sequences' in L
+        assert 'SO}(1)_2' in L and '$-1430$' in L and '$4862$' in L and 'Moment sequences' in L
+        # not the Sato-Tate group of a pure motive: the page says so
+        assert 'does not contain $-I_4$' in L and 'Arthur' in L
         L = self.tc.get('/SatoTateGroup/3.4.H.2.1a').get_data(as_text=True)
-        assert '3.4.H.1.1a' in L and '1780' in L
+        assert '3.4.H.1.1a' in L and '$-1780$' in L and 'Pr}[a_1=-2]=1/2' in L and 'Pr}[a_2=2]=1/2' in L
         L = self.tc.get('/SatoTateGroup/3.4.I.1.1a').get_data(as_text=True)
-        assert '16384' in L and 'Pr}[a_1=4]=1' in L
+        assert '$-16384$' in L and 'Pr}[a_1=-4]=1' in L and 'Pr}[a_2=6]=1' in L
+        # the groups of weight 1 with letters A-F carry no such note
+        L = self.tc.get('/SatoTateGroup/3.4.A.1.1a').get_data(as_text=True)
+        assert 'Arthur' not in L
         L = self.tc.get('/SatoTateGroup/7.4.SU(2)xSO(1)_2', follow_redirects=True).get_data(as_text=True)
         assert '7.4.G.1.1a' in L
 

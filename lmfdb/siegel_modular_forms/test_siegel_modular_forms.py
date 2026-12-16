@@ -361,6 +361,14 @@ class SmfTest(LmfdbTest):
             "weight = [3, 2]",
             "fourier_data = [[[1, -10, 26], [[1], [-10], [26]]], [[1, -14, 52], [[-1], [26], [-130]]]",
         ])
+        # a(T) at forms that are not stored reduced, through the lookup on the page: in the class
+        # of [1, -10, 26], the first by a matrix of determinant 1, the second of determinant -1
+        self.check("2/K/26/3.2/a/a/?T=1,42,442", [
+            r"\( a([1, 42, 442]) = \begin{pmatrix} 1 \\ 42 \\ 442 \end{pmatrix} \)",
+        ])
+        self.check("2/K/26/3.2/a/a/?T=1,10,26", [
+            r"\( a([1, 10, 26]) = \begin{pmatrix} -1 \\ -10 \\ -26 \end{pmatrix} \)",
+        ])
 
     def test_underlying_data(self):
         """

@@ -882,7 +882,15 @@ def nu1_mu_portrait(n):
 #   I: SO(1)_4       = {I_4}                        (real dimension 0)
 #
 # On each of them the characteristic polynomial is (1 - tT + T^2)(1 - T)^2, with t
-# the trace of the first block, so a_1 = 2 + t and a_2 = 2 + 2t.
+# the trace of the first block, so a_1 = -(2 + t) and a_2 = 2 + 2t (the a_i are the
+# coefficients of the characteristic polynomial, as in the knowl st_group.moments).
+#
+# None of G, H, I contains -I_4, so none satisfies the Hodge condition (ST2) of
+# Fite-Kedlaya-Rotger-Sutherland, Definition 3.1: they are not Sato-Tate groups of
+# pure motives of weight w.  They describe the tempered part of the Satake
+# parameters: for a Saito-Kurokawa lift of f the normalized Satake parameters at p
+# are {alpha_p, alpha_p^-1, p^(1/2), p^(-1/2)}, and forgetting the Arthur SL(2)
+# replaces p^(1/2), p^(-1/2) by 1, 1.  Their pages say so (st4_arthur_note).
 
 ST4_LABEL_SPLIT_RE = r'^([1-9][0-9]*)\.4\.([A-Z])\.([1-9][0-9]*)\.([1-9][0-9]*)([a-z]+)$'
 ST4_WEIGHT1_LETTERS = 'ABCDEF'
@@ -909,7 +917,7 @@ st4_new_groups = {
     'G.1.1a': ('SU(2)xSO(1)_2', r'\mathrm{SU}(2)\times\mathrm{SO}(1)_2', 'SU(2)xSO(1)_2', '1.1', _su2_trace_moments, [], None, [], []),
     'H.1.1a': ('U(1)xSO(1)_2', r'\mathrm{U}(1)\times\mathrm{SO}(1)_2', 'U(1)xSO(1)_2', '1.1', _u1_trace_moments, [], None, [], ['H.2.1a']),
     'H.2.1a': ('N(U(1))xSO(1)_2', r'N(\mathrm{U}(1))\times\mathrm{SO}(1)_2', 'U(1)xSO(1)_2', '2.1', _nu1_trace_moments,
-               [[['0', '1', '0', '0'], ['-1', '0', '0', '0'], ['0', '0', '1', '0'], ['0', '0', '0', '1']]], [2, 2], ['H.1.1a'], []),
+               [[['0', '1', '0', '0'], ['-1', '0', '0', '0'], ['0', '0', '1', '0'], ['0', '0', '0', '1']]], [-2, 2], ['H.1.1a'], []),
     'I.1.1a': ('SO(1)_4', r'\mathrm{SO}(1)_4', 'SO(1)_4', '1.1', _trivial_trace_moments, [], None, [], []),
 }
 st4_new_names = {v[0]: k for k, v in st4_new_groups.items()}
@@ -926,10 +934,10 @@ def _poly_mul(f, g):
     return h
 
 def _a1_a2_moment(e1, e2, tmoments):
-    """ E[a_1^e1 a_2^e2] with a_1 = 2 + t and a_2 = 2 + 2t """
+    """ E[a_1^e1 a_2^e2] with a_1 = -(2 + t) and a_2 = 2 + 2t """
     f = [1]
     for _ in range(e1):
-        f = _poly_mul(f, [2, 1])
+        f = _poly_mul(f, [-2, -1])
     for _ in range(e2):
         f = _poly_mul(f, [2, 2])
     return _poly_moment(f, tmoments)
@@ -967,9 +975,9 @@ def st4_new_data(w, key):
     # E[a_1^e1 a_2^e2] for e1 + 2 e2 = 2, 4, ..., 12, by decreasing e2, as in gps_st
     rec['simplex'] = [_a1_a2_moment(2*(d - e2), e2, tmoments) for d in range(1, 7) for e2 in range(d, -1, -1)]
     if real_dimension == 0:
-        # the trivial group: a_1 = 4 and a_2 = 6
+        # the trivial group: a_1 = -4 and a_2 = 6
         rec['zvector'] = []
-        rec['counts'] = [['a_1', [[4, 1]]], ['a_2', [[6, 1]]]]
+        rec['counts'] = [['a_1', [[-4, 1]]], ['a_2', [[6, 1]]]]
     elif offid:
         # the identity component has Pr[a_i = n] = 0; the other component has a_1, a_2 = offid
         rec['zvector'] = []
@@ -978,6 +986,23 @@ def st4_new_data(w, key):
         rec['zvector'] = [0] * 11
         rec['counts'] = []
     return rec
+
+def st4_arthur_note(label):
+    """ the explanation shown on the page of one of the groups G, H, I (see above), else None """
+    m = re.match(ST4_LABEL_SPLIT_RE, label)
+    if not m or int(m[1]) % 2 == 0 or label.split('.', 2)[2] not in st4_new_groups:
+        return None
+    return (r"This group does not contain $-I_4$, so it does not satisfy the Hodge condition "
+            r"and is not the Sato-Tate group of a pure motive of weight %s. "
+            r"It describes the Satake parameters of an automorphic representation of "
+            r"$\mathrm{GSp}(4)$ that is not tempered, such as a Saito-Kurokawa lift, "
+            r"once the Arthur $\mathrm{SL}(2)$ is forgotten. "
+            r"For a Saito-Kurokawa lift of a newform $f$, the normalized Satake parameters at a good prime $p$ are "
+            r"$\alpha_p, \alpha_p^{-1}, p^{1/2}, p^{-1/2}$, where $\alpha_p^{\pm 1}$ are those of $f$; "
+            r"replacing $p^{\pm 1/2}$ by $1$ gives a conjugacy class in $\mathrm{USp}(4)$ that lies in this group, "
+            r"and the moments and probabilities below are those of these classes. "
+            r"The labels with identity component G, H or I are not part of the classification of "
+            r"Fit&eacute;, Kedlaya, Rotger and Sutherland." % m[1])
 
 def st4_weight1_label(label):
     """ the weight-1 label of a degree-4 label of odd weight with identity component A-F, else None """
@@ -1078,6 +1103,7 @@ def render_by_label(label):
     info['st0_name'] = st0['name']
     info['identity_component'] = st0['pretty']
     info['st0_description'] = st0['description']
+    info['arthur_note'] = st4_arthur_note(info['label'])
     if data['component_group'][:2] == "ab":
         info['component_group'] = r"C_{%s}" % info['components']
         info['component_group_knowl'] = r"$C_{%s}$" % info['components']
