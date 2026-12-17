@@ -1740,6 +1740,7 @@ class NFBound(ColTest):
             6: {1: 2000, 2: 32},
             7: {1: 192, 2: 6},
             8: {1: 60},
+            # remaining from paper of Jones on fields unram outside {2}
             9: {1: 3},
             10: {1: 3},
             11: {1: 3},
@@ -1748,10 +1749,6 @@ class NFBound(ColTest):
             14: {1: 3},
             15: {1: 3},
         }
-
-        # For the next section, the following are known assuming GRH
-        # 11: {1: [(2000, (1,2,3,4))],
-        #      2: [(200, (1,2,3,4))]},
 
         # nSGp[n][k] is a list of pairs (M, Gs) so that we have completeness in degree n for number fields with Galois group nTt for t in Gs and unramified outside a set S of size k all of whose primes are less than M
         self._nSGp = {
@@ -1786,12 +1783,12 @@ class NFBound(ColTest):
             10: {1: [(20, (32,)), (1000, decic_with_quint), (102, decic_with_quad), (6, (7,13)), (4, (26,32))],
                  2: [(20, (32,)), (6, decic_with_quint), (6, (6,7,9,10,13,17)), (4, (18,19,20,21,26,27,32,33))],
                  3: [(6, decic_with_quint), (6, (6,7,9,10,13,17))]},
-            11: {1: [(200, (1,)), (5000, (2,)), (12, (3,))],
-                 2: [(8, (1,2,3))],
+            11: {1: [(2000, (1,3,4)), (5000, (2,))],
+                 2: [(200, (1,2,3,4))],
                  3: [(8, (1,2,3))],
                  4: [(8, (1,2,3))]},
             13: {1: [(350, (1,2)),(190,(3,4,5,6))],
-                 2: [(70, (1,2,3,4,5,6))]}
+                 2: [(70, (1,2,3,4,5,6))]},
             17: {1: [(200, (1,2,3,4,5))]},
             19: {1: [(35, (1,2,3,4,5,6))]},
             23: {1: [(5, (1,2,3,4))],
