@@ -2552,12 +2552,7 @@ class NFBound(ColTest):
             # We can also use https://msp.org/obs/2019/2-1/obs-v2-n1-p16-s.pdf
             if isinstance(C, list) and all(c == 2 for c in C):
                 reasons.add("signature [0,1], class group of exponent 2")
-                return True, "depends on GRH"
-
-        if n > 2 and any(col in query for col in ["class_group", "class_number", "narrow_class_group", "narrow_class_number"]):
-            caveat = "depends on GRH"
-        else:
-            caveat = None
+                return True, None
 
         ## Completeness 1: degree, signature, discriminant, regulator ##
         if grd.restricted():
