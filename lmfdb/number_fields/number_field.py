@@ -575,12 +575,7 @@ def render_field_webpage(args):
     zk = ['$%s$' % x for x in zk]
     zk = ', '.join(zk)
     zkraw = ', '.join(zkraw)
-    grh_label = '<small>(<a title="assuming GRH" knowl="nf.assuming_grh">assuming GRH</a>)</small>' if nf.used_grh() else ''
     # Short version for properties
-    grh_lab = nf.short_grh_string()
-    if 'computed' in str(data['class_number']):
-        grh_lab = ''
-        grh_label = ''
     pretty_label = field_pretty(label)
     if label != pretty_label:
         pretty_label = "%s: %s" % (label, pretty_label)
@@ -615,7 +610,6 @@ def render_field_webpage(args):
         'fund_units': myunits,
         'unit_signature_rank': web_latex(nf.unit_signature_rank()),
         'cnf': nf.cnf(),
-        'grh_label': grh_label,
         'loc_alg': loc_alg,
         'monogenic': nf.monogenic(),
         'index': nf.index(),
@@ -708,8 +702,8 @@ def render_field_webpage(args):
                   ('Discriminant', prop_int_pretty(D)),
                   ('Root discriminant', data['rd']),
                   ('Ramified ' + primes + '', ram_primes),
-                  ('Class number', '%s %s' % (data['class_number'], grh_lab)),
-                  ('Class group', '%s %s' % (data['class_group_invs'], grh_lab)),
+                  ('Class number', '%s' % data['class_number']),
+                  ('Class group', '%s' % data['class_group_invs']),
                   ('Galois group', group_pretty_and_nTj(data['degree'], t))]
     downloads = [('Stored data to gp',
                   url_for('.nf_download', nf=label, download_type='data'))]
@@ -877,7 +871,7 @@ nf_columns = SearchColumns([
     MathCol("regulator", "nf.regulator", "Regulator", align="left", default=False),
     MathCol("unit_signature_rank", "nf.unit_signature_rank", "Unit signature rank", align="center", default=False),
     MathCol("maxp", "nf.max_p", "Max $p$", align="center", default=False)],
-    db_cols=["class_group", "narrow_class_group", "coeffs", "degree", "r2", "disc_abs", "disc_sign", "galois_label", "label", "ramps", "used_grh", "cm", "is_galois", "torsion_order", "regulator", "rd", "grd", "monogenic", "num_ram", "relative_class_number", "unit_signature_rank", "maxp"])
+    db_cols=["class_group", "narrow_class_group", "coeffs", "degree", "r2", "disc_abs", "disc_sign", "galois_label", "label", "ramps", "cm", "is_galois", "torsion_order", "regulator", "rd", "grd", "monogenic", "num_ram", "relative_class_number", "unit_signature_rank", "maxp"])
 
 def nf_postprocess(res, info, query):
     galois_labels = [rec["galois_label"] for rec in res if rec.get("galois_label")]
@@ -1140,8 +1134,8 @@ def nf_data(**args):
     if nf.is_null():
         raise ValueError(f"There is no number field with label {label}")
     data = '/* Data is in the following format\n'
-    data += '   Note, if the class group has not been computed, it, the class number, the fundamental units, regulator and whether grh was assumed are all 0.\n'
-    data += '[polynomial,\ndegree,\nt-number of Galois group,\nsignature [r,s],\ndiscriminant,\nlist of ramifying primes,\nintegral basis as polynomials in a,\n1 if it is a cm field otherwise 0,\nclass number,\nclass group structure,\n1 if grh was assumed and 0 if not,\nfundamental units,\nregulator,\nlist of subfields each as a pair [polynomial, number of subfields isomorphic to one defined by this polynomial]\n]'
+    data += '   Note, if the class group has not been computed, it, the class number, the fundamental units, and regulator are all 0.\n'
+    data += '[polynomial,\ndegree,\nt-number of Galois group,\nsignature [r,s],\ndiscriminant,\nlist of ramifying primes,\nintegral basis as polynomials in a,\n1 if it is a cm field otherwise 0,\nclass number,\nclass group structure,\nfundamental units,\nregulator,\nlist of subfields each as a pair [polynomial, number of subfields isomorphic to one defined by this polynomial]\n]'
     data += '\n*/\n\n'
     zk = nf.zk()
     Ra = PolynomialRing(QQ, 'a')
@@ -1163,7 +1157,6 @@ def nf_data(**args):
         units = ','.join(unlatex(z) for z in nf.units())
         data += '%s, ' % nf.class_number()
         data += '%s, ' % nf.class_group_invariants_raw()
-        data += '%s, ' % (1 if nf.used_grh() else 0)
         data += '[%s], ' % units
         data += '%s, ' % nf.regulator()
     else:
