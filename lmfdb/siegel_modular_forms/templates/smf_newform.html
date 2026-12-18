@@ -313,7 +313,7 @@ function show_qexp(qstyle) {
 {% set embeddings = newform.display_embeddings() %}
 {% if embeddings %}
 <h2>{{ KNOWL('nf.embedding', title='Embeddings') }}</h2>
-<p>For each {{ KNOWL('nf.embedding', title='embedding') }} \( \iota \) of the {{ KNOWL('mf.siegel.coefficient_field', title='coefficient field') }} into \( \mathbb{C} \), the images of the eigenvalues \( \lambda_p \) of the {{ KNOWL('mf.siegel.hecke_operator', title='Hecke operators') }} \( T(p) \). They can also be shown normalized by \( p^{(2k+j-3)/2} \).{% if newform.aut_rep_type == 'G' %} For a form of general type, as this one, the normalized values have absolute value at most \( 4 \) at the primes not dividing the level (the Ramanujan bound).{% else %} The lifts and the Klingen&ndash;Eisenstein series do not satisfy the Ramanujan bound \( 4 \) on the normalized values.{% endif %}</p>
+<p>For each {{ KNOWL('nf.embedding', title='embedding') }} \( \iota \) of the {{ KNOWL('mf.siegel.coefficient_field', title='coefficient field') }} into \( \mathbb{C} \), the images of the eigenvalues \( \lambda_p \) of the {{ KNOWL('mf.siegel.hecke_operator', title='Hecke operators') }} \( T(p) \). They can also be shown normalized by \( p^{(2k+j-3)/2} \).{% if newform.aut_rep_type == 'G' %} For a form of general type, as this one, the normalized values have absolute value at most \( 4 \) at the primes not dividing the level (the Ramanujan bound).{% else %} The lifts and the Klingen&ndash;Eisenstein series do not satisfy the Ramanujan bound \( 4 \) on the normalized values.{% endif %}{% if newform.family == 'P' and newform.level > 1 %} The primes \( p \mid {{ newform.level }} \), with no \( T(p) \) on \( \Gamma({{ newform.level }}) \), are omitted.{% endif %}</p>
 {{ embeddings | safe }}
 {% endif %}
 
@@ -325,7 +325,7 @@ function show_qexp(qstyle) {
 {% set charpolys = newform.display_siegel_hecke_charpolys() %}
 {% if charpolys %}
 <h2>{{ KNOWL('mf.siegel.heckecharpolys', title='Hecke characteristic polynomials') }}</h2>
-<p>The characteristic polynomial \( F_p(T) \) of the {{ KNOWL('mf.siegel.hecke_operator', title='Hecke operator') }} \( T(p) \) on the {{ KNOWL('mf.siegel.newform_subspace', title='newform subspace') }}.</p>
+<p>The characteristic polynomial \( F_p(T) \) of the {{ KNOWL('mf.siegel.hecke_operator', title='Hecke operator') }} \( T(p) \) on the {{ KNOWL('mf.siegel.newform_subspace', title='newform subspace') }}.{% if newform.family == 'P' and newform.level > 1 %} There is no \( T(p) \) for \( p \mid {{ newform.level }} \) on \( \Gamma({{ newform.level }}) \), so the table omits these primes.{% endif %}</p>
 {{ charpolys | safe }}
 {% endif %}
 
