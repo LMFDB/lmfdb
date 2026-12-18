@@ -39,7 +39,14 @@ class CMF_download(Downloader):
         return data
 
     def _get_traces(self, label):
-        if label.count('.') == 1:
+        parts = label.split('.')
+        if len(parts) == 3 and parts[2] == 'E':
+            # Eisenstein part of a Gamma1 space, N.k.E
+            traces = db.mf_gamma1_eis.lookup(label, projection=['traces'])
+        elif len(parts) == 4 and parts[2] == 'E':
+            # Eisenstein newspace, N.k.E.c
+            traces = db.mf_newspaces_eis.lookup(label, projection=['traces'])
+        elif label.count('.') == 1:
             traces = db.mf_gamma1_eis.lookup(label, projection=['traces'])
         elif label.count('.') == 2:
             traces = db.mf_newspaces_eis.lookup(label, projection=['traces'])
@@ -296,7 +303,7 @@ class CMF_download(Downloader):
 #        return self._download_cc(label, lang, 'angles', '.angles', 'Satake angles')
 
     def download_embedding(self, label, lang='text'):
-        return redirect(url_for("cmf.mf_hecke_cc_eis", label=label), 301)
+        return redirect(url_for("cmf.mf_hecke_cc", label=label), 301)
 
     def download_newform(self, label, lang='text'):
         data = db.mf_newforms_eis.lookup(label)
@@ -695,7 +702,7 @@ class CMF_download(Downloader):
                 # would be an extra possibly expensive linear algebra step
                 '        B := Basis(S, prec + 1);',
                 '        S_basismat := Matrix([AbsEltseq(g): g in B]);',
-                '        if Rank(S_basismat) eq Min(NumberOfRows(S_basismat), NumberOfColumns(S_basismat)) then',
+                '        if Rank(S_basismat) eq NumberOfRows(S_basismat) then',
                 '            S_basismat := ChangeRing(S_basismat,Kf);',
                 '            f_lincom := Solution(S_basismat,trunc_vec);',
                 '            f := &+[f_lincom[i]*Basis(S)[i] : i in [1..#Basis(S)]];',
