@@ -970,6 +970,27 @@ class SmfTest(LmfdbTest):
         self.check("?level=2&family=P&weight=%2812%2C0%29", ["2.P.2.12.0.a.k", "2.P.2.12.0.a.d"])
         self.check("2/P/2/12.0/a/k/", ["General type (G)", "1 + ? * 2^{-s}"])
 
+    def test_gamma2_lift_no_hecke_at_2(self):
+        """
+        A lift on Gamma[2] stores a value at p = 2 (the level-1 formula at the classical
+        a_2), but Gamma[2] has no T(2): its page shows no F_2(T) and no iota(lambda_2),
+        while the Dirichlet series keeps its Euler factor at 2.  A paramodular form keeps
+        F_p and iota(lambda_p) at p | N, where T(p) acts on K(N)
+        """
+        self.need_forms("2.P.2.12.0.a.d")
+        self.need_forms("2.K.14.4.2.a.a")
+        data = self.check("2/P/2/12.0/a/d/", ["Hecke characteristic polynomials", "Embeddings",
+                                              "so the table omits these primes", "2048 \\cdot {{2}}^{{-s}}"])
+        assert r"<tr><td>\(3\)</td>" in data
+        assert r"<tr><td>\(2\)</td>" not in data
+        assert r"\iota(\lambda_{3})" in data
+        assert r"\iota(\lambda_{2})" not in data
+        data = self.check("2/K/14/4.2/a/a/", ["Hecke characteristic polynomials", "Embeddings"])
+        for p in [2, 7]:
+            assert r"<tr><td>\(%d\)</td>" % p in data
+            assert r"\iota(\lambda_{%d})" % p in data
+        assert "so the table omits these primes" not in data
+
     def need_sato_tate(self):
         if 'sato_tate_group' not in db.smf_newforms.search_cols:
             self.skipTest("smf_newforms.sato_tate_group not on this database yet")

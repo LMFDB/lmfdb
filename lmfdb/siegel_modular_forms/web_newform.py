@@ -1520,12 +1520,16 @@ function switch_basis(btype) {
 
     def display_siegel_hecke_charpolys(self, num_disp=5):
         """A table of the characteristic polynomials F_p(T) of T(p) on the newform subspace, for the
-        primes p with a stored eigenvalue (the first num_disp shown, the others behind a link)"""
+        primes p with a stored eigenvalue and a Hecke operator T(p) (not the p | N of the principal
+        family, see no_hecke_at); the first num_disp shown, the others behind a link"""
         lam = self._own_lambda_p
         if not lam:
             return None
+        primes = [p for p in sorted(lam) if not self.no_hecke_at(p)]
+        if not primes:
+            return None
         rows = []
-        for i, p in enumerate(sorted(lam)):
+        for i, p in enumerate(primes):
             F = self._charpoly(lam[p]).change_ring(ZZ)
             factors = [(g, e) for g, e in F.factor()]
             factors.sort(key=lambda t: (t[0].degree(), t[1]))
@@ -1584,7 +1588,9 @@ function switch_basis(btype) {
             return None
         k, j = self.weight
         w = 2 * k + j - 3
-        primes = sorted(embs[0][2])
+        # no column for the p | N of the principal family, which have no Hecke operator (see
+        # no_hecke_at); the order of the embeddings, and so their labels, is left as it is
+        primes = [p for p in sorted(embs[0][2]) if not self.no_hecke_at(p)]
         more = lambda i: ' class="emmore nodisplay"' if i >= num_cols else ''
         tables = []
         for norm in (False, True):
@@ -1811,8 +1817,10 @@ function switch_basis(btype) {
         return s + r'+O(q^{%d})\)' % prec
 
     def no_hecke_at(self, p):
-        """In the principal family the eigenvalues at p | N are not stored (the stored values at
-        p | N are the level-1 formulas, not eigenvalues of the Hecke operators of Gamma(N)): the table omits p."""
+        """In the principal family there is no Hecke operator T(p) at p | N (the values stored at
+        p | N for the lifts are the level-1 formulas, not eigenvalues of the Hecke operators of
+        Gamma(N)): the tables of eigenvalues, of characteristic polynomials F_p and of embeddings
+        omit p.  The paramodular forms keep their p | N (genuine eigenvalues of T(p) on K(N))."""
         return self.family == 'P' and self.level > 1 and self.level % p == 0
 
     def hecke_eigenvalue(self, hecke_type, n):
