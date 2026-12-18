@@ -670,7 +670,7 @@ class SmfTest(LmfdbTest):
         """
         from collections import defaultdict
         from lmfdb.siegel_modular_forms.siegel_modular_form import decomp_postprocess, display_decomp, url_for_label
-        label = "2.P.2.10.12.a"
+        label = "2.P.2.11.0.a"
         self.need_spaces(label)
         space = db.smf_newspaces.lookup(label, ["label", "level", "weight", "char_orbit_label", "new_cusp_dim"])
         decomp_postprocess([space], {}, {})
@@ -737,7 +737,7 @@ class SmfTest(LmfdbTest):
         returns the same forms; so does an older link by space_label
         """
         from lmfdb.siegel_modular_forms.siegel_modular_form import decomp_postprocess, display_decomp
-        label = "2.P.2.10.12.a"
+        label = "2.P.2.11.0.a"
         self.need_spaces(label)
         space = db.smf_newspaces.lookup(label, ["label", "level", "weight", "char_orbit_label", "new_cusp_dim"])
         decomp_postprocess([space], {}, {})
@@ -768,9 +768,9 @@ class SmfTest(LmfdbTest):
         """
         from lmfdb.siegel_modular_forms.siegel_modular_form import newform_columns
         self.need_forms()
-        if not db.smf_newforms.count({"space_label": "2.P.2.10.12.a", "multiplicity": 5}):
+        if not db.smf_newforms.count({"space_label": "2.P.2.11.0.a", "multiplicity": 5}):
             self.skipTest("no forms of multiplicity 5 on devmirror")
-        self.check("?search_type=List&degree=2&family=P&space_label=2.P.2.10.12.a", ["Results (", "Mult", "multiplicity"])
+        self.check("?search_type=List&degree=2&family=P&space_label=2.P.2.11.0.a", ["Results (", "Mult", "multiplicity"])
         col = [c for c in newform_columns.columns if c.name == "multiplicity"][0]
         assert col.display({"multiplicity": None}) == col.display({"multiplicity": 1}) != col.display({"multiplicity": 5})
         assert "1" in col.display({"multiplicity": None}) and "5" in col.display({"multiplicity": 5})
@@ -847,8 +847,9 @@ class SmfTest(LmfdbTest):
         """
         The Siegel Eisenstein series of weight k (type F) has spin
         coefficient 1 + p^{k-2} + p^{k-1} + p^{2k-3} at every prime p not
-        dividing the level, including the level-2 series; at level 2 and
-        weight 4 the page shows the coefficients of the stored traces
+        dividing the level; at level 1 and weight 4 the page shows the
+        coefficients of the stored traces (the level-2 series are the level-1
+        eigensystems, so level 2 stores none of them)
         """
         self.need_forms()
         bad = []
@@ -862,8 +863,8 @@ class SmfTest(LmfdbTest):
                 if r["traces"][p - 1] != 1 + p**(k - 2) + p**(k - 1) + p**(2 * k - 3):
                     bad.append((r["label"], p))
         assert n > 0 and not bad, "wrong Eisenstein traces: %s" % bad[:10]
-        self.need_forms("2.P.2.4.0.a.a")
-        self.check("2/P/2/4.0/a/a/", [
+        self.need_forms("2.P.1.4.0.a.a")
+        self.check("2/P/1/4.0/a/a/", [
             "Siegel-Eisenstein (F)",
             # 1 + 3^2 + 3^3 + 3^5 = 280, 1 + 5^2 + 5^3 + 5^5 = 3276
             "1 + 45 * 2^{-s} + 280 * 3^{-s}",
