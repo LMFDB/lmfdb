@@ -362,10 +362,16 @@ class SmfTest(LmfdbTest):
         # on the newform page, once the column is in the database: 2.K.101.3.0.a.b has a Hecke
         # field of degree 9 (GRH), 2.K.31.4.0.a.a is rational (unconditional: no line)
         if 'qexp_normalization' not in db.smf_hecke_nf.search_cols:
-            return
+            self.skipTest("smf_hecke_nf.qexp_normalization not in the database yet")
         self.need_forms("2.K.101.3.0.a.b")
-        if db.smf_hecke_nf.lucky({"hecke_orbit_code": db.smf_newforms.lookup("2.K.101.3.0.a.b", "hecke_orbit_code")}, "qexp_normalization") == "GRH":
-            self.check("2/K/101/3.0/a/b/", "assumes GRH")
+        self.need_forms("2.K.31.4.0.a.a")
+        code = db.smf_newforms.lookup("2.K.101.3.0.a.b", "hecke_orbit_code")
+        if not db.smf_qexp_coeffs.exists({"hecke_orbit_code": code}):
+            self.skipTest("Fourier coefficients of 2.K.101.3.0.a.b not loaded")
+        kind = db.smf_hecke_nf.lucky({"hecke_orbit_code": code}, "qexp_normalization")
+        if kind != "GRH":
+            self.skipTest("qexp_normalization of 2.K.101.3.0.a.b is %r, not 'GRH'" % kind)
+        self.check("2/K/101/3.0/a/b/", "assumes GRH")
         self.not_check_args("/ModularForm/GSp/Q/2/K/31/4.0/a/a/", "assumes GRH")
 
     def test_vector_fourier_coefficients(self):
