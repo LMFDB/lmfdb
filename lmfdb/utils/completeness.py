@@ -1503,56 +1503,55 @@ class NFBound(ColTest):
                 ((1,2,3,5,9), 200), # just did 6t3 as composita
                 ((4,5,6,7,8,10,11,13), 150),
                 ((15,16), 60)],
-            7: [((4,), 75),
-                ((1,3), 200),
-                ((2,), 200)],
-            #    ((5,6), 45),
-            #    ((7,), 35)],
+            7: [((1,2,3,4), 200),
+                ((5,6), 45),
+                ((7,), 35)],
             8: [((3,5,23,24,39,40,41,44,45,46), 100),
                 ((4,6,8,9,10,15,17,18,19,26,28,29,30,35), 125), # over 4T3
                 ((1,2,7,16,20,27), 125), # over 4T1
                 ((12,13,32,38), 250), # over 4T4
                 ((11,21,22,31), 100), # over 4T2
                 ((14,33), 150),
-            #    ((25,36), 200), #prim
+                ((25,36), 200), #prim
                 ((34,), 110),
-            #    ((37,), 45),
+                ((37,), 45),
                 ((42,), 135),
-                ((47,), 150)],
-            #    ((48,), 45)],
+                ((47,), 150),
+                ((48,), 45)],
             9: [((16,),od),
-            #    ((26,), 75),
-            #    ((9,13,14,15,19,22,23,24,25,29), 100),
-            #    ((31,), 100),
-            #    ((18,), 150), # using 6T9
-            #    ((30,), 115),
-                ((1,2,4,6,7,17), 500)], #C3 over C3
-            #    ((1,2,3,4,5,6,7,8,10,11,12,20,21,24,29,30,31), 200),
-            #    ((20,28), 150)],
-            10: #[(tup(1,28)+(29,32,34,36,37,38,39), od),
-                 [((4,), 100), # F_5
+                ((26,), 75),
+                ((9,13,14,15,19,22,23,24,25,29), 100),
+                ((31,), 100),
+                ((18,), 150), # using 6T9
+                ((30,), 115),
+                ((1,2,4,6,7,17), 500), #C3 over C3
+                ((1,2,3,4,5,6,7,8,10,11,12,20,21,24,29,30,31), 200),
+                ((20,28), 150)],
+            10: [(tup(1,28)+(29,32,34,36,37,38,39), od),
+                 ((4,), 100), # F_5
                  ((20,), 50),
                  ((1,2,6), 200)], # C_5 over C_2
             11: [((1,), 200),
-                 ((2,3), od),
-                 ((4,), 22.5)],
+                 ((2,3,4), 100)],
             12: [((1,2,5), od),
-                 #(tup(1,20)+tup(21,43)+tup(48,70)+tup(74,83), od/2),
+                 (tup(1,20)+tup(21,43)+tup(48,70)+tup(74,83), od/2),
                  ((1,5), 150)],
             13: [((1,), 200),
-                 ((2,), od),
-                 ((3,4,5,6), od/2)],
+                 ((3,), 150),
+                 ((2,4,5,6), od)],
             14: [((1,), od),
                  ((2,), 50),
                  ((3,4,5,6,7,8,9,10,11,17,18,19,21,27,28,29,33,34,35,38,40,41,42,43,44,47,48,50,51,53,56), 23)],
             15: [((1,2), od)],
-            #16: [((1,2,3,4,5), od),
-            #     (tup(6,57)+tup(67,178)+tup(197,414), od/2)],
+            16: [((1,2,3,4,5), od),
+                 (tup(6,57)+tup(67,178)+tup(197,414), od/2)],
             17: [((1,), 200),
-                 ((2,), od)],
+                 ((2,3,4,5), od)],
             18: [((1,2,3,4,5), 100)],
             19: [((1,), 200),
-                 ((2,), od)],
+                 ((2,4,6), od),
+                 ((3,), 100),
+                 ((5,), 250)],
             20: [((1,2,3,4,5), 100)],
             21: [((1,2), 100)],
             22: [((1,), 100)],
@@ -1567,6 +1566,7 @@ class NFBound(ColTest):
         # Have a quadratic subfield but no quartic subfield
         octic_type_2 = (33,34,41,42,45,46,47)
         octic_imprim = tuple(set(octic_type_2).union(set(octic_with_quartic)))
+        #nonic_imprim = skip(1,32,{9,14,15,16,19,23,26,27})
         decic_with_quint = (1,2,3,4,5,8,11,12,14,15,16,22,23,24,25,29,34,36,37,38,39)
         decic_with_quad = (1,2,3,4,5,6,9,10,11,12,17,18,19,20,21,22,27,28,33,40,41,42,43)
 
@@ -1638,7 +1638,7 @@ class NFBound(ColTest):
                 (0, octic_with_quartic, 10**12),
                 (0, (4,), 55**8),
                 (0, (12,), 56**8),
-                (0, (37,), 30**8),
+                (0, (37,), 35**8),
                 (0, (45,), 3*15**8),
                 # r2=1 bound for arbitrary t is 79259702
                 (1, skip(1,50,{27,32,35,38,44,47}), None),
@@ -1662,7 +1662,7 @@ class NFBound(ColTest):
                 (4, (8,), 20**9),
                 (4, octic_type_2, 3*10**9), # from Eric Driver, quartic over quadratic
                 (4, (36,), 15**8), # LMFDB
-                (4, (37,), 30**8),
+                (4, (37,), 35**8),
                 (4, (45,), 3*15**8),
                 (4, (48,), 35831808)], # special computation using 7t5 results
             9: [# r2=0 bound for arbitrary t is 15^9
@@ -1677,28 +1677,26 @@ class NFBound(ColTest):
                 (0, (23,), 67**9),
                 (0, (25,), 28**9),
                 (0, (26,30), 35**9),
-                # r2=1 bound for arbitrary t is 27316369
+                # r2=1 bound for arbitrary t is 2^27
                 (1, skip(1,34,{28,31}), None),
-                (1, (28,31), 15**9),
-                # r2=2 bound for arbitrary t is 27316369
+                (1, [28,31], 16**9),
+                # r2=2 bound for arbitrary t is 2^27
                 (2, skip(1,28,{25})+(32,), None),
                 (2, (25,), 23**9),
-                (2, (28,30,31), 15**9),
+                (2, (28,30,31), 16**9),
                 (2, (29,), 18**9),
                 # r2=3 bound for arbitrary t is 146723910
                 (3, (1,2,3,5,6,7,9,10,11,14,15,17,21,23,25,27,30,32,33), None),
-                (3, (4,8,12,20,28,31), 15**9), # 8 is LMFDB
-                (3, (13,16), 12**9), # LMFDB
-                (3, (18,24), 16**9),
+                (3, (4,8,12,13,18,20,24,28,31), 16**9),
+                (3, (16,), 12**9), # LMFDB
                 (3, (19,21,26), 20**9),
                 (3, (22,29), 18**9),
-                # r2=4 bound for arbitrary t is 39657561
+                # r2=4 bound for arbitrary t is 2^27
                 (4, (1,2,4,6,7,12,13,17,20,22,25,28,29), None),
-                (4, (3,8,10,11,30,31), 15**9), # 8 from LMFDB
+                (4, (3,8,10,11,18,21,24,30,31), 16**9),
                 (4, (5,), 20**9), # LMFDB
                 (4, (14,15), 18**9), # LMFDB
                 (4, (16,), 12**9), # LMFDB
-                (4, (18,24), 16**9),
                 (4, (19,21,26), 20**9),
                 (4, (23,), 17**9)], # LMFDB
             10: [# bound for arbitrary r2,t is 190612177
@@ -1724,6 +1722,9 @@ class NFBound(ColTest):
                  (3, tup(1,8), None),
                  (4, tup(1,5), None),
                  (5, (1,3,5,6,7), None)],
+            19: [(0, 5, 150**19),
+                 (0, 6, 50**19),
+                 (9, 6, 50**19)],
         }
 
         # nS[n] consists of specific sets S so that we have completeness in degree n for number fields unramified outside S.
@@ -1743,14 +1744,16 @@ class NFBound(ColTest):
             5: {1: 7500, 2: 150, 3: 24, 4: 8},
             6: {1: 2000, 2: 32},
             7: {1: 192, 2: 6},
+            8: {1: 60},
+            # remaining from paper of Jones on fields unram outside {2}
+            9: {1: 3},
+            10: {1: 3},
+            11: {1: 3},
+            12: {1: 3},
+            13: {1: 3},
+            14: {1: 3},
+            15: {1: 3},
         }
-
-        # For the next section, the following are known assuming GRH
-        # 7: {2: [(200, (1,2,3,4))],
-        #     3: [(50, (1,2,3,4))]},
-        # 11: {1: [(2000, (1,2,3,4))],
-        #      2: [(200, (1,2,3,4))]},
-        # 13: {2: [(70, (1,2,3,4,5,6))]}
 
         # nSGp[n][k] is a list of pairs (M, Gs) so that we have completeness in degree n for number fields with Galois group nTt for t in Gs and unramified outside a set S of size k all of whose primes are less than M
         self._nSGp = {
@@ -1763,8 +1766,8 @@ class NFBound(ColTest):
                 3: [(12, (12,14)), (8, tup(1,15))],
                 4: [(8, tup(1,15))]},
             7: {1: [(5000, (1,2,3,4)), (250, (5,6))],
-                2: [(42, (1,)), (14, (3,)), (8, (2,)), (6, (4,))],
-                3: [(42, (1,)), (14, (3,)), (8, (2,)), (6, (4,))],
+                2: [(200, (1,2,3,4))],
+                3: [(50, (1,2,3,4))],
                 4: [(42, (1,)), (14, (3,)), (8, (2,))],
                 5: [(42, (1,)), (14, (3,))],
                 6: [(42, (1,)), (14, (3,))],
@@ -1785,13 +1788,21 @@ class NFBound(ColTest):
             10: {1: [(20, (32,)), (1000, decic_with_quint), (102, decic_with_quad), (6, (7,13)), (4, (26,32))],
                  2: [(20, (32,)), (6, decic_with_quint), (6, (6,7,9,10,13,17)), (4, (18,19,20,21,26,27,32,33))],
                  3: [(6, decic_with_quint), (6, (6,7,9,10,13,17))]},
-            11: {1: [(200, (1,)), (5000, (2,)), (12, (3,))],
-                 2: [(8, (1,2,3))],
+            11: {1: [(2000, (1,3,4)), (5000, (2,))],
+                 2: [(200, (1,2,3,4))],
                  3: [(8, (1,2,3))],
                  4: [(8, (1,2,3))]},
-            13: {1: [(350, (1,2)),(190,(3,4,5,6))]},
+            13: {1: [(350, (1,2)),(190,(3,4,5,6))],
+                 2: [(70, (1,2,3,4,5,6))]},
+            17: {1: [(200, (1,2,3,4,5))]},
+            19: {1: [(35, (1,2,3,4,5,6))]},
+            23: {1: [(5, (1,2,3,4))],
+                 2: [(5, (1,2,3,4))]},
             24: {1: [(1000, (1,))]},
             25: {1: [(1000, (1,))]},
+            29: {1: [(4, (1,2,3,4,5,6))]},
+            31: {1: [(3, tup(1,9))]},
+            37: {1: [(3, tup(1,10))]},
         }
 
         # nSGp1[n] is a list of triples (p, M, Gs) so that we have completeness in degree n for number fields with Galois group nTt for t in Gs and unramified outside {p,q} for q < M.
@@ -2546,12 +2557,7 @@ class NFBound(ColTest):
             # We can also use https://msp.org/obs/2019/2-1/obs-v2-n1-p16-s.pdf
             if isinstance(C, list) and all(c == 2 for c in C):
                 reasons.add("signature [0,1], class group of exponent 2")
-                return True, "depends on GRH"
-
-        if n > 2 and any(col in query for col in ["class_group", "class_number", "narrow_class_group", "narrow_class_number"]):
-            caveat = "depends on GRH"
-        else:
-            caveat = None
+                return True, None
 
         ## Completeness 1: degree, signature, discriminant, regulator ##
         if grd.restricted():
@@ -2570,11 +2576,11 @@ class NFBound(ColTest):
         if D.restricted():
             D = self.clear_signatures(n, D, r2opts, reasons)
             if not r2opts:
-                return True, caveat
+                return True, None
         if reg.restricted():
             reg = self.clear_regulator(n, reg, r2opts, reasons)
             if not r2opts:
-                return True, caveat
+                return True, None
 
         ## Completeness 2: degree, signature, Galois group, discriminant
         gal, isgal, cyc, ab, solv, = query.get("galois_label"), query.get("is_galois"), query.get("gal_is_cyclic"), query.get("gal_is_abelian"), query.get("gal_is_solvable")
@@ -2590,7 +2596,7 @@ class NFBound(ColTest):
             if D.restricted():
                 self.clear_r2G(n, D, r2opts, galt, reasons)
                 if not galt:
-                    return True, caveat
+                    return True, None
 
             ## Completeness 3: degree, Galois group, Galois root discriminant ##
             if D.restricted():
@@ -2608,7 +2614,7 @@ class NFBound(ColTest):
             if grd.restricted():
                 self.clear_grd(n, grd, galt, reasons)
                 if not galt:
-                    return True, caveat
+                    return True, None
         else:
             galt = None
 
@@ -2629,7 +2635,7 @@ class NFBound(ColTest):
             if S is not None and nram is not None:
                 nram = min([len(S), nram])
             if S is not None and self.clear_S(n, S, nram, galt, reasons):
-                return True, caveat
+                return True, None
 
         # Can also iterate over valid discriminants in a discriminant range
         if D.restricted():
@@ -2639,7 +2645,7 @@ class NFBound(ColTest):
             else:
                 if not reasons:
                     reasons.add("incompatible conditions: no valid discriminants in range")
-                return True, caveat
+                return True, None
 
             # Minkowski bound (only relevant for n>12)
             if n >= len(self._maxD):
