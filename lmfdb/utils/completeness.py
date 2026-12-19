@@ -1549,7 +1549,9 @@ class NFBound(ColTest):
                  ((2,3,4,5), od)],
             18: [((1,2,3,4,5), 100)],
             19: [((1,), 200),
-                 ((2,), od)],
+                 ((2,4,6), od),
+                 ((3,), 100),
+                 ((5,), 250)],
             20: [((1,2,3,4,5), 100)],
             21: [((1,2), 100)],
             22: [((1,), 100)],
@@ -1720,6 +1722,9 @@ class NFBound(ColTest):
                  (3, tup(1,8), None),
                  (4, tup(1,5), None),
                  (5, (1,3,5,6,7), None)],
+            19: [(0, 5, 150**19),
+                 (0, 6, 50**19),
+                 (9, 6, 50**19)],
         }
 
         # nS[n] consists of specific sets S so that we have completeness in degree n for number fields unramified outside S.
