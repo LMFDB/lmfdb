@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 # See templates/newform.html for how functions are called
 from collections import defaultdict
+from ast import literal_eval
 import bisect
 import re
 
@@ -406,6 +407,7 @@ class WebNewform():
             if elt not in data:
                 data[elt] = None
         self.__dict__.update(data)
+        self.sato_tate_group = data.get('sato_tate_group')  # the column may not exist yet
         self._data = data
         self.embedding_label = embedding_label
         self.embedded_minimal_twist = None  # stub filled in below when embedding_label is set
@@ -455,7 +457,10 @@ class WebNewform():
                                'lambda_p_square_2' : 'p^2, 2'
                                }
             hecke_cols += self.hecke_types
-            eigenvals = db.smf_hecke_nf.lucky({'hecke_orbit_code': self.hecke_orbit_code}, ['an'] + hecke_cols + ['qexp', 'qexp_prec', 'qexp_order_index', 'qexp_order_numerators', 'qexp_order_denominators', 'qexp_ideal_index'])
+            qexp_cols = ['qexp', 'qexp_prec', 'qexp_order_index', 'qexp_order_numerators', 'qexp_order_denominators', 'qexp_ideal_index']
+            if 'qexp_normalization' in db.smf_hecke_nf.search_cols:     # 'unconditional', 'GRH' or 'rational'
+                qexp_cols.append('qexp_normalization')
+            eigenvals = db.smf_hecke_nf.lucky({'hecke_orbit_code': self.hecke_orbit_code}, ['an'] + hecke_cols + qexp_cols)
             # !! TODO : change it to a field containing the entire fourier expansion !!
  
             if eigenvals:
@@ -464,12 +469,13 @@ class WebNewform():
                 self.fourier_order_index = eigenvals.get('qexp_order_index')
                 self.fourier_order = list(zip(eigenvals.get('qexp_order_numerators') or [], eigenvals.get('qexp_order_denominators') or []))
                 self.fourier_ideal_index = eigenvals.get('qexp_ideal_index')
+                self.fourier_normalization_kind = eigenvals.get('qexp_normalization')
                 if (not eigenvals.get('lambda_p_square_0')):
                     # We don't want to display empty rows in the table
                     self.hecke_types = ['lambda_p', 'lambda_p_square']
                 if eigenvals.get('qexp'):
                     self.has_exact_qexp = True
-                    self.qexp = {eval(k) : eigenvals['qexp'][k] for k in eigenvals['qexp'].keys()}
+                    self.qexp = {literal_eval(k) : eigenvals['qexp'][k] for k in eigenvals['qexp'].keys()}
                     self.qexp_prec = max([k[0]+k[1] for k in self.qexp.keys()])
                 for attr in hecke_cols:
                     setattr(self, attr, eigenvals.get(attr))
@@ -478,7 +484,8 @@ class WebNewform():
                     # every prime with a stored T(p); T(p^2) is stored for fewer primes (maxp_square)
                     self.primes = prime_range((self.maxp or self.maxp_square) + 1)
                     self.primes = self.primes[:len(self.lambda_p or [])] or prime_range(self.maxp_square + 1)
-                    self.range_evs = range(len(self.primes))
+                    # no column for the p | N without a Hecke operator
+                    self.range_evs = [i for i, p in enumerate(self.primes) if not self.no_hecke_at(p)]
                 m = self.hecke_ring_cyclotomic_generator
                 if m is None or m == 0:
                     m = 0
@@ -563,6 +570,10 @@ class WebNewform():
             self.properties += [('Analytic rank', prop_int_pretty(self.analytic_rank))]
 
         self.properties += [('Dimension', prop_int_pretty(self.dim))]
+        if (getattr(self, 'multiplicity', None) or 1) > 1:
+            self.properties += [('Multiplicity', prop_int_pretty(self.multiplicity))]
+        if self.sato_tate_group:
+            self.properties += [('Sato-Tate group', self.sato_tate_display())]
 
 #        if self.projective_image:
 #            self.properties += [('Projective image', '$%s$' % self.projective_image_latex)]
@@ -1513,12 +1524,16 @@ function switch_basis(btype) {
 
     def display_siegel_hecke_charpolys(self, num_disp=5):
         """A table of the characteristic polynomials F_p(T) of T(p) on the newform subspace, for the
-        primes p with a stored eigenvalue (the first num_disp shown, the others behind a link)"""
+        primes p with a stored eigenvalue and a Hecke operator T(p) (not the p | N of the principal
+        family, see no_hecke_at); the first num_disp shown, the others behind a link"""
         lam = self._own_lambda_p
         if not lam:
             return None
+        primes = [p for p in sorted(lam) if not self.no_hecke_at(p)]
+        if not primes:
+            return None
         rows = []
-        for i, p in enumerate(sorted(lam)):
+        for i, p in enumerate(primes):
             F = self._charpoly(lam[p]).change_ring(ZZ)
             factors = [(g, e) for g, e in F.factor()]
             factors.sort(key=lambda t: (t[0].degree(), t[1]))
@@ -1577,7 +1592,9 @@ function switch_basis(btype) {
             return None
         k, j = self.weight
         w = 2 * k + j - 3
-        primes = sorted(embs[0][2])
+        # no column for the p | N of the principal family, which have no Hecke operator (see
+        # no_hecke_at); the order of the embeddings, and so their labels, is left as it is
+        primes = [p for p in sorted(embs[0][2]) if not self.no_hecke_at(p)]
         more = lambda i: ' class="emmore nodisplay"' if i >= num_cols else ''
         tables = []
         for norm in (False, True):
@@ -1778,7 +1795,8 @@ function switch_basis(btype) {
         return '\n'.join(twists1) + '\n<div style="float: left">&emsp;&emsp;&emsp;&emsp;</div>\n' + '\n'.join(twists2) + '\n<br clear="all" />\n'
 
     def sato_tate_display(self):
-        return st_display_knowl(self.sato_tate_group) if self.sato_tate_group else ''
+        # sato_tate_group is NULL where the group is not known (and absent before the column exists)
+        return st_display_knowl(self.sato_tate_group) if self.sato_tate_group else 'not computed'
 
     def q_expansion_cc(self, prec_max):
         eigseq = self.cc_data[self.embedding_m]['an_normalized']
@@ -1801,6 +1819,13 @@ function switch_basis(btype) {
         # Work around bug in Sage's latex
         s = s.replace('betaq', 'beta q')
         return s + r'+O(q^{%d})\)' % prec
+
+    def no_hecke_at(self, p):
+        """In the principal family there is no Hecke operator T(p) at p | N (the values stored at
+        p | N for the lifts are the level-1 formulas, not eigenvalues of the Hecke operators of
+        Gamma(N)): the tables of eigenvalues, of characteristic polynomials F_p and of embeddings
+        omit p.  The paramodular forms keep their p | N (genuine eigenvalues of T(p) on K(N))."""
+        return self.family == 'P' and self.level > 1 and self.level % p == 0
 
     def hecke_eigenvalue(self, hecke_type, n):
         # Display the hecke eigenvalue of this hecke_type at place n. Will be inside \( \).
@@ -1896,6 +1921,7 @@ function switch_basis(btype) {
         if P is None:
             return ""
         idx = getattr(self, 'fourier_order_index', None) or 1
+        rational_only = getattr(self, 'fourier_ideal_index', None) is None    # no maximal order of the field
         jdx = getattr(self, 'fourier_ideal_index', None) or 1
         ring = display_knowl('mf.siegel.coefficient_ring', title='coefficient ring')
         s = r"The coefficients \(a(T)\) with \(T = [a, b, c]\), \(a + c/N \lt %s\), are stored. " % P
@@ -1907,11 +1933,29 @@ function switch_basis(btype) {
                   r"contains \(\mathcal{O}\) with index \(%s\); they are written in the basis \(1, %s\) of \(\mathcal{O}'\) below. ") % (ring, idx, self._fourier_gamma_names())
             o = r"\(\mathcal{O}'\)"
             O = r"\mathcal{O}'"
+        if self.weight[1]:
+            s += r"Here the coefficients are the components of all the \(a(T)\). "
+        if rational_only:
+            return s + (r"They are scaled by a rational number so that their coordinates in the basis of the %s are coprime integers, "
+                        r"the first nonzero coordinate at the index of least discriminant being positive: this determines the form up to sign. "
+                        r"The finer normalization by an element of the coefficient field needs the ring of integers, the class group and the units of the field, "
+                        r"which were not computed (the class group and units are computed under GRH, within 24 hours).") % ring
         if jdx == 1:
             return s + r"They are normalized to generate %s: this determines the form up to a unit of \(%s\)." % (o, O)
         return s + (r"No multiple of the form has coefficients generating %s, as \(I\) is not a principal ideal of \(%s\). "
                     r"They are normalized to generate an integral ideal \(J\) of \(%s\) of least index \([%s : J] = %s\) among the multiples \(cI\) "
                     r"(the least in Hermite normal form if there are several; \(J\) is in the download): this determines the form up to a unit of \(%s\).") % (o, O, O, O, jdx, O)
+
+    def fourier_normalization_condition(self):
+        """One line on what the normalization of the stored Fourier coefficients rests on
+        (smf_hecke_nf.qexp_normalization): GRH, or only the rational scaling; empty otherwise."""
+        kind = getattr(self, 'fourier_normalization_kind', None)
+        norm = display_knowl('mf.siegel.fourier_coefficients.normalization', title='normalization')
+        if kind == 'GRH':
+            return "The %s assumes GRH: the class group and units of the coefficient field were computed without certification." % norm
+        if kind == 'rational':
+            return "The %s is only a rational scaling, as the class group and units of the coefficient field are not available." % norm
+        return ""
 
     def _fourier_gamma_names(self):
         d = len(self.fourier_order)
@@ -1935,6 +1979,29 @@ function switch_basis(btype) {
         if self._fourier_ring is None:
             return self._elt(coeff)
         return sum(c * g for c, g in zip(coeff, self._fourier_ring[1]))
+
+    def _coeff_tex(self, coeff):
+        """TeX of a stored coefficient: an element of the coefficient field, or for weight
+        det^k Sym^j (j > 0) the column of its j + 1 components (the coefficients of x^j, x^(j-1) y,
+        ..., y^j of the polynomial P(x, y))."""
+        if self.weight[1] == 0:
+            return latex(self._fourier_elt(coeff))
+        return r"\begin{pmatrix} %s \end{pmatrix}" % r" \\ ".join(latex(self._fourier_elt(c)) for c in coeff)
+
+    @lazy_attribute
+    def fourier_vector_note(self):
+        """For weight det^k Sym^j, j > 0: how a coefficient is written (empty for scalar weight)."""
+        k, j = self.weight
+        if j == 0:
+            return ""
+        mons = [("x^{%d}" % (j - i) if j - i > 1 else ("x" if j - i == 1 else "")) + ("y^{%d}" % i if i > 1 else ("y" if i == 1 else "")) for i in range(j + 1)]
+        return (r"The weight is \(\det^{%d} \mathrm{Sym}^{%d}\), realized on the polynomials \(P(x, y)\) of degree %d with "
+                r"\(\rho(g) P(x, y) = \det(g)^{%d} P((x, y)\, g)\); a coefficient \(a(T)\) is shown as the column of the "
+                r"coefficients of \(%s\) in \(P\)%s.  For \(U \in \mathrm{GL}_2(\mathbb{Z})\) with \(N \mid U_{12}\), "
+                r"\(a(U^t T U) = \rho(U^t)\, a(T)\).") % (
+                    k, j, j, k, ", ".join(mons),
+                    r" (for \(j = 2\), \(P = (x, y)\, M (x, y)^t\) for the symmetric matrix \(M = a(T)\), "
+                    r"so the column is \(M_{11}, 2M_{12}, M_{22}\))" if j == 2 else "")
 
     def fourier_order_basis(self):
         """A table giving the basis 1, gamma_1, ... of O' in terms of the basis of the coefficient ring."""
@@ -2081,11 +2148,12 @@ function switch_basis(btype) {
         return self._qexp_fit(render, min(self.short_qexp_bound, self.QEXP_MMAX))
 
     # ------------------------------------------------------------------ coefficient lookup
-    def _class_value(self, key, sign):
-        """a(T) for T in the class key = (qf_legendre, qf_tag) with sign s (reduce_signed), as a
-        coordinate list, and the stored representative; (None, None) if the class is not stored"""
-        from .qexp_reduction import reduce_signed
-        N, k = self.level, self.weight[0]
+    def _class_value(self, key, sign, t=None):
+        """a(T) for T = t = (a, b, m) in the class key = (qf_legendre, qf_tag) with sign s
+        (reduce_signed), as a coordinate list (for weight det^k Sym^j, j > 0, the list of its j + 1
+        components), and the stored representative; (None, None) if the class is not stored"""
+        from .qexp_reduction import reduce_signed, class_transform, act
+        N, (k, j) = self.level, self.weight
         legendre, tag = [int(x) for x in key[0]], [int(x) for x in key[1]]
         rep = db.smf_qexp_reduction.lucky({'level': N, 'family': self.family, 'qf_legendre': legendre, 'qf_tag': tag},
                                           ['qf_orbit_rep', 'index'])
@@ -2093,6 +2161,11 @@ function switch_basis(btype) {
         if rep is None or c is None:
             return None, None
         r = rep['qf_orbit_rep']
+        if j > 0:
+            U = class_transform(t, (r[0], r[1], r[2] // N), N)
+            if U is None:
+                return None, None
+            return act(c, U, k, j), r
         _, _, sr = reduce_signed((r[0], r[1], r[2] // N), N)
         sr = sr or 1
         if sign == 0:
@@ -2115,11 +2188,11 @@ function switch_basis(btype) {
             out['error'] = "The form is not positive definite, so a(T) = 0 for a cusp form."
         else:
             qf, tag, sign = reduce_signed((a, b, c // N), N)
-            v, rep = self._class_value((qf, tag), sign)
+            v, rep = self._class_value((qf, tag), sign, (a, b, c // N))
             if v is None:
                 out['error'] = "This coefficient is not stored: its class has no representative with a + c/N < %s." % (self.fourier_prec or 16)
             else:
-                out['value'] = latex(self._fourier_elt(v))
+                out['value'] = self._coeff_tex(v)
                 out['rep'] = rep
         return out
 
@@ -2149,7 +2222,7 @@ function switch_basis(btype) {
             v = coeffs.get((tuple(q['qf_legendre']), tuple(q['qf_tag'])))
             if v is not None:
                 a, b, c = q['qf_orbit_rep']
-                rows.append((b * b - 4 * a * c, q['qf_orbit_rep'], latex(self._fourier_elt(v))))
+                rows.append((b * b - 4 * a * c, q['qf_orbit_rep'], self._coeff_tex(v)))
         return rows, err
 
     @lazy_attribute
@@ -2178,7 +2251,7 @@ function switch_basis(btype) {
             coeff = coeffs.get((tuple(q['qf_legendre']), tuple(q['qf_tag'])))
             if coeff is None:
                 continue
-            fourier_coefficient.append([q['qf_orbit_rep'], latex(self._fourier_elt(coeff))])
+            fourier_coefficient.append([q['qf_orbit_rep'], self._coeff_tex(coeff)])
         return fourier_coefficient
 
 
