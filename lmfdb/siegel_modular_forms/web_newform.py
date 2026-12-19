@@ -457,7 +457,10 @@ class WebNewform():
                                'lambda_p_square_2' : 'p^2, 2'
                                }
             hecke_cols += self.hecke_types
-            eigenvals = db.smf_hecke_nf.lucky({'hecke_orbit_code': self.hecke_orbit_code}, ['an'] + hecke_cols + ['qexp', 'qexp_prec', 'qexp_order_index', 'qexp_order_numerators', 'qexp_order_denominators', 'qexp_ideal_index'])
+            qexp_cols = ['qexp', 'qexp_prec', 'qexp_order_index', 'qexp_order_numerators', 'qexp_order_denominators', 'qexp_ideal_index']
+            if 'qexp_normalization' in db.smf_hecke_nf.search_cols:     # 'unconditional', 'GRH' or 'rational'
+                qexp_cols.append('qexp_normalization')
+            eigenvals = db.smf_hecke_nf.lucky({'hecke_orbit_code': self.hecke_orbit_code}, ['an'] + hecke_cols + qexp_cols)
             # !! TODO : change it to a field containing the entire fourier expansion !!
  
             if eigenvals:
@@ -466,6 +469,7 @@ class WebNewform():
                 self.fourier_order_index = eigenvals.get('qexp_order_index')
                 self.fourier_order = list(zip(eigenvals.get('qexp_order_numerators') or [], eigenvals.get('qexp_order_denominators') or []))
                 self.fourier_ideal_index = eigenvals.get('qexp_ideal_index')
+                self.fourier_normalization_kind = eigenvals.get('qexp_normalization')
                 if (not eigenvals.get('lambda_p_square_0')):
                     # We don't want to display empty rows in the table
                     self.hecke_types = ['lambda_p', 'lambda_p_square']
@@ -1941,6 +1945,17 @@ function switch_basis(btype) {
         return s + (r"No multiple of the form has coefficients generating %s, as \(I\) is not a principal ideal of \(%s\). "
                     r"They are normalized to generate an integral ideal \(J\) of \(%s\) of least index \([%s : J] = %s\) among the multiples \(cI\) "
                     r"(the least in Hermite normal form if there are several; \(J\) is in the download): this determines the form up to a unit of \(%s\).") % (o, O, O, O, jdx, O)
+
+    def fourier_normalization_condition(self):
+        """One line on what the normalization of the stored Fourier coefficients rests on
+        (smf_hecke_nf.qexp_normalization): GRH, or only the rational scaling; empty otherwise."""
+        kind = getattr(self, 'fourier_normalization_kind', None)
+        norm = display_knowl('mf.siegel.fourier_coefficients.normalization', title='normalization')
+        if kind == 'GRH':
+            return "The %s assumes GRH: the class group and units of the coefficient field were computed without certification." % norm
+        if kind == 'rational':
+            return "The %s is only a rational scaling, as the class group and units of the coefficient field are not available." % norm
+        return ""
 
     def _fourier_gamma_names(self):
         d = len(self.fourier_order)
