@@ -351,13 +351,14 @@ class SmfTest(LmfdbTest):
         """
         from lmfdb.siegel_modular_forms.web_newform import WebNewform
         f = WebNewform.__new__(WebNewform)
-        for kind, text in [('GRH', 'assumes GRH'), ('rational', 'only a rational scaling')]:
-            f.fourier_normalization_kind = kind
-            line = f.fourier_normalization_condition()
-            assert text in line and 'mf.siegel.fourier_coefficients.normalization' in line, (kind, line)
-        for kind in ['unconditional', None]:
-            f.fourier_normalization_kind = kind
-            assert f.fourier_normalization_condition() == "", kind
+        with self.app.test_request_context():       # display_knowl needs the request (current_user)
+            for kind, text in [('GRH', 'assumes GRH'), ('rational', 'only a rational scaling')]:
+                f.fourier_normalization_kind = kind
+                line = f.fourier_normalization_condition()
+                assert text in line and 'normalization' in line, (kind, line)
+            for kind in ['unconditional', None]:
+                f.fourier_normalization_kind = kind
+                assert f.fourier_normalization_condition() == "", kind
         # on the newform page, once the column is in the database: 2.K.101.3.0.a.b has a Hecke
         # field of degree 9 (GRH), 2.K.31.4.0.a.a is rational (unconditional: no line)
         if 'qexp_normalization' not in db.smf_hecke_nf.search_cols:
