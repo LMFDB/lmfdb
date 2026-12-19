@@ -372,6 +372,8 @@ function show_qexp(qstyle) {
 {% if newform.has_fourier_coefficients %}
 <h2>{{ KNOWL('mf.siegel.fourier_coefficients', title='Fourier coefficients') }}</h2>
 <p>{{ newform.fourier_normalization() | safe }}</p>
+{% set fourier_condition = newform.fourier_normalization_condition() %}
+{% if fourier_condition %}<p>{{ fourier_condition | safe }}</p>{% endif %}
 {% if newform.fourier_vector_note %}<p>{{ newform.fourier_vector_note | safe }}</p>{% endif %}
 {{ newform.fourier_order_basis() | safe }}
 {% if newform.has_short_qexp %}

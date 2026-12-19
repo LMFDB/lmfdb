@@ -344,6 +344,29 @@ class SmfTest(LmfdbTest):
         self.check("2/K/109/3.0/a/b/", [r"not a principal ideal", r"\([\mathcal{O}' : J] = 8\)"])
         self.check("download_qexp/2.K.109.3.0.a.b", ["least index [O' : J] = 8", "ideal_data = "])
 
+    def test_fourier_normalization_condition(self):
+        """
+        The line on what the normalization of the stored Fourier coefficients rests on
+        (smf_hecke_nf.qexp_normalization): GRH, the rational scaling, or nothing
+        """
+        from lmfdb.siegel_modular_forms.web_newform import WebNewform
+        f = WebNewform.__new__(WebNewform)
+        for kind, text in [('GRH', 'assumes GRH'), ('rational', 'only a rational scaling')]:
+            f.fourier_normalization_kind = kind
+            line = f.fourier_normalization_condition()
+            assert text in line and 'mf.siegel.fourier_coefficients.normalization' in line, (kind, line)
+        for kind in ['unconditional', None]:
+            f.fourier_normalization_kind = kind
+            assert f.fourier_normalization_condition() == "", kind
+        # on the newform page, once the column is in the database: 2.K.101.3.0.a.b has a Hecke
+        # field of degree 9 (GRH), 2.K.31.4.0.a.a is rational (unconditional: no line)
+        if 'qexp_normalization' not in db.smf_hecke_nf.search_cols:
+            return
+        self.need_forms("2.K.101.3.0.a.b")
+        if db.smf_hecke_nf.lucky({"hecke_orbit_code": db.smf_newforms.lookup("2.K.101.3.0.a.b", "hecke_orbit_code")}, "qexp_normalization") == "GRH":
+            self.check("2/K/101/3.0/a/b/", "assumes GRH")
+        self.not_check_args("/ModularForm/GSp/Q/2/K/31/4.0/a/a/", "assumes GRH")
+
     def test_vector_fourier_coefficients(self):
         """
         Fourier coefficients of a vector-valued newform (weight det^3 Sym^2): the coefficients are
