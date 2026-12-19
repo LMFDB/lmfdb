@@ -2576,11 +2576,11 @@ class NFBound(ColTest):
         if D.restricted():
             D = self.clear_signatures(n, D, r2opts, reasons)
             if not r2opts:
-                return True, caveat
+                return True, None
         if reg.restricted():
             reg = self.clear_regulator(n, reg, r2opts, reasons)
             if not r2opts:
-                return True, caveat
+                return True, None
 
         ## Completeness 2: degree, signature, Galois group, discriminant
         gal, isgal, cyc, ab, solv, = query.get("galois_label"), query.get("is_galois"), query.get("gal_is_cyclic"), query.get("gal_is_abelian"), query.get("gal_is_solvable")
@@ -2596,7 +2596,7 @@ class NFBound(ColTest):
             if D.restricted():
                 self.clear_r2G(n, D, r2opts, galt, reasons)
                 if not galt:
-                    return True, caveat
+                    return True, None
 
             ## Completeness 3: degree, Galois group, Galois root discriminant ##
             if D.restricted():
@@ -2614,7 +2614,7 @@ class NFBound(ColTest):
             if grd.restricted():
                 self.clear_grd(n, grd, galt, reasons)
                 if not galt:
-                    return True, caveat
+                    return True, None
         else:
             galt = None
 
@@ -2635,7 +2635,7 @@ class NFBound(ColTest):
             if S is not None and nram is not None:
                 nram = min([len(S), nram])
             if S is not None and self.clear_S(n, S, nram, galt, reasons):
-                return True, caveat
+                return True, None
 
         # Can also iterate over valid discriminants in a discriminant range
         if D.restricted():
@@ -2645,7 +2645,7 @@ class NFBound(ColTest):
             else:
                 if not reasons:
                     reasons.add("incompatible conditions: no valid discriminants in range")
-                return True, caveat
+                return True, None
 
             # Minkowski bound (only relevant for n>12)
             if n >= len(self._maxD):
