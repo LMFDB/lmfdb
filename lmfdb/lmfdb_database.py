@@ -5,6 +5,7 @@ import signal
 import socket
 import subprocess
 from collections import Counter
+from datetime import timedelta
 from lmfdb.utils.psycopg_compat import SQL
 from lmfdb.utils.config import Configuration, ConfigWrapper
 from psycodict.utils import DelayCommit
@@ -38,6 +39,33 @@ class LMFDBStatsTable(PostgresStatsTable):
 
 # These are the operations where we don't insert records into the ongoing_operations table since they don't take noticeable space.
 _nolog_changetypes = ["delete", "resort", "add_column", "drop_column", "create_table"]
+
+# An unfinished claim in userdb.ongoing_operations older than this was left by a
+# process that died without logging its end (no upload takes this long), so
+# _check_locks stops counting it and deletes it.
+_stale_claim_age = timedelta(days=3)
+
+
+def _split_claims(ops, stale_before):
+    """
+    Sort rows of userdb.ongoing_operations, as selected in ``_check_locks``.
+
+    OUTPUT:
+
+    - ``finished`` -- the set of logids of operations that have logged their end
+    - ``claims`` -- the start rows of the other operations, from ``stale_before`` on
+    - ``stale`` -- the start rows of the other operations, from before ``stale_before``
+    """
+    finished = set(op[0] for op in ops if op[1])
+    started = [op for op in ops if not op[1] and op[0] not in finished]
+    claims = [op for op in started if op[4] >= stale_before]
+    stale = [op for op in started if op[4] < stale_before]
+    return finished, claims, stale
+
+
+def _describe_claims(claims):
+    """The claims among start rows of userdb.ongoing_operations that hold space, with times in UTC"""
+    return ", ".join(f"{table}:{op} by {user} at {time:%Y-%m-%d %H:%M} for {float(space_impact)/10**9:.2f}GB" for (logid, finishing, space_impact, ts, time, table, op, user) in claims if space_impact)
 
 
 class LMFDBSearchTable(PostgresSearchTable):
@@ -396,42 +424,41 @@ class LMFDBSearchTable(PostgresSearchTable):
         else:
             size_guess = max(size_guess, os.path.getsize(datafile))
 
-        def get_space_needed(ops):
-            """Space needed by operations that have started but not finished"""
-            finished = set(logid for logid, finishing, space_impact, ts, time, table, op, user in ops if finishing)
+        def get_space_needed(claims):
+            """Space needed, by tablespace, by operations that have started but not finished"""
             space_claimed = Counter()
-            for logid, finishing, space_impact, ts, time, table, op, user in ops:
-                if not finishing and logid not in finished:
-                    space_claimed[ts] += space_impact
-            return finished, space_claimed
+            for logid, finishing, space_impact, ts, time, table, op, user in claims:
+                space_claimed[ts] += space_impact
+            return space_claimed
 
         def ts_filter(ops, ts):
             return [op for op in ops if op[3] == ts]
 
-        def check_space(needed, available, location, ops):
+        def check_space(needed, available, location, claims):
             """Raise an informative error if there is not enough space"""
             if needed > 0 and (needed * 2 + 10**11) > available:
                 needGB = float(needed) / 10**9
                 avGB = float(available) / 10**9
                 guessGB = float(size_guess) / 10**9
-                if ops:
-                    op_summary = ", prior commitments from " + ", ".join(f"{table}:{op} by {user} at {time:%a %H:%M} for {float(space_impact)/10**9:.2f}GB" for (logid, finishing, space_impact, ts, time, table, op, user) in ops if not finishing)
-                else:
-                    op_summary = ""
+                summary = _describe_claims(claims)
+                op_summary = f", prior commitments (UTC) from {summary}" if summary else ""
                 raise OSError(f"Not enough space on {location}: {needGB:.2f}GB (+100%+100GB) needed, {avGB:.2f}GB available.  This table estimated at {guessGB:.2f}GB{op_summary}.")
 
         # Find the operations that have been logged on grace.
         op_cmd = SQL("SELECT logid, finishing, space_impact, tablespace, time, tablename, operation, username FROM userdb.ongoing_operations ORDER BY time")
+        stale_before = utc_now_naive() - _stale_claim_age
         grace_ops = list(self._execute(op_cmd))
-        # grace_finished is a set with logids that have finished on grace; grace_space_claimed is a dictionary (by tablespace) of how much space the in-progress operations might need
-        grace_finished, grace_space_claimed = get_space_needed(grace_ops)
+        # grace_finished is a set with logids that have finished on grace; grace_claims are the start rows of operations in progress
+        grace_finished, grace_claims, grace_stale = _split_claims(grace_ops, stale_before)
+        # grace_space_claimed is a dictionary (by tablespace) of how much space the in-progress operations might need
+        grace_space_claimed = get_space_needed(grace_claims)
         # Add the amount of space this operation requires
         grace_space_claimed[tablespace] += size_guess
         # Determine how much space is available
         grace_default, grace_scratch = grace_space_available()
         # Check that there is sufficient space on both the postgres and scratch filesystems
-        check_space(grace_space_claimed[None], grace_default, "grace.mit.edu /var/lib/postgresql", ts_filter(grace_ops, None))
-        check_space(grace_space_claimed["scratch"], grace_scratch, "grace.mit.edu /scratch", ts_filter(grace_ops, "scratch"))
+        check_space(grace_space_claimed[None], grace_default, "grace.mit.edu /var/lib/postgresql", ts_filter(grace_claims, None))
+        check_space(grace_space_claimed["scratch"], grace_scratch, "grace.mit.edu /scratch", ts_filter(grace_claims, "scratch"))
 
         # Get a connection to devmirror so that we can see which operations have been mirrored there.
         # Every connection parameter is given explicitly, but we still pass along our own
@@ -447,18 +474,21 @@ class LMFDBSearchTable(PostgresSearchTable):
             dbname="lmfdb",
         )
         dm_ops = list(devmirror._execute(op_cmd))
-        # dm_finished is a set with logids that have finished mirroring; dm_space_claimed is a dictionary (by tablespace) of how much space the in-progress operations might need
-        dm_finished, dm_space_claimed = get_space_needed(dm_ops)
+        # dm_finished is a set with logids that have finished mirroring; dm_claims are the start rows of operations in progress
+        dm_finished, dm_claims, _ = _split_claims(dm_ops, stale_before)
         # Devmirror stores everything in one place
-        dm_space_claimed = sum(dm_space_claimed.values()) + size_guess
+        dm_space_claimed = sum(get_space_needed(dm_claims).values()) + size_guess
         # Determine how much space is available
         dm_available = devmirror_space_available()
         # Check that there is sufficient space in all tablespaces
-        check_space(dm_space_claimed, dm_available, "devmirror.lmfdb.xyz", dm_ops)
+        check_space(dm_space_claimed, dm_available, "devmirror.lmfdb.xyz", dm_claims)
 
         # Delete entries from userdb.ongoing_operations that have finished on both grace and devmirror
         for deleted_id in grace_finished.intersection(dm_finished):
             self._execute(SQL("DELETE FROM userdb.ongoing_operations WHERE logid = %s"), [deleted_id])
+        if grace_stale:
+            self._logger.warning(f"Releasing {len(grace_stale)} space claims more than {_stale_claim_age.days} days old, left by operations that never logged their end: {_describe_claims(grace_stale) or 'all of size 0'}")
+            self._execute(SQL("DELETE FROM userdb.ongoing_operations WHERE logid = ANY(%s) AND NOT finishing"), [[op[0] for op in grace_stale]])
 
         # Insert this operation
         logid = self._execute(SQL("INSERT INTO userdb.ongoing_operations (finishing, space_impact, tablespace, time, tablename, operation, username) VALUES (%s, %s, %s, %s, %s, %s, %s) RETURNING logid"), [False, size_guess, tablespace, utc_now_naive(), self.search_table, changetype, self._db.login()]).fetchone()[0]
