@@ -13,9 +13,11 @@ same mathematical object exists in the new smf_* tables, its assertions
 have been ported below with values re-verified against the database and
 against the classical formulas (see test_igusa_cusp_forms,
 test_eisenstein_series, test_klingen_eisenstein, test_maass_spezialschar,
-test_paramodular_277, test_sp4z_dimension_tables, test_gamma0_2_dimensions).
-The old Sp4Z scalar dimension table (Igusa's numbers) and the old
-M_{k,2}(Gamma_0(2)) table agree exactly with the new smf_newspaces data.
+test_paramodular_277, test_sp4z_dimension_tables, test_gamma0_2_dimensions,
+test_gamma0_3_and_gamma2_totals).
+The old Sp4Z scalar dimension table (Igusa's numbers), the old
+M_{k,2}(Gamma_0(2)) table and the old Gamma0_3 total dim M_20(Gamma_0(3)) = 74
+agree exactly with the new smf_newspaces data.
 
 Content of the old tests that is NOT recoverable on the new pages
 (re-add if/when the data or features return):
@@ -46,14 +48,10 @@ Content of the old tests that is NOT recoverable on the new pages
    (dim M_40 = 495) and Gamma0_4_half (non-cusp 129 at k = 20): level 4,
    characters and half-integral weight are absent; Gamma0_3_psi_3
    (dim M_19 = 68): no nontrivial character orbits at level 3.
- * Gamma0_3 totals (e.g. dim M_20(Gamma_0(3)) = 74): the new
-   2.S.3.20.0.a space has total_dim 71; the new tables are smaller by
-   exactly 3 at every even weight (Eisenstein series beyond the F/Q types
-   are not counted), so the old numbers are not asserted.
  * Gamma_2 tables decomposed by Sp(4,F_2) = S_6 irreps (columns 111111,
-   3111, ...): the new principal-family (P) level-2 dimensions come from a
-   different construction (total_dim in the tens of thousands) and do not
-   match dim M_{k,j}(Gamma(2)); nothing asserted.
+   3111, ...): the new pages show the dimensions of the whole space and of
+   its new and old parts, not the S_6 decomposition.  The totals of the
+   scalar-valued spaces are asserted in test_gamma0_3_and_gamma2_totals.
 Additionally, the deleted lmfdb/siegel_modular_forms/test_smf.py was a
 byte-identical stray copy (commit c0fdb6f551, Aug 2022) of
 classical_modular_forms/test_cmf.py; all of its GL(2) assertions live on
@@ -601,6 +599,22 @@ class SmfTest(LmfdbTest):
         self.check("?search_type=Dimensions&degree=2&family=K&weight=3&level=270-280", [
             "Level 270 271 272 273 274 275 276 277 278 279 280",
             "(3, 0) 16 48 19 31 33 30 14 56 25 29 19",
+        ])
+
+    def test_gamma0_3_and_gamma2_totals(self):
+        """
+        Total dimensions of scalar-valued spaces: dim M_20(Gamma_0(3)) = 74, as in
+        the old Gamma0_3 table, and Igusa's dim M_k(Gamma(2)) = C(n+4, 4) - C(n, 4)
+        for k = 2n and dim M_{k-5}(Gamma(2)) for k odd: 589, 295, 791 for k = 18, 19, 20
+        """
+        self.need_spaces("2.S.3.20.0.a")
+        self.check("?search_type=SpaceDimensions&degree=2&family=S&level=3&weight=20", [
+            "The dimensions shown are for spaces of modular forms",
+            "Level 3 Weight (20, 0) 74",
+        ])
+        self.need_spaces("2.P.2.20.0.a")
+        self.check("?search_type=SpaceDimensions&degree=2&family=P&level=2&weight=18-20", [
+            "Level 2 Weight (18, 0) 589 (19, 0) 295 (20, 0) 791",
         ])
 
     def test_gamma0_2_dimensions(self):
