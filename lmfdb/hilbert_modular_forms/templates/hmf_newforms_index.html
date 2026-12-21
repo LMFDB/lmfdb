@@ -1,0 +1,35 @@
+{% extends 'homepage.html' %}
+
+{% block content %}
+
+<p>
+Galois orbits of newforms in the spaces \(S_k(\mathfrak{N}, \chi)\) of Hilbert cusp forms, labelled like
+classical newforms: the label of the space followed by the letters of the orbit.
+This is a proof of concept with data for one field. You can also <a href="{{ url_for('.hmf_spaces_index') }}">search spaces</a>.
+</p>
+
+<h2> Browse </h2>
+<table class="browse">
+  <tr><td>By field:</td>
+    <td>{% for f in info.fields %} <a href="?field_label={{f}}">{{f}}</a>&nbsp;&nbsp; {% endfor %}</td></tr>
+  <tr><td>By level norm:</td>
+    <td>{% for r in info.norm_list %} <a href="?level_norm={{r}}">{{r}}</a>&nbsp;&nbsp; {% endfor %}</td></tr>
+  <tr><td>By weight:</td>
+    <td>{% for w in info.weights %} <a href="?weight={{ w|join(',') }}">\(({{ w|join(', ') }})\)</a>&nbsp;&nbsp; {% endfor %}</td></tr>
+  <tr><td>By dimension:</td>
+    <td>{% for r in info.dim_list %} <a href="?dim={{r}}">{{r}}</a>&nbsp;&nbsp; {% endfor %}</td></tr>
+  <tr><td>Rational:</td>
+    <td><a href="?coefficient_field=Q">coefficient field \(\Q\)</a></td></tr>
+</table>
+
+<h2 id='search_h2'> {{ KNOWL('intro.search', 'Search') }} </h2>
+<form class='search'>
+  {{ info.search_array.html() | safe }}
+</form>
+
+<h2> Find </h2>
+<form>
+  {{ info.search_array.jump_box(info) | safe }}
+</form>
+
+{% endblock %}

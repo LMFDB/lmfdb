@@ -7,7 +7,8 @@ Labels:
     newform  <space label>-<orbit letters>                     2.2.5.1-31.1-2.2-a-a
 
 URLs, under /ModularForm/GL2/TotallyReal:
-    /spaces/                                  search
+    /spaces/                                  space search
+    /newforms/                                newform search
     /<field>/<level>/                         every space of that level
     /<field>/<level>/<weight>/<char>/         a space
     /<field>/<level>/<weight>/<char>/<orbit>/ a newform orbit
@@ -19,7 +20,8 @@ from flask import render_template, url_for, request, redirect, abort
 
 from lmfdb import db
 from lmfdb.utils import (
-    to_dict, flash_error, SearchArray, TextBox, CountBox, parse_ints, search_wrap)
+    to_dict, flash_error, SearchArray, TextBox, CountBox, YesNoBox, parse_ints, parse_bool, search_wrap)
+from lmfdb.utils.search_parsing import SearchParsingError
 from lmfdb.utils.search_columns import SearchColumns, MathCol, LinkCol, ProcessedCol
 from lmfdb.number_fields.web_number_field import field_pretty, nf_display_knowl
 from lmfdb.hilbert_modular_forms import hmf_page
@@ -142,6 +144,7 @@ space_columns = SearchColumns([
 
 
 class SpaceSearchArray(SearchArray):
+    has_diagram = False
     noun = "space"
     plural_noun = "spaces"
     sorts = [("", "level", ["field_label", "level_norm", "level_label", "weight", "char_orbit_letters"]),
@@ -182,6 +185,12 @@ def space_jump(info):
     url_for_label=url_space,
 )
 def space_search(info, query):
+    parse_common(info, query)
+    parse_ints(info, query, "new_dim")
+
+
+def parse_common(info, query):
+    """Field, level norm, weight and character order: shared by both searches."""
     if info.get("field_label"):
         query["field_label"] = info["field_label"].strip()
     if info.get("weight"):
@@ -189,10 +198,9 @@ def space_search(info, query):
             query["weight"] = [int(x) for x in re.split(r"[,.\s]+", info["weight"].strip("[]() "))]
         except ValueError:
             flash_error("%s is not a valid weight; use e.g. 2,2", info["weight"])
-            raise ValueError
+            raise SearchParsingError("%s is not a valid weight; use e.g. 2,2" % info["weight"])
     parse_ints(info, query, "level_norm")
     parse_ints(info, query, "char_order")
-    parse_ints(info, query, "new_dim")
 
 
 @hmf_page.route("/spaces/")
@@ -206,6 +214,103 @@ def hmf_spaces_index():
     info["norm_list"] = ["1-50", "51-100", "101-200", "201-300"]
     return render_template("hmf_spaces_index.html", info=info, title="Spaces of Hilbert cusp forms",
                            bread=bread(), learnmore=[])
+
+
+def coefficient_field_poly(s):
+    """Defining polynomial (as stored in field_poly) of a field given as Q or an LMFDB label."""
+    s = s.strip()
+    if s in ["Q", "1.1.1.1"]:
+        return [-1, 1]
+    if not re.match(r"^\d+\.\d+\.\d+\.\d+$", s):
+        flash_error("%s is not a field label; use e.g. Q or 2.0.40.1", s)
+        raise SearchParsingError("%s is not a field label; use e.g. Q or 2.0.40.1" % s)
+    nf = db.nf_fields.lookup(s, projection="coeffs")
+    if nf is None:
+        flash_error("There is no number field with label %s in the database", s)
+        raise SearchParsingError("There is no number field with label %s in the database" % s)
+    return [int(c) for c in nf]
+
+
+def traces_tex(traces, n=6):
+    shown = [str(t) for t in traces[:n]] + ([r"\dots"] if len(traces) > n else [])
+    return r"\(%s\)" % r",\ ".join(shown)
+
+
+newform_columns = SearchColumns([
+    LinkCol("label", "mf.hilbert.label", "Label", url_space, align="left"),
+    ProcessedCol("field_label", "nf", "Field", field_knowl, align="center"),
+    ProcessedCol("level_label", "mf.hilbert.level_norm", "Level", lambda x: x, align="center"),
+    ProcessedCol("weight", "mf.hilbert.weight_vector", "Weight", weight_tex, align="center"),
+    ProcessedCol("char_orbit_label", "character.hecke", "Character",
+                 lambda c: '<a href="%s">%s</a>' % (url_char_orbit(c), c), align="center"),
+    MathCol("dim", "mf.hilbert.dimension", "Dim"),
+    ProcessedCol("field_poly", "mf.hilbert.coefficient_field", "Coefficient field", coefficient_field, align="center"),
+    ProcessedCol("is_galois_invariant", "mf.hilbert.base_change", "Galois-invariant traces",
+                 lambda b: {True: "&#x2713;", False: ""}.get(b, "n/a"), align="center"),
+    ProcessedCol("traces", "mf.hilbert.trace", "Traces of \\(a_\\mathfrak{p}\\) at the first primes", traces_tex, align="left"),
+])
+
+
+class NewformSearchArray(SearchArray):
+    has_diagram = False
+    noun = "newform"
+    plural_noun = "newforms"
+    sorts = [("", "level", ["field_label", "level_norm", "level_label", "weight", "char_orbit_label", "orbit_index"]),
+             ("dim", "dimension", ["dim", "field_label", "level_norm", "level_label", "weight", "char_orbit_label", "orbit_index"])]
+    jump_example = "2.2.5.1-31.1-2.2-a-a"
+    jump_egspan = "e.g. 2.2.5.1-31.1-2.2-a-a or 2.2.5.1-31.1-2.2-a"
+
+    def __init__(self):
+        field = TextBox(name="field_label", label="Field", knowl="nf", example="2.2.5.1")
+        level = TextBox(name="level_norm", label="Level norm", knowl="mf.hilbert.level_norm",
+                        example="31", example_span="31 or 1-100")
+        weight = TextBox(name="weight", label="Weight", knowl="mf.hilbert.weight_vector",
+                         example="2,2", example_span="2,2 or 2,4")
+        order = TextBox(name="char_order", label="Character order", knowl="character.hecke",
+                        example="2", example_span="1 or 1-2")
+        dim = TextBox(name="dim", label="Dimension", knowl="mf.hilbert.dimension",
+                      example="1", example_span="1 or 1-4")
+        cfield = TextBox(name="coefficient_field", label="Coefficient field", knowl="mf.hilbert.coefficient_field",
+                         example="Q", example_span="Q or 2.0.40.1")
+        galinv = YesNoBox(name="is_galois_invariant", label="Galois-invariant traces", knowl="mf.hilbert.base_change")
+        count = CountBox()
+        self.browse_array = [[field, level], [weight, order], [dim, cfield], [galinv], [count]]
+        self.refine_array = [[field, level, weight, order], [dim, cfield, galinv]]
+
+
+@search_wrap(
+    table=db[FORM_TABLE] if FORM_TABLE in db.tablenames else None,
+    title="Hilbert newform search results",
+    err_title="Hilbert newform search input error",
+    columns=newform_columns,
+    shortcuts={"jump": space_jump},
+    bread=lambda: bread_newforms([("Search results", " ")]),
+    url_for_label=url_space,
+)
+def newform_search(info, query):
+    parse_common(info, query)
+    parse_ints(info, query, "dim")
+    parse_bool(info, query, "is_galois_invariant")
+    if info.get("coefficient_field"):
+        query["field_poly"] = coefficient_field_poly(info["coefficient_field"])
+
+
+def bread_newforms(tail=[]):
+    return bread()[:-1] + [("Newforms", url_for("hmf.hmf_newforms_index"))] + tail
+
+
+@hmf_page.route("/newforms/")
+def hmf_newforms_index():
+    info = to_dict(request.args, search_array=NewformSearchArray())
+    if request.args:
+        return newform_search(info)
+    forms = db[FORM_TABLE]
+    info["fields"] = sorted(forms.distinct("field_label"))
+    info["weights"] = sorted(forms.distinct("weight"))
+    info["norm_list"] = ["1-50", "51-100", "101-200", "201-300"]
+    info["dim_list"] = ["1", "2", "3-4", "5-8", "9-"]
+    return render_template("hmf_newforms_index.html", info=info, title="Hilbert newforms",
+                           bread=bread_newforms(), learnmore=[])
 
 
 ###############################################################################
