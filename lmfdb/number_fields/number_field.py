@@ -1191,7 +1191,13 @@ def nf_code(**args):
         raise ValueError(f"There is no number field with label {label}")
     nf.make_code_snippets()
     code = CodeSnippet(nf.code)
-    return code.export_code(label, lang, sorted_code_names)
+    names = sorted_code_names.copy()
+
+    # Remove conductor code snippet if K is not abelian
+    if not nf.is_abelian():
+        names.remove('conductor')
+
+    return code.export_code(label, lang, names)
 
 class NFSearchArray(SearchArray):
     noun = "field"
