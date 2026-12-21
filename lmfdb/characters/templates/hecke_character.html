@@ -1,0 +1,30 @@
+{% extends 'homepage.html' %}
+
+{% block content %}
+
+<h2> Hecke character {{ info.label }} </h2>
+<table>
+  <tr><td>Field:</td><td>{{ info.field | safe }}</td></tr>
+  <tr><td>Modulus:</td><td>{{ info.modulus | safe }}</td></tr>
+  <tr><td>Order:</td><td>\({{ info.o.order }}\)</td></tr>
+  <tr><td>Conductor:</td><td>the ideal \({{ info.o.conductor_label }}\), signature \({% for s in info.o.signature %}{% if s > 0 %}+{% else %}-{% endif %}{% if not loop.last %},{% endif %}{% endfor %}\)</td></tr>
+  <tr><td>Induced from:</td><td><a href="{{ info.primitive_url }}">{{ info.primitive_label }}</a>{% if info.o.is_primitive %} (primitive){% endif %}</td></tr>
+  <tr><td>Galois orbit:</td><td><a href="{{ info.orbit_url }}">{{ info.o.label }}</a></td></tr>
+  <tr><td>Complex conjugate:</td><td><a href="{{ info.conjugate_url }}">{{ info.conjugate }}</a></td></tr>
+</table>
+
+<h2> Values on generators </h2>
+<table class="ntdata">
+  <thead><tr>{% for p, v in info.gens %}<th>\(\mathfrak{p}_{ {{p}} }\)</th>{% endfor %}</tr></thead>
+  <tbody><tr>{% for p, v in info.gens %}<td class="center">\({{v}}\)</td>{% endfor %}</tr></tbody>
+</table>
+{% if not info.gens %}<p>The group is trivial.</p>{% endif %}
+
+<h2> Values at the first primes </h2>
+<table class="ntdata">
+  <thead><tr><th>Prime</th>{% for p, v in info.primes %}<th>\({{p}}\)</th>{% endfor %}</tr></thead>
+  <tbody><tr><td>\(\chi(\mathfrak{p})\)</td>{% for p, v in info.primes %}<td class="center">\({{v}}\)</td>{% endfor %}</tr></tbody>
+</table>
+<p>\(\zeta_n = e^{2\pi i/n}\). Primes are given by their labels; the value is \(0\) at primes dividing the modulus.</p>
+
+{% endblock %}

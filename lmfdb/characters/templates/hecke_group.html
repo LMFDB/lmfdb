@@ -1,0 +1,39 @@
+{% extends 'homepage.html' %}
+
+{% block content %}
+
+<h2> Ray class group </h2>
+<table>
+  <tr><td>Field:</td><td>{{ info.field | safe }}</td></tr>
+  <tr><td>Modulus:</td><td>{{ info.modulus | safe }} (the ideal \({{ info.G.modulus_label }}\) and every real place)</td></tr>
+  <tr><td>Structure:</td><td>{{ info.structure | safe }}, of order \({{ info.G.num_chars }}\)</td></tr>
+  <tr><td>Generators:</td><td>
+    {% for p, n in info.gens %} the prime \({{p}}\) (order \({{n}}\)){% if not loop.last %}, {% endif %}{% endfor %}
+    {% if not info.gens %} none: the group is trivial {% endif %}
+  </td></tr>
+</table>
+<p>The generators are the first primes, in label order, that are not in the span of the earlier ones.</p>
+
+<h2> Galois orbits of characters </h2>
+<table class="ntdata">
+  <thead><tr>
+    <th>Orbit</th><th>Order</th><th>Size</th><th>Conductor</th><th>Signature</th><th>Primitive</th>
+    {% for p, n in info.gens %}<th>\(\chi(\mathfrak{p}_{ {{p}} })\)</th>{% endfor %}
+  </tr></thead>
+  <tbody>
+  {% for r in info.rows %}
+    <tr>
+      <td><a href="{{r.url}}">{{r.label}}</a></td>
+      <td class="center">\({{r.order}}\)</td>
+      <td class="center">\({{r.size}}\)</td>
+      <td class="center">{{r.conductor}}</td>
+      <td class="center">\({{r.signature}}\)</td>
+      <td class="center">{% if r.primitive %}&#x2713;{% endif %}</td>
+      {% for v in r.gens %}<td class="center">\({{v}}\)</td>{% endfor %}
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+<p>Values are those of the first character of each orbit.</p>
+
+{% endblock %}

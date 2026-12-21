@@ -1,0 +1,36 @@
+{% extends 'homepage.html' %}
+
+{% block content %}
+
+<h2> Galois orbit </h2>
+<table>
+  <tr><td>Field:</td><td>{{ info.field | safe }}</td></tr>
+  <tr><td>Modulus:</td><td>{{ info.modulus | safe }}</td></tr>
+  <tr><td>Order:</td><td>\({{ info.o.order }}\); value field \(\Q(\zeta_{ {{ info.o.order }} })\)</td></tr>
+  <tr><td>Conductor:</td><td>the ideal \({{ info.o.conductor_label }}\){% if info.o.conductor_real_places|sum %} and the real places where the signature is \(-\){% endif %}</td></tr>
+  <tr><td>Primitive orbit:</td><td><a href="{{ info.primitive_url }}">{{ info.o.primitive_orbit_label }}</a>{% if info.o.is_primitive %} (this orbit){% endif %}</td></tr>
+</table>
+
+<h2> Characters </h2>
+<table class="ntdata">
+  <thead><tr>
+    <th>Character</th>
+    {% for p in info.G.gens %}<th>\(\mathfrak{p}_{ {{p}} }\)</th>{% endfor %}
+    <th></th>
+    {% for p in info.primes %}<th>\(\mathfrak{p}_{ {{p}} }\)</th>{% endfor %}
+  </tr></thead>
+  <tbody>
+  {% for r in info.rows %}
+    <tr>
+      <td><a href="{{r.url}}">{{r.label}}</a></td>
+      {% for v in r.gens %}<td class="center">\({{v}}\)</td>{% endfor %}
+      <td></td>
+      {% for v in r.primes %}<td class="center">\({{v}}\)</td>{% endfor %}
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+<p>Values at the generators of the group, then at the first primes in label order.
+Characters are indexed by their values at the primes not dividing the modulus, in lexicographic order of exponents.</p>
+
+{% endblock %}
