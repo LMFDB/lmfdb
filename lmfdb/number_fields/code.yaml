@@ -75,6 +75,18 @@ integral_basis:
   magma: IntegralBasis(K);
   oscar: basis(OK)
 
+inessential_primes:
+  comment: Inessential primes (computed using Hensel's criterion)
+  sage: |
+    from collections import Counter
+    counts = lambda p: Counter(P.residue_class_degree() for P in K.primes_above(p))
+    n_irred = lambda p, f: sum(moebius(d)*p^(f//d) for d in divisors(f)) // f
+    [p for p in prime_range(K.degree()) if any(m > n_irred(p, f) for f, m in counts(p).items())]
+  pari: |
+    degrees(p) = [P.f | P <- idealprimedec(K, p)]
+    excess(p, F) = #select(f -> #select(d -> d == f, F) > ffnbirred(p, f), Set(F)) > 0
+    select(p -> excess(p, degrees(p)), primes([2, poldegree(K.pol)-1]))
+
 class_group:
   comment: Class group
   sage:  K.class_group().invariants()
@@ -87,6 +99,7 @@ narrow_class_group:
   sage:  K.narrow_class_group().invariants()
   pari:  bnfnarrow(K)
   magma: NarrowClassGroup(K);
+  oscar: Oscar.Hecke.narrow_class_group(ring_of_integers(K))
 
 unit_group:
   comment: Unit group
@@ -99,7 +112,7 @@ unit_rank:
   sage:  UK.rank()
   pari:  K.fu
   magma: UnitRank(K);
-  oscar: rank(UK)
+  oscar: torsion_free_rank(UK)
 
 unit_torsion_gen:
   comment: Generator for roots of unity
@@ -123,6 +136,19 @@ regulator:
   pari:  K.reg
   magma: Regulator(K);
   oscar: regulator(K)
+
+unit_signature_rank:
+  comment: Unit signature rank
+  sage: |
+    hplus = K.narrow_class_group().order()
+    K.signature()[0] - ZZ(hplus // K.class_number()).valuation(2)
+  pari:  K.r1 - valuation(bnfnarrow(K)[1] / K.no, 2)
+  magma: |
+    r1, r2 := Signature(K);
+    r1 - Valuation(#NarrowClassGroup(K) div #ClassGroup(K), 2);
+  oscar: |
+    hplus = order(first(Oscar.Hecke.narrow_class_group(ring_of_integers(K))))
+    signature(K)[1] - valuation(divexact(hplus, order(first(class_group(K)))), 2)
 
 class_number_formula:
   comment: Analytic class number formula
@@ -194,6 +220,12 @@ snippet_test:
   testQi: 
     label: 2.0.4.1
     url: NumberField/2.0.4.1/download/{lang}
+  testQsqrt3:
+    label: 2.2.12.1
+    url: NumberField/2.2.12.1/download/{lang}
+  test_not_monogenic:
+    label: 3.1.431.1
+    url: NumberField/3.1.431.1/download/{lang}
   test_degree8:
     label: 8.0.1257728.1
     url: NumberField/8.0.1257728.1/download/{lang}
