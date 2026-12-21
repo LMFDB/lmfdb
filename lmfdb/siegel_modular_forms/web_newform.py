@@ -92,7 +92,9 @@ def raw_typeset_lfunc(coeffs_list,
     def rawtset_coeff(i, coeffs):
         rawq = " * " + str(i) + "^{-s}" if i > 1 else " "
         tsetq = " \\cdot {{"  + str(i) +  "}}^{{-s}}" if i > 1 else " "
-        if (coeffs == 'NULL'):
+        # an unknown coefficient: 'NULL' (smf_hecke_nf.an) or None (a NULL entry of smf_newforms.traces,
+        # which the trace form passes as [None]); R([None]) would be 0 and drop the term
+        if coeffs == 'NULL' or coeffs is None or (isinstance(coeffs, (list, tuple)) and None in coeffs):
             raw = " ? " + rawq
             tset = " ? " + tsetq
             if i > 1:

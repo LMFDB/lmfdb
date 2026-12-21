@@ -1191,3 +1191,32 @@ class SmfTest(LmfdbTest):
                 assert "<b>4</b>" not in data
         self.check("?search_type=Dimensions&degree=2&family=K&weight=%283%2C2%29-%285%2C4%29&level=11",
                    "must keep j fixed")
+
+    def test_unknown_trace_coefficients(self):
+        """
+        A NULL entry of the traces (a_n not stored, e.g. at n = 2 for the forms
+        on Gamma_0(2) taken from Gamma[2]) is shown as '?' in the trace
+        L-series of the newform and of the space, not dropped, and the space
+        page loads
+        """
+        self.need_forms()
+        form = None
+        for r in db.smf_newforms.search({}, ["label", "traces"], limit=None):
+            t = r.get("traces")
+            if t and len(t) > 2 and t[1] is None and t[2] is not None:
+                form = r
+                break
+        if form is None:
+            self.skipTest("no newform with an unknown a_2")
+        p = form["label"].split(".")
+        self.check("/".join(p[:3] + [p[3] + "." + p[4]] + p[5:]) + "/", "? * 2^{-s}")
+        space = None
+        for r in db.smf_newspaces.search({"num_forms": {"$gt": 0}}, ["label", "traces"], limit=None):
+            t = r.get("traces")
+            if t and None in t[:9]:
+                space = r["label"]
+                break
+        if space is None:
+            self.skipTest("no space with an unknown trace")
+        p = space.split(".")
+        self.check("/".join(p[:3] + [p[3] + "." + p[4]] + p[5:]) + "/", ["Space of Siegel modular forms", "?"])

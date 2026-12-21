@@ -225,7 +225,7 @@ def trace_expansion_generic(space, prec_max=10):
     """The trace form of the space as a Dirichlet series sum Tr(a_n) n^(-s) (smf_newspaces.traces:
     the traces of the coefficients of the spin L-functions of its newforms), as on newform pages."""
     from lmfdb.siegel_modular_forms.web_newform import raw_typeset_lfunc   # web_newform imports this module
-    return raw_typeset_lfunc([[0]] + [[int(x)] for x in space.traces[:prec_max - 1]])   # index n: a_n (a_0 = 0)
+    return raw_typeset_lfunc([[0]] + ['NULL' if x is None else [int(x)] for x in space.traces[:prec_max - 1]])   # index n: a_n (a_0 = 0); None: unknown
 
 
 class DimGrid():
