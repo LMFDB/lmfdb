@@ -81,11 +81,13 @@ def poly_tex(coeffs, var="x"):
             s = mon
         else:
             s = str(abs(c)) + mon
-        terms.append(("-" if c < 0 else "+") + s)
+        terms.append(("-" if c < 0 else "+", s))
     if not terms:
         return "0"
-    out = " ".join(terms)
-    return out[1:] if out.startswith("+") else "-" + out[1:].lstrip()
+    out = ("-" if terms[0][0] == "-" else "") + terms[0][1]
+    for sign, s in terms[1:]:
+        out += " %s %s" % (sign, s)
+    return out
 
 
 def elt_tex(coeffs, var=r"\beta"):
