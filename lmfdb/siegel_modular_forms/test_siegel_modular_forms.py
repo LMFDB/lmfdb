@@ -1238,3 +1238,19 @@ class SmfTest(LmfdbTest):
             self.check("?search_type=%s&degree=2&family=K&weight_parity=even&char_parity=odd" % st,
                        ["No matches", note, "with \\(j\\) even and odd character"])
             self.not_check_args("/ModularForm/GSp/Q/?search_type=%s&degree=2&family=K&weight=%%283%%2C2%%29&level=1" % st, note)
+
+    def test_weight2_eisenstein_scaling(self):
+        """
+        The Eisenstein forms of weight k = 2 store their T_i(p^2) scaled, and the
+        page says by what: F (j = 0) p T_0, p^2 T_1, p^2 T_2; Q (j > 0) p T_0, p T_1
+        """
+        self.need_forms()
+        for typ, j, want in [("F", 0, ["p T_{ p^2, 0 }", "p^2 T_{ p^2, 1 }", "p^2 T_{ p^2, 2 }"]),
+                             ("Q", 4, ["p T_{ p^2, 0 }", "p T_{ p^2, 1 }"])]:
+            f = db.smf_newforms.lucky({"weight": [2, j], "aut_rep_type": typ}, "label")
+            if f is None:
+                continue
+            p = f.split(".")
+            data = self.check("/".join(p[:3] + [p[3] + "." + p[4]] + p[5:]) + "/", want + ["so the table gives those of"])
+            if typ == "Q":
+                assert "p^2 T_{" not in data
