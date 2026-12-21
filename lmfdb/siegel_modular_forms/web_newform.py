@@ -5,11 +5,11 @@ from ast import literal_eval
 import bisect
 import re
 
-from flask import url_for
+from flask import request, url_for
 from functools import reduce
 from lmfdb.characters.TinyConrey import ConreyCharacter
 from sage.all import (prime_range, latex, QQ, PolynomialRing, prime_pi, gcd,
-                      CDF, ZZ, CBF, cached_method, vector, lcm, RR, lazy_attribute, Matrix, NumberField)
+                      CDF, ZZ, CBF, cached_method, vector, lcm, RR, lazy_attribute, Matrix, NumberField, pari)
 from sage.databases.cremona import cremona_letter_code, class_to_int
 
 from lmfdb import db
@@ -795,13 +795,18 @@ class WebNewform():
             out[p] = (ap, ap2)
         return (K, basis, out) if out else None
 
+    @lazy_attribute
+    def _std_basis_inverse(self):
+        """The inverse of the matrix of the basis of the coefficient ring, rows in the power basis of K"""
+        _, basis, _ = self._std_data
+        return Matrix(QQ, [list(b) for b in basis]).inverse()
+
     def _std_coeff_tex(self, x):
         """TeX of an element x of the coefficient ring, in the basis shown on the page, compressed"""
         K, basis, _ = self._std_data
         if K is QQ or self.dim == 1:
             return compress_int(ZZ(x))[0] if x >= 0 else '-' + compress_int(-ZZ(x))[0]
-        M = Matrix(QQ, [list(b) for b in basis])
-        coords = M.solve_left(vector(QQ, list(K(x))))
+        coords = vector(QQ, list(K(x))) * self._std_basis_inverse
         y = self._elt(list(coords))
         if y in QQ:
             return compress_int(abs(ZZ(y)))[0] if y >= 0 else '-' + compress_int(abs(ZZ(y)))[0]
@@ -1498,15 +1503,17 @@ function switch_basis(btype) {
                                   ['field_poly', 'hecke_ring_numerators', 'hecke_ring_denominators', 'lambda_p'])
         return self._lambda_p_elements(h) if h else None
 
+    # PARI: faster than Sage's own charpoly of a number field element, which in Sage 10.3 can also be
+    # wrong in degree above 25
     @staticmethod
     def _minpoly(x):
         R = PolynomialRing(QQ, 'T')
-        return R.gen() - x if x in QQ else x.minpoly('T')
+        return R.gen() - x if x in QQ else R([QQ(c) for c in pari(x).minpoly().Vecrev()])
 
     @staticmethod
     def _charpoly(x):
         R = PolynomialRing(QQ, 'T')
-        return R.gen() - x if x in QQ else x.charpoly('T')
+        return R.gen() - x if x in QQ else R([QQ(c) for c in pari(x).charpoly().Vecrev()])
 
     @lazy_attribute
     def hecke_cutters(self):
@@ -1541,8 +1548,12 @@ function switch_basis(btype) {
         primes = [p for p in sorted(lam) if not self.no_hecke_at(p)]
         if not primes:
             return None
+        # above degree 12 the hidden rows take seconds each: compute them only on request
+        lazy = self.dim > 12 and request.args.get('charpolys') != 'all'
         rows = []
         for i, p in enumerate(primes):
+            if lazy and i >= num_disp:
+                break
             F = self._charpoly(lam[p]).change_ring(ZZ)
             factors = [(g, e) for g, e in F.factor()]
             factors.sort(key=lambda t: (t[0].degree(), t[1]))
@@ -1550,7 +1561,9 @@ function switch_basis(btype) {
             rows.append('<tr%s><td>\\(%s\\)</td><td>%s</td></tr>' % (cls, p, raw_typeset_poly_factor(factors, decreasing=True)))
         out = ['<table class="ntdata">', '<thead><tr><th>\\(p\\)</th><th>\\(F_p(T)\\)</th></tr></thead>', '<tbody>']
         out += rows + ['</tbody>', '</table>']
-        if len(rows) > num_disp:
+        if lazy and len(primes) > num_disp:
+            out.append('<p><a href="?charpolys=all#heckecharpolys">show all %d primes</a> (slow at this degree)</p>' % len(primes))
+        elif len(rows) > num_disp:
             out.append('<p><a class="cpless" href="#" onclick="$(\'.cpmore\').show(); $(\'.cpless\').hide(); return false;">show all %d primes</a>'
                        '<a class="cpmore nodisplay" href="#" onclick="$(\'.cpmore\').hide(); $(\'.cpless\').show(); return false;">show fewer</a></p>' % len(rows))
         return '\n'.join(out)
@@ -1566,7 +1579,7 @@ function switch_basis(btype) {
                                   ['field_poly', 'hecke_ring_numerators', 'hecke_ring_denominators', 'lambda_p'])
         if not h or not h.get('lambda_p'):
             return None
-        lam = self._lambda_p_elements(h)
+        lam = self._own_lambda_p      # the same elements as the Hecke tables, computed once
         if not lam:
             return None
         CC = ComplexField(100)

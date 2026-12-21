@@ -308,7 +308,7 @@ class SmfTest(LmfdbTest):
         Test the download links that appear on newform and newspace pages
         """
         self.need_forms("2.P.2.2.12.a.a")
-        self.check("download_traces/2.P.2.2.12.a.a", "[0, 1, null, -600, null, -53460")
+        self.check("download_traces/2.P.2.2.12.a.a", "[0, 1, 0, -600, 4096, -53460")
         self.check("download_newform/2.P.2.2.12.a.a", [
             "Stored data for newform 2.P.2.2.12.a.a",
             '"analytic_rank_proved"',
@@ -1238,6 +1238,29 @@ class SmfTest(LmfdbTest):
             self.check("?search_type=%s&degree=2&family=K&weight_parity=even&char_parity=odd" % st,
                        ["No matches", note, "with \\(j\\) even and odd character"])
             self.not_check_args("/ModularForm/GSp/Q/?search_type=%s&degree=2&family=K&weight=%%283%%2C2%%29&level=1" % st, note)
+
+    def test_scalar_weight_lists(self):
+        """
+        Integers in the weight box are the scalar weights (k, 0), in lists and ranges
+        as on the other LMFDB pages: '3,0' and '2, 4-8' used to raise an input error
+        """
+        from lmfdb.siegel_modular_forms.siegel_modular_form import scalar_weight_options
+        assert scalar_weight_options("2, 4-6") == [(2, 0), (4, 0), (5, 0), (6, 0)]
+        assert scalar_weight_options("3,0") == [(0, 0), (3, 0)]
+        assert scalar_weight_options("-2") == [(0, 0), (1, 0), (2, 0)]
+        for bad in ["x", "", "-", "1-500"]:
+            try:
+                scalar_weight_options(bad)
+            except ValueError:
+                pass
+            else:
+                raise AssertionError(bad)
+        n = db.smf_newforms.count({"weight": [20, 0]})
+        for st in ["List", "Spaces"]:
+            self.not_check_args("/ModularForm/GSp/Q/?search_type=%s&weight=3%%2C0" % st, "Search Input Error")
+            self.not_check_args("/ModularForm/GSp/Q/?search_type=%s&weight=2%%2C+4-8" % st, "Search Input Error")
+        self.check("?search_type=List&weight=20", ["(%d matches)" % n])
+        self.check("?search_type=List&weight=x", ["is not a valid input for Weight"])
 
     def test_weight2_eisenstein_scaling(self):
         """
