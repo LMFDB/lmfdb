@@ -114,7 +114,7 @@ unit_group:
 unit_rank:
   comment: Unit rank
   sage:  UK.rank()
-  pari:  K.fu
+  pari:  K.r1 + K.r2 - 1
   magma: UnitRank(K);
   oscar: torsion_free_rank(UK)
 
