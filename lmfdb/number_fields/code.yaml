@@ -82,14 +82,23 @@ integral_basis:
 inessential_primes:
   comment: Inessential primes (computed using Hensel's criterion)
   sage: |
-    from collections import Counter
-    counts = lambda p: Counter(P.residue_class_degree() for P in K.primes_above(p))
-    n_irred = lambda p, f: sum(moebius(d)*p^(f//d) for d in divisors(f)) // f
-    [p for p in prime_range(K.degree()) if any(m > n_irred(p, f) for f, m in counts(p).items())]
+    res_degrees = lambda p: [P.residue_class_degree() for P in K.primes_above(p)]
+    has_excess = lambda p, F: any(F.count(f) > pari.ffnbirred(p, f) for f in set(F))
+    [p for p in prime_range(K.degree()) if has_excess(p, res_degrees(p))]
   pari: |
     degrees(p) = [P.f | P <- idealprimedec(K, p)]
     excess(p, F) = #select(f -> #select(d -> d == f, F) > ffnbirred(p, f), Set(F)) > 0
     select(p -> excess(p, degrees(p)), primes([2, poldegree(K.pol)-1]))
+  magma: |
+    res_degrees := func<p | {* t[1] : t in DecompositionType(Integers(K), p) *}>;
+    n_irred := func<p, f | (&+[MoebiusMu(d)*p^(f div d) : d in Divisors(f)]) div f>;
+    has_excess := func<p, F | exists{f : f in Set(F) | Multiplicity(F, f) gt n_irred(p, f)}>;
+    [p : p in [2..Degree(K)-1] | IsPrime(p) and has_excess(p, res_degrees(p))];
+  oscar: |
+    res_degrees(p) = first.(prime_decomposition_type(ring_of_integers(K), p))
+    n_irred(p, f) = div(sum(moebius_mu(d)*ZZ(p)^div(f, d) for d in divisors(f)), f)
+    has_excess(p, F) = any(f -> count(==(f), F) > n_irred(p, f), unique(F))
+    [p for p in 2:(degree(K)-1) if is_prime(p) && has_excess(p, res_degrees(p))]
 
 class_group:
   comment: Class group
