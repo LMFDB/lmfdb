@@ -1,0 +1,23 @@
+{% extends 'homepage.html' %}
+
+{% block content %}
+
+<h2> Spaces of level {{ info.level | safe }} over {{ info.field | safe }} </h2>
+<table class="ntdata">
+  <thead><tr><th>Space</th><th>Weight</th><th>Character</th><th>Order</th><th>New dim</th><th>Old dim</th><th>Newform dimensions</th></tr></thead>
+  <tbody>
+  {% for s in info.spaces %}
+    <tr>
+      <td><a href="{{s.url}}">{{s.label}}</a></td>
+      <td class="center">\(({{ s.weight|join(', ') }})\)</td>
+      <td class="center"><a href="{{s.char_url}}">{{s.char_orbit_label}}</a></td>
+      <td class="center">\({{s.char_order}}\)</td>
+      <td class="center">\({{s.new_dim}}\)</td>
+      <td class="center">\({{s.old_dim}}\)</td>
+      <td class="center">{% if not s.forms_computed %}not computed{% elif s.hecke_orbit_dims %}\({{ s.hecke_orbit_dims|join(', ') }}\){% endif %}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+
+{% endblock %}

@@ -1,0 +1,95 @@
+"""
+Create and fill the proof-of-concept HMF tables from the files written by
+poc_rows.py.  Needs a config.ini with write access.
+
+    sage -python scripts/hilbert_modular_forms/load_tables.py _test datadir
+
+If a table already exists, its rows for the fields present in the data files
+are replaced.
+"""
+
+import glob
+import json
+import os
+import sys
+
+sys.path.insert(0, os.getcwd())
+from lmfdb import db
+
+SPACE_COLS = [
+    ("label", "text", "label of the space: field - level - weight - character orbit letters"),
+    ("field_label", "text", "LMFDB label of the totally real field"),
+    ("level_label", "text", "LMFDB ideal label of the level"),
+    ("level_norm", "integer", "norm of the level"),
+    ("weight", "smallint[]", "weight vector, in the order of the real embeddings"),
+    ("is_parallel", "boolean", "whether the weight is parallel"),
+    ("char_orbit_label", "text", "label of the Galois orbit of the nebentypus, a Hecke character of modulus the level"),
+    ("char_orbit_letters", "text", "the orbit letters of the nebentypus label"),
+    ("char_order", "integer", "order of the nebentypus"),
+    ("char_conductor_label", "text", "ideal label of the finite part of the conductor of the nebentypus"),
+    ("char_is_trivial", "boolean", "whether the nebentypus is trivial"),
+    ("cusp_dim", "integer", "dimension of the space of cusp forms"),
+    ("new_dim", "integer", "dimension of the new subspace"),
+    ("old_dim", "integer", "dimension of the old subspace"),
+    ("forms_computed", "boolean", "whether the newforms were computed (num_forms and hecke_orbit_dims are null if not)"),
+    ("num_forms", "integer", "number of Galois orbits of newforms"),
+    ("hecke_orbit_dims", "integer[]", "dimensions of the Galois orbits of newforms, in label order"),
+    ("hecke_primes", "text[]", "labels of the primes at which traces are stored"),
+    ("traces", "numeric[]", "traces of a_p on the new subspace at hecke_primes"),
+]
+
+FORM_COLS = [
+    ("label", "text", "label of the newform orbit: space label - orbit letters"),
+    ("space_label", "text", "label of the space"),
+    ("field_label", "text", "LMFDB label of the totally real field"),
+    ("level_label", "text", "LMFDB ideal label of the level"),
+    ("level_norm", "integer", "norm of the level"),
+    ("weight", "smallint[]", "weight vector"),
+    ("char_orbit_label", "text", "label of the Galois orbit of the nebentypus"),
+    ("char_order", "integer", "order of the nebentypus"),
+    ("orbit_index", "smallint", "position of the orbit: by dimension, then traces of a_p at primes in label order"),
+    ("dim", "integer", "number of newforms in the orbit: the degree of the coefficient field, over F when the weight is not parallel"),
+    ("field_poly", "numeric[]", "polredabs defining polynomial of the coefficient field (as an absolute field), constant term first"),
+    ("hecke_primes", "text[]", "labels of the primes at which traces are stored"),
+    ("traces", "numeric[]", "traces of a_p from the coefficient field to Q, at hecke_primes"),
+    ("is_galois_invariant", "boolean", "whether the traces at conjugate primes agree (necessary for base change from Q); null for non-parallel weight"),
+]
+
+HECKE_COLS = [
+    ("label", "text", "label of the newform orbit"),
+    ("field_poly", "numeric[]", "defining polynomial of the coefficient field in which the eigenvalues are given, constant term first"),
+    ("hecke_primes", "text[]", "labels of the primes"),
+    ("eigenvalues", "jsonb", "a_p at hecke_primes, each as rational coefficients (strings) on the power basis of a root of field_poly"),
+]
+
+
+def make_table(name, cols, description, sort):
+    if name in db.tablenames:
+        return db[name]
+    search = {}
+    for col, typ, _ in cols:
+        search.setdefault(typ, []).append(col)
+    db.create_table(name, search, "label", table_description=description,
+                    col_description={c: d for c, _, d in cols}, sort=sort)
+    return db[name]
+
+
+def load(suffix, datadir):
+    specs = [("hmf_newspaces", SPACE_COLS, "Spaces of Hilbert cusp forms (proof of concept)",
+              ["field_label", "level_norm", "level_label", "weight", "char_orbit_letters"]),
+             ("hmf_newforms", FORM_COLS, "Galois orbits of Hilbert newforms (proof of concept)",
+              ["field_label", "level_norm", "level_label", "weight", "char_orbit_label", "orbit_index"]),
+             ("hmf_hecke_nf", HECKE_COLS, "Hecke eigenvalues of Hilbert newforms (proof of concept)", None)]
+    for stem, cols, desc, sort in specs:
+        table = make_table(stem + suffix, cols, desc, sort)
+        for path in sorted(glob.glob(os.path.join(datadir, stem + "_*.jsonl"))):
+            rows = [json.loads(line) for line in open(path)]
+            fields = {r["label"].split("-")[0] for r in rows}
+            for f in fields:
+                table.delete({"label": {"$startswith": f + "-"}})
+            table.insert_many(rows)
+            print("%s: %d rows from %s" % (table.search_table, len(rows), os.path.basename(path)))
+
+
+if __name__ == "__main__":
+    load(sys.argv[1], sys.argv[2])

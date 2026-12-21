@@ -1,0 +1,292 @@
+"""
+Pages for spaces of Hilbert cusp forms and their newforms, organised like the
+classical modular form pages (proof of concept).
+
+Labels:
+    space    <field>-<level>-<weight>-<char orbit letters>     2.2.5.1-31.1-2.2-a
+    newform  <space label>-<orbit letters>                     2.2.5.1-31.1-2.2-a-a
+
+URLs, under /ModularForm/GL2/TotallyReal:
+    /spaces/                                  search
+    /<field>/<level>/                         every space of that level
+    /<field>/<level>/<weight>/<char>/         a space
+    /<field>/<level>/<weight>/<char>/<orbit>/ a newform orbit
+"""
+
+import re
+
+from flask import render_template, url_for, request, redirect, abort
+
+from lmfdb import db
+from lmfdb.utils import (
+    to_dict, flash_error, SearchArray, TextBox, CountBox, parse_ints, search_wrap)
+from lmfdb.utils.search_columns import SearchColumns, MathCol, LinkCol, ProcessedCol
+from lmfdb.number_fields.web_number_field import field_pretty, nf_display_knowl
+from lmfdb.hilbert_modular_forms import hmf_page
+
+SPACE_TABLE = "hmf_newspaces_test"
+FORM_TABLE = "hmf_newforms_test"
+HECKE_TABLE = "hmf_hecke_nf_test"
+CHAR_GROUP_TABLE = "char_hecke_groups_test"
+
+NSHOW = 12   # number of a_p shown in tables
+
+SPACE_RE = re.compile(r"^(\d+\.\d+\.\d+\.\d+)-(\d+\.\d+)-(\d+(?:\.\d+)*)-([a-z]+)(?:-([a-z]+))?$")
+
+
+def url_space(label):
+    field, level, weight, char, orbit = SPACE_RE.match(label).groups()
+    if orbit is None:
+        return url_for("hmf.hmf_space", field=field, level=level, weight=weight, char=char)
+    return url_for("hmf.hmf_newform", field=field, level=level, weight=weight, char=char, orbit=orbit)
+
+
+def url_char_orbit(label):
+    field, modulus, orbit = label.split("-")
+    return url_for("characters.hecke_orbit", field=field, modulus=modulus, orbit=orbit)
+
+
+def bread(tail=[]):
+    return [("Modular forms", url_for("modular_forms")),
+            ("Hilbert", url_for("hmf.hilbert_modular_form_render_webpage")),
+            ("Spaces", url_for("hmf.hmf_spaces_index"))] + tail
+
+
+def weight_tex(w):
+    return r"\((%s)\)" % ", ".join(map(str, w))
+
+
+def level_tex(field, level):
+    g = db[CHAR_GROUP_TABLE].lookup("%s-%s" % (field, level), projection="modulus_gens")
+    if not g:
+        return level
+    return r"\((%s)\)" % ", ".join(x.replace("*", "") for x in g)
+
+
+def field_knowl(field):
+    return nf_display_knowl(field, field_pretty(field))
+
+
+def poly_tex(coeffs, var="x"):
+    """TeX of a polynomial from its coefficients, constant term first."""
+    terms = []
+    for i in range(len(coeffs) - 1, -1, -1):
+        c = int(coeffs[i])
+        if c == 0:
+            continue
+        mon = "" if i == 0 else (var if i == 1 else "%s^{%d}" % (var, i))
+        if mon and abs(c) == 1:
+            s = mon
+        else:
+            s = str(abs(c)) + mon
+        terms.append(("-" if c < 0 else "+") + s)
+    if not terms:
+        return "0"
+    out = " ".join(terms)
+    return out[1:] if out.startswith("+") else "-" + out[1:].lstrip()
+
+
+def elt_tex(coeffs, var=r"\beta"):
+    """TeX of a number field element from rational coefficients (strings) on 1, beta, beta^2, ..."""
+    from fractions import Fraction
+    terms = []
+    for i, c in enumerate(coeffs):
+        q = Fraction(c)
+        if q == 0:
+            continue
+        mon = "" if i == 0 else (var if i == 1 else "%s^{%d}" % (var, i))
+        a = abs(q)
+        if a == 1 and mon:
+            s = mon
+        elif a.denominator == 1:
+            s = str(a.numerator) + mon
+        else:
+            s = r"\frac{%d}{%d}%s" % (a.numerator, a.denominator, mon)
+        terms.append(("-" if q < 0 else "+", s))
+    if not terms:
+        return "0"
+    out = ("-" if terms[0][0] == "-" else "") + terms[0][1]
+    for sign, s in terms[1:]:
+        out += " %s %s" % (sign, s)
+    return out
+
+
+def coefficient_field(poly):
+    if len(poly) == 2:
+        return r"\(\Q\)"
+    nf = db.nf_fields.lucky({"coeffs": poly}, projection=["label"])
+    if nf:
+        return nf_display_knowl(nf["label"], field_pretty(nf["label"]))
+    return r"\(\Q[x]/(%s)\)" % poly_tex(poly)
+
+
+###############################################################################
+# Search
+###############################################################################
+
+space_columns = SearchColumns([
+    LinkCol("label", "mf.hilbert.label", "Label", url_space, align="left"),
+    ProcessedCol("field_label", "nf", "Field", field_knowl, align="center"),
+    ProcessedCol("level_label", "mf.hilbert.level_norm", "Level", lambda x: x, align="center"),
+    ProcessedCol("weight", "mf.hilbert.weight_vector", "Weight", weight_tex, align="center"),
+    ProcessedCol("char_orbit_label", "character.hecke", "Character",
+                 lambda c: '<a href="%s">%s</a>' % (url_char_orbit(c), c), align="center"),
+    MathCol("char_order", "character.hecke", "Char. order"),
+    MathCol("new_dim", "mf.hilbert.dimension", "New dim"),
+    MathCol("old_dim", "mf.hilbert.dimension", "Old dim"),
+    ProcessedCol("num_forms", "mf.hilbert", "Newforms",
+                 lambda n: "" if n is None else r"\(%s\)" % n, align="center"),
+    ProcessedCol("hecke_orbit_dims", "mf.hilbert.dimension", "Newform dims",
+                 lambda d: r"\(%s\)" % ", ".join(map(str, d)) if d else "", align="center"),
+])
+
+
+class SpaceSearchArray(SearchArray):
+    noun = "space"
+    plural_noun = "spaces"
+    sorts = [("", "level", ["field_label", "level_norm", "level_label", "weight", "char_orbit_letters"]),
+             ("dim", "new dimension", ["new_dim", "field_label", "level_norm", "level_label", "weight", "char_orbit_letters"])]
+    jump_example = "2.2.5.1-31.1-2.2-a-a"
+    jump_egspan = "e.g. 2.2.5.1-31.1-2.2-a or 2.2.5.1-31.1-2.2-a-a"
+
+    def __init__(self):
+        field = TextBox(name="field_label", label="Field", knowl="nf", example="2.2.5.1")
+        level = TextBox(name="level_norm", label="Level norm", knowl="mf.hilbert.level_norm",
+                        example="31", example_span="31 or 1-100")
+        weight = TextBox(name="weight", label="Weight", knowl="mf.hilbert.weight_vector",
+                         example="2,2", example_span="2,2 or 2,4")
+        order = TextBox(name="char_order", label="Character order", knowl="character.hecke",
+                        example="2", example_span="1 or 1-2")
+        dim = TextBox(name="new_dim", label="New dimension", knowl="mf.hilbert.dimension",
+                      example="1", example_span="1 or 1-4")
+        count = CountBox()
+        self.browse_array = [[field, level], [weight, order], [dim], [count]]
+        self.refine_array = [[field, level, weight], [order, dim]]
+
+
+def space_jump(info):
+    label = info.get("jump", "").strip()
+    if SPACE_RE.match(label):
+        return redirect(url_space(label))
+    flash_error("%s is not a valid space or newform label", label)
+    return redirect(url_for("hmf.hmf_spaces_index"))
+
+
+@search_wrap(
+    table=db[SPACE_TABLE] if SPACE_TABLE in db.tablenames else None,
+    title="Hilbert cusp form space search results",
+    err_title="Hilbert cusp form space search input error",
+    columns=space_columns,
+    shortcuts={"jump": space_jump},
+    bread=lambda: bread([("Search results", " ")]),
+    url_for_label=url_space,
+)
+def space_search(info, query):
+    if info.get("field_label"):
+        query["field_label"] = info["field_label"].strip()
+    if info.get("weight"):
+        try:
+            query["weight"] = [int(x) for x in re.split(r"[,.\s]+", info["weight"].strip("[]() "))]
+        except ValueError:
+            flash_error("%s is not a valid weight; use e.g. 2,2", info["weight"])
+            raise ValueError
+    parse_ints(info, query, "level_norm")
+    parse_ints(info, query, "char_order")
+    parse_ints(info, query, "new_dim")
+
+
+@hmf_page.route("/spaces/")
+def hmf_spaces_index():
+    info = to_dict(request.args, search_array=SpaceSearchArray())
+    if request.args:
+        return space_search(info)
+    spaces = db[SPACE_TABLE]
+    info["fields"] = sorted(spaces.distinct("field_label"))
+    info["weights"] = sorted(spaces.distinct("weight"))
+    info["norm_list"] = ["1-50", "51-100", "101-200", "201-300"]
+    return render_template("hmf_spaces_index.html", info=info, title="Spaces of Hilbert cusp forms",
+                           bread=bread(), learnmore=[])
+
+
+###############################################################################
+# Object pages
+###############################################################################
+
+@hmf_page.route("/<field>/<level>/")
+def hmf_level(field, level):
+    if not re.match(r"^\d+\.\d+\.\d+\.\d+$", field) or not re.match(r"^\d+\.\d+$", level):
+        abort(404)
+    spaces = list(db[SPACE_TABLE].search({"field_label": field, "level_label": level},
+                                         sort=["weight", "char_orbit_letters"]))
+    if not spaces:
+        abort(404, "No spaces of level %s over %s in the database" % (level, field))
+    for s in spaces:
+        s["url"] = url_space(s["label"])
+        s["char_url"] = url_char_orbit(s["char_orbit_label"])
+    info = {"spaces": spaces, "field": field_knowl(field), "level": level_tex(field, level),
+            "level_label": level}
+    return render_template("hmf_level_page.html", info=info,
+                           title="Hilbert cusp forms of level %s over %s" % (level, field),
+                           properties=[("Field", field_pretty(field)), ("Level", level),
+                                       ("Level norm", str(spaces[0]["level_norm"]))],
+                           bread=bread([(field, url_for("hmf.hmf_spaces_index", field_label=field)),
+                                        (level, " ")]),
+                           learnmore=[])
+
+
+@hmf_page.route("/<field>/<level>/<weight>/<char>/")
+def hmf_space(field, level, weight, char):
+    label = "%s-%s-%s-%s" % (field, level, weight, char)
+    S = db[SPACE_TABLE].lookup(label)
+    if S is None:
+        abort(404, "No space with label %s in the database" % label)
+    forms = list(db[FORM_TABLE].search({"space_label": label}, sort=["orbit_index"]))
+    for f in forms:
+        f["url"] = url_space(f["label"])
+        f["field"] = coefficient_field(f["field_poly"])
+    info = {"S": S, "forms": forms, "field": field_knowl(field), "level": level_tex(field, level),
+            "weight": weight_tex(S["weight"]), "char_url": url_char_orbit(S["char_orbit_label"]),
+            "primes": S["hecke_primes"][:NSHOW]}
+    properties = [("Label", label), ("Field", field_pretty(field)), ("Level", level),
+                  ("Weight", weight_tex(S["weight"])), ("Character", S["char_orbit_label"]),
+                  ("Character order", str(S["char_order"])),
+                  ("New dimension", str(S["new_dim"])), ("Old dimension", str(S["old_dim"])),
+                  ("Newforms", "not computed" if S["num_forms"] is None else str(S["num_forms"]))]
+    friends = [("Character %s" % S["char_orbit_label"], url_char_orbit(S["char_orbit_label"])),
+               ("All spaces of level %s" % level, url_for("hmf.hmf_level", field=field, level=level))]
+    return render_template("hmf_space_page.html", info=info, title="Space %s" % label,
+                           properties=properties, friends=friends,
+                           bread=bread([(field, url_for("hmf.hmf_spaces_index", field_label=field)),
+                                        (level, url_for("hmf.hmf_level", field=field, level=level)),
+                                        (weight, " "), (char, " ")]),
+                           learnmore=[])
+
+
+@hmf_page.route("/<field>/<level>/<weight>/<char>/<orbit>/")
+def hmf_newform(field, level, weight, char, orbit):
+    slabel = "%s-%s-%s-%s" % (field, level, weight, char)
+    label = "%s-%s" % (slabel, orbit)
+    f = db[FORM_TABLE].lookup(label)
+    if f is None:
+        abort(404, "No newform with label %s in the database" % label)
+    h = db[HECKE_TABLE].lookup(label)
+    S = db[SPACE_TABLE].lookup(slabel)
+    dim = f["dim"]
+    evs = [(p, elt_tex(e) if len(h["field_poly"]) > 2 else elt_tex(e[:1]), t)
+           for p, e, t in zip(h["hecke_primes"], h["eigenvalues"], f["traces"])]
+    info = {"f": f, "S": S, "field": field_knowl(field), "level": level_tex(field, level),
+            "weight": weight_tex(f["weight"]), "char_url": url_char_orbit(f["char_orbit_label"]),
+            "coeff_field": coefficient_field(f["field_poly"]),
+            "beta_poly": poly_tex(h["field_poly"]), "evs": evs, "space_url": url_space(slabel)}
+    properties = [("Label", label), ("Field", field_pretty(field)), ("Level", level),
+                  ("Weight", weight_tex(f["weight"])), ("Character", f["char_orbit_label"]),
+                  ("Dimension", str(dim)),
+                  ("Galois-invariant traces", {True: "yes", False: "no", None: "n/a"}[f["is_galois_invariant"]])]
+    friends = [("Newspace %s" % slabel, url_space(slabel)),
+               ("Character %s" % f["char_orbit_label"], url_char_orbit(f["char_orbit_label"]))]
+    return render_template("hmf_newform_page.html", info=info, title="Hilbert newform %s" % label,
+                           properties=properties, friends=friends,
+                           bread=bread([(field, url_for("hmf.hmf_spaces_index", field_label=field)),
+                                        (level, url_for("hmf.hmf_level", field=field, level=level)),
+                                        (weight, " "), (char, url_space(slabel)), (orbit, " ")]),
+                           learnmore=[])

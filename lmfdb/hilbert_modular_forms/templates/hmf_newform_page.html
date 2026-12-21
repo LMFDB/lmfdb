@@ -1,0 +1,33 @@
+{% extends 'homepage.html' %}
+
+{% block content %}
+
+<h2> Newform </h2>
+<table>
+  <tr><td>Field:</td><td>{{ info.field | safe }}</td></tr>
+  <tr><td>Level:</td><td>{{ info.level | safe }} (ideal {{ info.f.level_label }}, norm \({{ info.f.level_norm }}\))</td></tr>
+  <tr><td>Weight:</td><td>{{ info.weight | safe }}</td></tr>
+  <tr><td>Character:</td><td><a href="{{ info.char_url }}">{{ info.f.char_orbit_label }}</a></td></tr>
+  <tr><td>Newspace:</td><td><a href="{{ info.space_url }}">{{ info.f.space_label }}</a></td></tr>
+  <tr><td>Dimension:</td><td>\({{ info.f.dim }}\)</td></tr>
+  <tr><td>Coefficient field:</td><td>{{ info.coeff_field | safe }}</td></tr>
+  {% if info.f.field_poly|length > 2 %}
+  <tr><td>Generator:</td><td>\(\beta\), a root of \({{ info.beta_poly }}\)</td></tr>
+  {% endif %}
+  {% if info.f.is_galois_invariant is not none %}
+  <tr><td>Galois-invariant traces:</td><td>{% if info.f.is_galois_invariant %}yes: the traces at conjugate primes agree, as they must for a base change from \(\Q\){% else %}no, so this is not a base change from \(\Q\){% endif %}</td></tr>
+  {% endif %}
+</table>
+
+<h2> Hecke eigenvalues </h2>
+<table class="ntdata">
+  <thead><tr><th>Prime</th><th>\(a_\mathfrak{p}\)</th>{% if info.f.field_poly|length > 2 %}<th>Trace</th>{% endif %}</tr></thead>
+  <tbody>
+  {% for p, a, t in info.evs %}
+    <tr><td>{{p}}</td><td>\({{a}}\)</td>{% if info.f.field_poly|length > 2 %}<td class="center">\({{t}}\)</td>{% endif %}</tr>
+  {% endfor %}
+  </tbody>
+</table>
+<p>Primes are given by their labels, in label order. At primes dividing the level the eigenvalue is that of \(U_\mathfrak{p}\).</p>
+
+{% endblock %}
