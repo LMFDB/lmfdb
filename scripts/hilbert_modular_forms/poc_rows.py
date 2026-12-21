@@ -1,6 +1,7 @@
 """
 Turn the output of the hilbertmodularforms export script into rows for the
-proof-of-concept HMF tables (hmf_newspaces, hmf_newforms, hmf_hecke_nf).
+proof-of-concept HMF tables (hmf_newspaces, hmf_newforms, hmf_hecke_nf, and
+hmf_qexp_fields when the export was run with qprec).
 
     sage -python scripts/hilbert_modular_forms/poc_rows.py \
         <field label> <hecke character orbit rows .jsonl> <outdir> <export .jsonl> ...
@@ -14,6 +15,12 @@ The level is the LMFDB ideal label, the weight is the full vector joined by
 dots, and the character orbit letters are those of the Hecke character of
 modulus N (char_hecke_orbits).  Newform orbits are sorted by dimension, then
 by the traces of a_p at the primes in label order.
+
+With qprec, each export file has a companion <file>.qexp listing, for every
+ideal of norm up to the bound, its narrow class component and the element nu
+indexing its coefficient in the q-expansion; the Hecke rows then carry a_n at
+those ideals, in label order.  The package's ideal labels are checked against
+LMFDB's from the generators.
 """
 
 import json
@@ -79,9 +86,40 @@ def main(field_label, char_file, outdir, export_files):
             r["co"] = char_orbit_label(orbits_by_group, field_label, r["level_label"], r["char_order"], r["char_exps"])
             records.append(r)
 
+    # q-expansion data: one per field, the same in every export file up to the
+    # choice of ideal generators, which Magma may make differently in each run.
+    # Every file's generators are checked against its labels.
+    qexp = None
+    for path in export_files:
+        if os.path.exists(path + ".qexp"):
+            q = json.loads(open(path + ".qexp").read())
+            for lab, comp, nu, gens in q["ideals"]:
+                I = K.ideal([K([QQ(c) for c in json.loads(g.replace(" ", ""))]) for g in gens])
+                if ideal_label(I) != lab:
+                    raise ValueError("%s: package label %s, LMFDB label %s" % (path, lab, ideal_label(I)))
+            q["ideals"] = [i[:3] for i in q["ideals"]]
+            if qexp is None:
+                qexp = q
+            elif q != qexp:
+                raise ValueError("q-expansion data in %s differs from the others" % path)
+    qrow, qorder = None, None
+    if qexp is not None:
+        qideals = qexp["ideals"]
+        qorder = sorted(range(len(qideals)), key=lambda i: [int(c) for c in qideals[i][0].split(".")])
+        qrow = {
+            "label": field_label,
+            "field_label": field_label,
+            "norm_bound": qexp["qprec"],
+            "components": qexp["components"],
+            "ideals": [qideals[i][0] for i in qorder],
+            "ideal_components": [qideals[i][1] for i in qorder],
+            "nus": [qideals[i][2] for i in qorder],
+        }
+
     # New dimensions by inversion of dim S(N, chi) = sum_{cond | D | N} d(N/D) dim S^new(D, chi_D),
     # where chi_D is the character of modulus D inducing the same primitive character.
-    # (The package's NewSubspace does not remove oldforms when chi is nontrivial.)
+    # This checks the package's NewSubspace, which kept oldforms when chi is nontrivial
+    # before hilbertmodularforms#607 (exports made before it have new_dim -1 there).
     cusp = {(r["level_label"], tuple(r["weight"]), r["co"]["primitive_orbit_label"]): r["cusp_dim"] for r in records}
     newdim = {}
 
@@ -178,19 +216,38 @@ def main(field_label, char_file, outdir, export_files):
                 "traces": f["itraces"],
                 "is_galois_invariant": galois_inv,
             })
-            hecke.append({
+            hrow = {
                 "label": flabel,
                 "field_poly": poly,
                 "hecke_primes": hp,
                 "eigenvalues": f["ev"],
-            })
+            }
+            if qorder is not None:
+                an = f.get("an") or []
+                if an and len(an) != len(qorder):
+                    raise ValueError("%d coefficients for %d ideals at %s" % (len(an), len(qorder), flabel))
+                if an:
+                    an = [an[i] for i in qorder]
+                    # a_p must agree with the stored eigenvalues
+                    for p, e in zip(hp, f["ev"]):
+                        if p in qrow["ideals"] and an[qrow["ideals"].index(p)] != e:
+                            raise ValueError("a_p from the q-expansion differs at %s %s" % (flabel, p))
+                hrow["an"] = an or None
+            hecke.append(hrow)
     os.makedirs(outdir, exist_ok=True)
-    for name, rows in [("hmf_newspaces", spaces), ("hmf_newforms", forms), ("hmf_hecke_nf", hecke)]:
+    tables = [("hmf_newspaces", spaces), ("hmf_newforms", forms), ("hmf_hecke_nf", hecke)]
+    if qrow is not None:
+        tables.append(("hmf_qexp_fields", [qrow]))
+    for name, rows in tables:
         with open(os.path.join(outdir, "%s_%s.jsonl" % (name, field_label)), "w") as fh:
             for row in rows:
                 fh.write(json.dumps(row) + "\n")
     print("%s: %d spaces, %d newform orbits; package new dimension agrees with inversion on %d spaces"
           % (field_label, len(spaces), len(forms), nchecked))
+    if qrow is not None:
+        print("  q-expansions: %d ideals up to norm %d, %d components, package labels match LMFDB; a_n for %d of %d newforms"
+              % (len(qrow["ideals"]), qrow["norm_bound"], len(qrow["components"]),
+                 sum(1 for h in hecke if h.get("an")), len(hecke)))
 
 
 if __name__ == "__main__":

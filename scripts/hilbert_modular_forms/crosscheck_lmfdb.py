@@ -1,9 +1,9 @@
 """
-Compare the newforms exported by export_2.2.5.1.m with the existing LMFDB
+Compare the newforms exported by the script from make_export.py with the existing LMFDB
 Hilbert modular form data (hmf_forms, hmf_hecke): parallel weight 2, trivial
-character, over Q(sqrt5).
+character.
 
-    sage -python scripts/hilbert_modular_forms/crosscheck_lmfdb.py <export .jsonl> <max level norm>
+    sage -python scripts/hilbert_modular_forms/crosscheck_lmfdb.py <field label> <export .jsonl> <max level norm>
 
 Compares, level norm by level norm, the multiset of newform orbit dimensions,
 and for rational newforms the eigenvalues at the first primes (an eigenvalue at
@@ -26,15 +26,15 @@ from hecke_chars import NPRIMES, field_from_label
 from lmfdb import db
 from lmfdb.nfutils.psort import primes_iter, prime_label
 
-FIELD = "2.2.5.1"
-COMPARE = ["4.1", "9.1", "11.1", "11.2", "19.1", "19.2", "29.1", "29.2", "31.1", "31.2", "41.1", "41.2"]
+NCOMPARE = 12   # eigenvalues compared at the first NCOMPARE primes
 
 
-def main(export_file, maxnorm):
+def main(FIELD, export_file, maxnorm):
     K = field_from_label(FIELD)
     w = K.gen()
     it = primes_iter(K)
     ours_primes = [prime_label(next(it)) for _ in range(NPRIMES)]
+    COMPARE = ours_primes[:NCOMPARE]
     idx = {p: i for i, p in enumerate(ours_primes)}
     # the LMFDB HMF tables list primes as "[norm, a, generator]"
     hprimes = db.hmf_fields.lookup(FIELD)["primes"]
@@ -71,4 +71,4 @@ def main(export_file, maxnorm):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1], int(sys.argv[2]))
+    main(sys.argv[1], sys.argv[2], int(sys.argv[3]))

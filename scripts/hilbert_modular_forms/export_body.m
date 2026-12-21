@@ -1,0 +1,111 @@
+// Body of the Hilbert modular form export: make_export.py puts the field, its
+// primes and its levels in front of this.
+maxnorm := StringToInteger(maxnorm);
+minnorm := assigned minnorm select StringToInteger(minnorm) else 0;
+WTS := [[StringToInteger(c) : c in Split(s, ",")] : s in Split(weights, ";")];
+// noguard:=1 decomposes character spaces with oldforms too; needs hilbertmodularforms#607
+// (before it, NewSubspace kept those oldforms and the decomposition could hang).
+oldguard := not assigned noguard;
+NP := 50;    // primes (in label order) at which eigenvalues are stored
+
+function Q2S(q) return Sprintf("\"%o\"", q); end function;
+function SeqS(s) return "[" cat Join([Sprint(x) : x in s], ",") cat "]"; end function;
+function QSeqS(s) return "[" cat Join([Q2S(x) : x in s], ",") cat "]"; end function;
+
+// exponent a with chi(p) = exp(2 pi i a/d), or -1 at primes dividing N
+function chiexp(chi, p, N)
+  if N subset p[2] then return -1; end if;
+  d := Order(chi);
+  if d eq 1 then return 0; end if;
+  K := CyclotomicField(d); v := K!chi(p[2]);
+  return [a : a in [0..d-1] | K.1^a eq v][1];
+end function;
+
+// qprec:=B also exports a_nn at every ideal of norm <= B, computed by the package
+// (CuspEigenformFromCoeffsAtPrimes), and writes <out>.qexp with, for each such ideal,
+// its narrow class component bb, the element nu indexing a_nn in the q-expansion
+// and generators as power-basis coordinates (to check the package's labels against LMFDB's).
+qprec := assigned qprec select StringToInteger(qprec) else 0;
+if qprec gt 0 then
+  MQ := GradedRingOfHMFs(F, qprec);
+  QIDEALS := [nn : nn in Ideals(MQ) | not IsZero(nn)];
+  fq := Open(out cat ".qexp", "w");
+  fprintf fq, "{\"qprec\":%o,\"components\":%o,\"ideals\":[%o]}\n", qprec,
+    QSeqS([LMFDBLabel(bb) : bb in NarrowClassGroupReps(MQ)]),
+    Join([Sprintf("[%o,%o,%o,%o]", Q2S(LMFDBLabel(nn)), Q2S(LMFDBLabel(IdealToNarrowClassRep(MQ, nn))),
+                  QSeqS(Eltseq(F!IdealToRep(MQ, nn))), QSeqS([Sprint(Eltseq(F!g)) : g in Generators(nn)])) : nn in QIDEALS], ",");
+  delete fq;
+end if;
+
+fh := Open(out, "w");
+for L in LEVELS do
+  lab, nrm, N := Explode(L);
+  if nrm gt maxnorm or nrm lt minnorm then continue; end if;
+  H := HeckeCharacterGroup(N, [1..Degree(F)]);
+  for k in WTS do
+    for chi in Elements(H) do
+      if Order(chi) gt 2 or not IsCompatibleWeight(chi, k) then continue; end if;
+      t0 := Cputime();
+      M := HilbertCuspForms(F, N, chi, k);
+      dimS := Dimension(M);
+      // NewSubspace does not remove oldforms when chi is nontrivial, so for those
+      // spaces decompose only when no proper level carries the character.
+      oldfree := true;
+      if Order(chi) gt 1 and oldguard then
+        cond := Conductor(chi);
+        for D in Divisors(N) do
+          if D eq N or not (D subset cond) then continue; end if;
+          HD := HeckeCharacterGroup(D, [1..Degree(F)]);
+          // the character of modulus D inducing the same primitive character as chi
+          cD := [c : c in Elements(HD) | forall{p : p in PRIMES[1..60] | N subset p[2] or c(p[2]) eq chi(p[2])}];
+          if #cD gt 0 and Dimension(HilbertCuspForms(F, D, cD[1], k)) gt 0 then oldfree := false; break; end if;
+        end for;
+      end if;
+      forms := [];
+      if Order(chi) eq 1 or oldfree then
+        Mn := NewSubspace(M);
+        dimN := Dimension(Mn);
+      else
+        dimN := -1;   // not computed here: filled in by poc_rows.py
+      end if;
+      if dimN gt 0 then
+        try
+          for S in NewformDecomposition(Mn) do
+            f := Eigenform(S);
+            K := HeckeEigenvalueField(S);
+            // For non-parallel weight K is an extension of F; store data in the absolute field.
+            // The dimension is the degree over the field of definition of the weight.
+            Ka := Type(K) eq FldRat select K else AbsoluteField(K);
+            ev := [HeckeEigenvalue(f, p[2]) : p in PRIMES[1..NP]];
+            an := [];
+            if qprec gt 0 then
+              try
+                cf := AssociativeArray();
+                for p in PrimeIdeals(MQ) do cf[p] := HeckeEigenvalue(f, p); end for;
+                g := CuspEigenformFromCoeffsAtPrimes(HMFSpace(MQ, N, k, chi), cf : coeff_ring := K);
+                an := [Eltseq(Ka!(K!Coefficient(g, nn))) : nn in QIDEALS];
+              catch e
+                printf "q-expansion failed at %o %o (order %o): %o\n", lab, k, Order(chi), e`Object;
+                an := [];
+              end try;
+            end if;
+            Append(~forms, <Degree(K), Eltseq(DefiningPolynomial(Ka)),
+                            [Trace(Ka!a) : a in ev], [Eltseq(Ka!a) : a in ev], an>);
+          end for;
+        catch e
+          printf "decomposition failed at %o %o (order %o): %o\n", lab, k, Order(chi), e`Object;
+          forms := []; dimN := -1;
+        end try;
+      end if;
+      fprintf fh, "{\"level_label\":\"%o\",\"level_norm\":%o,\"level_gens\":[%o],\"weight\":%o,\"char_order\":%o,\"char_exps\":%o,\"cusp_dim\":%o,\"new_dim\":%o,\"time\":%o,\"forms\":[%o]}\n",
+        lab, nrm, Join([Sprintf("\"%o\"", g) : g in Generators(N)], ","), SeqS(k), Order(chi),
+        SeqS([chiexp(chi, p, N) : p in PRIMES[1..30]]), dimS, dimN, Cputime(t0),
+        Join([Sprintf("{\"dim\":%o,\"poly\":%o,\"traces\":%o,\"ev\":[%o],\"an\":[%o]}", f[1], QSeqS(f[2]), QSeqS(f[3]),
+               Join([QSeqS(e) : e in f[4]], ","), Join([QSeqS(e) : e in f[5]], ",")) : f in forms], ",");
+      Flush(fh);
+    end for;
+  end for;
+end for;
+delete fh;
+print "done";
+quit;

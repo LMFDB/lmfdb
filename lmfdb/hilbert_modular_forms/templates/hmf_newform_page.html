@@ -19,6 +19,28 @@
   {% endif %}
 </table>
 
+{% if info.qexp %}
+<h2> \(q\)-expansion </h2>
+<p>The form has one component \(f_\mathfrak{b}\) for each narrow ideal class, indexed by the least ideal \(\mathfrak{b}\) of the class.
+The coefficient \(a_\mathfrak{n}\) of an ideal \(\mathfrak{n}\) appears in the component \(\mathfrak{b}\) for which \(\mathfrak{n}\mathfrak{b}\mathfrak{d}^{-1}\) is narrowly principal,
+as the coefficient of \(q^\nu\), where \(\nu\) is the totally positive generator of \(\mathfrak{n}\mathfrak{b}\mathfrak{d}^{-1}\) in the fundamental domain for the totally positive units;
+\(\mathfrak{d}\) is the different and \(w\) is a root of \({{ info.field_poly }}\).
+{% if not info.qexp.parallel %}In non-parallel weight the coefficient of \(q^\nu\) is \(a_\mathfrak{n}\,\nu^{(k-k_0)/2}\), with \(k_0 = \max k_i\) and \(\nu^{(k-k_0)/2} = \prod_i \nu_i^{(k_i-k_0)/2}\).{% endif %}
+Coefficients are stored for the ideals of norm up to \({{ info.qexp.bound }}\).</p>
+{% for bb, formula, rows in info.qexp.components %}
+<h3> Component \(\mathfrak{b} = {{ bb }}\) </h3>
+<p>\( f_{\mathfrak{b}} = {{ formula }} \)</p>
+<table class="ntdata">
+  <thead><tr><th>Ideal \(\mathfrak{n}\)</th><th>\(\nu\)</th><th>\(a_\mathfrak{n}\)</th></tr></thead>
+  <tbody>
+  {% for lab, nu, a, zero in rows %}
+    <tr><td>{{lab}}</td><td>\({{nu}}\)</td><td>\({{a}}\)</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endfor %}
+{% endif %}
+
 <h2> Hecke eigenvalues </h2>
 <table class="ntdata">
   <thead><tr><th>Prime</th><th>\(a_\mathfrak{p}\)</th>{% if info.f.field_poly|length > 2 %}<th>Trace</th>{% endif %}</tr></thead>

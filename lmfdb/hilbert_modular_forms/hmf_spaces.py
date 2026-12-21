@@ -30,8 +30,11 @@ SPACE_TABLE = "hmf_newspaces_test"
 FORM_TABLE = "hmf_newforms_test"
 HECKE_TABLE = "hmf_hecke_nf_test"
 CHAR_GROUP_TABLE = "char_hecke_groups_test"
+QEXP_TABLE = "hmf_qexp_fields_test"
 
 NSHOW = 12   # number of a_p shown in tables
+NQEXP = 20   # number of terms of each component of the q-expansion shown
+NQLINE = 6   # number of terms written out in the q-expansion formula
 
 SPACE_RE = re.compile(r"^(\d+\.\d+\.\d+\.\d+)-(\d+\.\d+)-(\d+(?:\.\d+)*)-([a-z]+)(?:-([a-z]+))?$")
 
@@ -113,6 +116,50 @@ def elt_tex(coeffs, var=r"\beta"):
     for sign, s in terms[1:]:
         out += " %s %s" % (sign, s)
     return out
+
+
+def qexpansion(field, h, weight):
+    """The q-expansion of the newform with Hecke row h, by narrow class component.
+
+    Returns a list of (component label, formula, rows), where rows are
+    (ideal label, TeX of nu, TeX of a_n) for the first NQEXP ideals of the component,
+    or None when a_n is not stored."""
+    if not h.get("an"):
+        return None
+    q = db[QEXP_TABLE].lookup(field)
+    if q is None:
+        return None
+    big = len(h["field_poly"]) > 2
+    parallel = len(set(weight)) == 1
+    comps = []
+    for bb in q["components"]:
+        rows = []
+        for lab, c, nu, a in zip(q["ideals"], q["ideal_components"], q["nus"], h["an"]):
+            if c != bb:
+                continue
+            rows.append((lab, elt_tex(nu, var="w"), elt_tex(a) if big else elt_tex(a[:1]), all(x == "0" for x in a)))
+        terms = []
+        for lab, nu, a, zero in rows:
+            if zero:
+                continue
+            if len(terms) == NQLINE:
+                terms.append(r"\cdots")
+                break
+            coeff = a
+            if a == "1":
+                coeff = ""
+            elif a == "-1":
+                coeff = "-"
+            elif "+" in a[1:] or "-" in a[1:]:
+                coeff = "(%s)" % a
+            terms.append(("%s q^{%s}" % (coeff, nu)).strip())
+        formula = " + ".join(terms).replace("+ -", "- ") if terms else "0"
+        if not parallel:
+            # the coefficient of q^nu also carries nu^((k-k0)/2), which is
+            # irrational in general: give the sum, and a_n in the table
+            formula = r"\sum_{\mathfrak{n}} a_\mathfrak{n}\,\nu^{(k-k_0)/2}\, q^{\nu}"
+        comps.append((bb, formula, rows[:NQEXP]))
+    return {"components": comps, "bound": q["norm_bound"], "parallel": parallel}
 
 
 def coefficient_field(poly):
@@ -384,7 +431,9 @@ def hmf_newform(field, level, weight, char, orbit):
     info = {"f": f, "S": S, "field": field_knowl(field), "level": level_tex(field, level),
             "weight": weight_tex(f["weight"]), "char_url": url_char_orbit(f["char_orbit_label"]),
             "coeff_field": coefficient_field(f["field_poly"]),
-            "beta_poly": poly_tex(h["field_poly"]), "evs": evs, "space_url": url_space(slabel)}
+            "beta_poly": poly_tex(h["field_poly"]), "evs": evs, "space_url": url_space(slabel),
+            "qexp": qexpansion(field, h, f["weight"]),
+            "field_poly": poly_tex(db.nf_fields.lookup(field, projection="coeffs"), var="w")}
     properties = [("Label", label), ("Field", field_pretty(field)), ("Level", level),
                   ("Weight", weight_tex(f["weight"])), ("Character", f["char_orbit_label"]),
                   ("Dimension", str(dim)),

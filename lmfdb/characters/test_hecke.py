@@ -1,5 +1,7 @@
-# Tests for the Hecke character pages (proof of concept: Q(sqrt5), tables
-# char_hecke_groups_test and char_hecke_orbits_test).
+# Tests for the Hecke character pages (proof of concept: Q(sqrt5), Q(sqrt3) and
+# Q(sqrt10), tables char_hecke_groups_test and char_hecke_orbits_test).
+
+import re
 
 from lmfdb.tests import LmfdbTest
 
@@ -44,6 +46,30 @@ class HeckeCharacterTest(LmfdbTest):
         # an imprimitive character links to the primitive one inducing it
         t = self.text(BASE + "2.2.5.1/45.1/c/1")
         assert 'href="/Character/Hecke/2.2.5.1/5.1/b/1">2.2.5.1-5.1-b.1' in t
+
+    def values(self, path):
+        # the table of values at the first primes, as {prime label: value}
+        t = self.text(BASE + path)
+        t = t[t.index("Values at the first primes"):]
+        head, vals = re.findall(r"<tr>(.*?)</tr>", t, re.S)[:2]
+        return dict(zip(re.findall(r"\\\((.*?)\\\)", head), re.findall(r"\\\((.*?)\\\)", vals)[1:]))
+
+    def test_sign_character(self):
+        # Q(sqrt3): h = 1, h+ = 2.  The character of modulus (1) infinity is the sign
+        # of the norm of a generator (the fundamental unit 2 + sqrt3 has norm 1):
+        # 1 + sqrt3, sqrt3, 1 + 2 sqrt3, 2 + 3 sqrt3 have negative norm, 13 = 4^2 - 3
+        t = self.text(BASE + "2.2.12.1/1.1/b/1")
+        assert r"\((-, -)\)" in t
+        v = self.values("2.2.12.1/1.1/b/1")
+        assert [v[p] for p in ["2.1", "3.1", "11.1", "11.2", "13.1", "13.2", "23.1"]] == ["-1"] * 4 + ["1"] * 2 + ["-1"]
+
+    def test_class_group_character(self):
+        # Q(sqrt10): h = h+ = 2.  The class group character is -1 exactly at the
+        # nonprincipal primes: those of norm 2, 3, 5, 13 are not principal, 31 = 11^2 - 10 * 3^2
+        v = self.values("2.2.40.1/1.1/b/1")
+        assert [v[p] for p in ["2.1", "3.1", "3.2", "5.1", "13.1", "31.1", "31.2"]] == ["-1"] * 5 + ["1"] * 2
+        t = self.text(BASE + "2.2.40.1/1.1/b/1")
+        assert r"\((+, +)\)" in t
 
     def test_search(self):
         t = self.text(BASE + "?order=4&field_label=2.2.5.1")

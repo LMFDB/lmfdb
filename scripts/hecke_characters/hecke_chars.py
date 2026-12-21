@@ -47,7 +47,11 @@ from lmfdb.nfutils.psort import primes_iter, ideal_label, prime_label, ideals_it
 NPRIMES = 80
 NDISPLAY = 30
 
-FIELDS = {"2.2.5.1": [-1, -1, 1]}   # coefficients, constant term first
+FIELDS = {   # coefficients, constant term first
+    "2.2.5.1": [-1, -1, 1],
+    "2.2.12.1": [-3, 0, 1],     # class number 1, narrow class number 2
+    "2.2.40.1": [-10, 0, 1],    # class number 2 (narrow also 2)
+}
 
 get_cyc = pari("b -> b.cyc")
 

@@ -60,12 +60,27 @@ HECKE_COLS = [
     ("field_poly", "numeric[]", "defining polynomial of the coefficient field in which the eigenvalues are given, constant term first"),
     ("hecke_primes", "text[]", "labels of the primes"),
     ("eigenvalues", "jsonb", "a_p at hecke_primes, each as rational coefficients (strings) on the power basis of a root of field_poly"),
+    ("an", "jsonb", "a_n at the ideals of hmf_qexp_fields (label order), in the same form as eigenvalues; null if not computed"),
+]
+
+QEXP_COLS = [
+    ("label", "text", "label of the field"),
+    ("field_label", "text", "label of the field"),
+    ("norm_bound", "integer", "a_n is stored for the ideals of norm up to this bound"),
+    ("components", "text[]", "labels of the narrow class representatives bb: the least ideal, in label order, of each narrow class"),
+    ("ideals", "text[]", "labels of the ideals n of norm up to norm_bound, in label order"),
+    ("ideal_components", "text[]", "for each ideal n, the label of the component bb of the q-expansion where a_n appears: n bb' is narrowly principal, bb' = bb d^-1"),
+    ("nus", "jsonb", "for each ideal n, the totally positive generator nu of n bb' in the fundamental domain, as coefficients on the power basis of the field; a(nu) = a_n nu^((k-k0)/2)"),
 ]
 
 
 def make_table(name, cols, description, sort):
     if name in db.tablenames:
-        return db[name]
+        table = db[name]
+        for col, typ, desc in cols:
+            if col not in table.search_cols:
+                table.add_column(col, typ, description=desc)
+        return table
     search = {}
     for col, typ, _ in cols:
         search.setdefault(typ, []).append(col)
@@ -79,14 +94,15 @@ def load(suffix, datadir):
               ["field_label", "level_norm", "level_label", "weight", "char_orbit_letters"]),
              ("hmf_newforms", FORM_COLS, "Galois orbits of Hilbert newforms (proof of concept)",
               ["field_label", "level_norm", "level_label", "weight", "char_orbit_label", "orbit_index"]),
-             ("hmf_hecke_nf", HECKE_COLS, "Hecke eigenvalues of Hilbert newforms (proof of concept)", None)]
+             ("hmf_hecke_nf", HECKE_COLS, "Hecke eigenvalues of Hilbert newforms (proof of concept)", None),
+             ("hmf_qexp_fields", QEXP_COLS, "Indexing of Hilbert modular form q-expansions by field (proof of concept)", ["field_label"])]
     for stem, cols, desc, sort in specs:
         table = make_table(stem + suffix, cols, desc, sort)
         for path in sorted(glob.glob(os.path.join(datadir, stem + "_*.jsonl"))):
             rows = [json.loads(line) for line in open(path)]
             fields = {r["label"].split("-")[0] for r in rows}
             for f in fields:
-                table.delete({"label": {"$startswith": f + "-"}})
+                table.delete({"$or": [{"label": f}, {"label": {"$startswith": f + "-"}}]})
             table.insert_many(rows)
             print("%s: %d rows from %s" % (table.search_table, len(rows), os.path.basename(path)))
 
