@@ -68,6 +68,10 @@ ramified_primes:
   magma: PrimeDivisors(Discriminant(OK));
   oscar: prime_divisors(discriminant(OK))
 
+conductor:
+  comment: Conductor of an abelian field
+  sage: K.conductor()
+
 integral_basis:
   comment: Integral basis
   sage:  K.integral_basis()
