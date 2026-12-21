@@ -306,7 +306,7 @@ function show_qexp(qstyle) {
 </p>
 {% endif %}
 {% if newform.hecke_scale and 'lambda_p_square_0' in newform.hecke_types %}
-<p>In weight \(k = 2\), with the normalization of the {{ KNOWL('mf.siegel.hecke_operator', title='Hecke operators') }}, the eigenvalues of \(T_{p^2,0}\) and \(T_{p^2,1}\){% if 'lambda_p_square_2' in newform.hecke_scale %}, and of \(T_{p^2,2}\),{% endif %} are not integral, so the table gives those of \(p\,T_{p^2,0}\) and \(p\,T_{p^2,1}\){% if 'lambda_p_square_2' in newform.hecke_scale %}, and \(p^2\,T_{p^2,2}\){% endif %}. The eigenvalues of \(T_p\) and \(T_{p^2}\) are as stated.</p>
+<p>In weight \(k = 2\), with the normalization of the {{ KNOWL('mf.siegel.hecke_operator', title='Hecke operators') }}, the eigenvalues of {% for ht in ['lambda_p_square_0', 'lambda_p_square_1', 'lambda_p_square_2'] if ht in newform.hecke_scale %}{% if not loop.first %}{% if loop.last %} and {% else %}, {% endif %}{% endif %}\(T_{p^2,{{ ht[-1] }}}\){% endfor %} are not integral, so the table gives those of {% for ht in ['lambda_p_square_0', 'lambda_p_square_1', 'lambda_p_square_2'] if ht in newform.hecke_scale %}{% if not loop.first %}{% if loop.last %} and {% else %}, {% endif %}{% endif %}\({{ newform.hecke_scale[ht] }}\,T_{p^2,{{ ht[-1] }}}\){% endfor %}. The eigenvalues of \(T_p\) and \(T_{p^2}\) are as stated.</p>
 {% endif %}
 {% endif %}
 
