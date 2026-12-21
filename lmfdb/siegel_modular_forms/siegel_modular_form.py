@@ -14,7 +14,7 @@ from lmfdb.utils import (
     parse_ints, parse_floats, parse_bool, parse_primes, parse_nf_string,
     parse_noop, parse_equality_constraints, integer_options, parse_subset,
     search_wrap, display_float, factor_base_factorization_latex,
-    flash_error, to_dict, comma, display_knowl, bigint_knowl, num2letters,
+    flash_error, flash_info, to_dict, comma, display_knowl, bigint_knowl, num2letters,
     SearchArray, TextBox, SelectBox, TextBoxWithSelect,
     RowSpacer, HiddenBox, SearchButtonWithSelect,
     SubsetBox, ParityMod, CountBox,
@@ -112,12 +112,70 @@ def display_Fricke(info):
     return any(mf['char_order'] == 1 for mf in info["results"])
 
 # For spaces
+def _query_js(weight):
+    """
+    The values of j allowed by the weight constraint of a query, or None when
+    the constraint does not fix them (no weight, or a range of weights).
+    """
+    if isinstance(weight, dict) and '$in' in weight:
+        ws = weight['$in']
+    elif isinstance(weight, (str, list, tuple)):
+        ws = [weight]
+    else:
+        return None
+    js = set()
+    for w in ws:
+        if isinstance(w, str):
+            w = w.strip('{} ').split(',')
+        js.add(int(w[1]))
+    return js
+
+def empty_search_note(info, query):
+    """
+    Say why a search found nothing when every space it asks for is 0: the
+    element -1 of Sp(4) lies in each of the groups here and acts on
+    M_{k,j}(Gamma, chi) by chi(-1)(-1)^j, so the space is 0 unless chi(-1) = (-1)^j.
+    The note is shown only on an empty first page.
+    """
+    if info.get('number') != 0 or info.get('start', 0) != 0:
+        return
+    jpar = query.get('weight_parity')
+    js = _query_js(query.get('weight'))
+    if js:
+        pars = set((-1)**j for j in js)
+        if len(pars) > 1 or (jpar is not None and jpar not in pars):
+            return
+        jpar = pars.pop()
+    if jpar is None:
+        return
+    cpar = query.get('char_parity')
+    if cpar is None and (query.get('char_orbit_index') == 1 or query.get('char_order') == 1):
+        cpar = 1
+    if cpar is None:
+        # no condition on the character: explain only if no stored space has odd character
+        if jpar == 1 or db.smf_newspaces.exists({'char_parity': -1}):
+            return
+        cpar = 1
+        stored = " Every space in the database has even character."
+    else:
+        stored = ""
+    if cpar == jpar:
+        return
+    flash_info(r"there are no Siegel modular forms of weight \((k,j)\) with \(j\) %s and %s character, "
+               r"since \(-1_4\) acts on such a space by \(\chi(-1)(-1)^j = -1\).%s"
+               % ("odd" if jpar == -1 else "even", "even" if cpar == 1 else "odd", stored))
+
+def empty_note_postprocess(res, info, query):
+    empty_search_note(info, query)
+    return res
+
 def decomp_postprocess(res, info, query):
     """
     The Galois orbits of cusp forms stored in each space of the results, as
     hecke_orbit_dims: a list of (dim, multiplicity, label).  smf_newspaces has
     no such column, and the forms stored in a space need not fill it.
     """
+    empty_search_note(info, query)
     if not res:
         return res
     proj = ['space_label', 'dim', 'label'] + (['multiplicity'] if HAS_MULTIPLICITY else [])
@@ -1197,6 +1255,7 @@ newform_columns = SearchColumns([
                         #'download_complex':download_complex
              },
              url_for_label=url_for_label,
+             postprocess=empty_note_postprocess,
              bread=get_search_bread,
              learnmore=learnmore_list)
 
@@ -1206,6 +1265,7 @@ def newform_search(info, query):
     set_info_funcs(info)
 
 def trace_postprocess(res, info, query, spaces=False):
+    empty_search_note(info, query)
     if res:
         if info.get('view_modp') == 'reductions':
             q = int(info['an_modulo'])

@@ -1220,3 +1220,19 @@ class SmfTest(LmfdbTest):
             self.skipTest("no space with an unknown trace")
         p = space.split(".")
         self.check("/".join(p[:3] + [p[3] + "." + p[4]] + p[5:]) + "/", ["Space of Siegel modular forms", "?"])
+
+    def test_empty_search_parity_note(self):
+        """
+        A search that asks for j odd with even character (or j even with odd
+        character) finds nothing, and the page says why; a search that finds
+        nothing for other reasons gets no such note
+        """
+        note = "acts on such a space by"
+        for st in ["List", "Spaces", "Traces", "SpaceTraces"]:
+            self.check("?search_type=%s&degree=2&family=K&weight=%%283%%2C1%%29" % st,
+                       ["No matches", note, "with \\(j\\) odd and even character"])
+            self.check("?search_type=%s&degree=2&family=K&weight_parity=odd&char_parity=even" % st,
+                       ["No matches", note])
+            self.check("?search_type=%s&degree=2&family=K&weight_parity=even&char_parity=odd" % st,
+                       ["No matches", note, "with \\(j\\) even and odd character"])
+            self.not_check_args("/ModularForm/GSp/Q/?search_type=%s&degree=2&family=K&weight=%%283%%2C2%%29&level=1" % st, note)
