@@ -621,12 +621,14 @@ class SmfTest(LmfdbTest):
         """
         The old Gamma0_2 dimension table M_{k,2}(Gamma_0(2)): the new
         smf_newspaces dimensions agree with the classical generating
-        function exactly (e.g. dim S_{14,2}(Gamma_0(2)) = 16)
+        function exactly (e.g. dim S_{14,2}(Gamma_0(2)) = 16).  These are
+        12 new forms and 4 old ones: the one-dimensional S_{14,2}(Sp_4(Z))
+        contributes 4, the index of the Siegel parabolic in the Weyl group.
         """
         self.need_spaces("2.S.2.14.2.a")
         self.check("2/S/2/14.2/a/", [
-            "S_{14,2}(\\Gamma_0(2))",
-            "Cusp forms 16 0 16",
+            "M_{14,2}(\\Gamma_0(2))",
+            "Cusp forms 12 4 16",
         ])
 
     def test_weight2_yoshida_scaling(self):
