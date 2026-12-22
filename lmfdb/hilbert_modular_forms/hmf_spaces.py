@@ -20,7 +20,7 @@ from flask import render_template, url_for, request, redirect, abort
 
 from lmfdb import db
 from lmfdb.utils import (
-    to_dict, flash_error, SearchArray, TextBox, CountBox, YesNoBox, parse_ints, parse_bool, search_wrap)
+    to_dict, flash_error, SearchArray, TextBox, CountBox, YesNoBox, SelectBox, parse_ints, parse_bool, search_wrap)
 from lmfdb.utils.search_parsing import SearchParsingError
 from lmfdb.utils.search_columns import SearchColumns, MathCol, LinkCol, ProcessedCol
 from lmfdb.number_fields.web_number_field import field_pretty, nf_display_knowl
@@ -36,7 +36,7 @@ NSHOW = 12   # number of a_p shown in tables
 NQEXP = 20   # number of terms of each component of the q-expansion shown
 NQLINE = 6   # number of terms written out in the q-expansion formula
 
-SPACE_RE = re.compile(r"^(\d+\.\d+\.\d+\.\d+)-(\d+\.\d+)-(\d+(?:\.\d+)*)-([a-z]+)(?:-([a-z]+))?$")
+SPACE_RE = re.compile(r"^(\d+\.\d+\.\d+\.\d+)-(\d+\.\d+)-(\d+(?:\.\d+)*)-((?:E-)?[a-z]+)(?:-([a-z]+))?$")
 
 
 def url_space(label):
@@ -211,9 +211,10 @@ class SpaceSearchArray(SearchArray):
                         example="2", example_span="1 or 1-2")
         dim = TextBox(name="new_dim", label="New dimension", knowl="mf.hilbert.dimension",
                       example="1", example_span="1 or 1-4")
+        cusp = cuspidal_box()
         count = CountBox()
-        self.browse_array = [[field, level], [weight, order], [dim], [count]]
-        self.refine_array = [[field, level, weight], [order, dim]]
+        self.browse_array = [[field, level], [weight, order], [dim, cusp], [count]]
+        self.refine_array = [[field, level, weight], [order, dim, cusp]]
 
 
 def space_jump(info):
@@ -250,6 +251,15 @@ def parse_common(info, query):
             raise SearchParsingError("%s is not a valid weight; use e.g. 2,2" % info["weight"])
     parse_ints(info, query, "level_norm")
     parse_ints(info, query, "char_order")
+    # cusp forms unless Eisenstein series are asked for, as in the classical searches
+    cusp = info.get("is_cuspidal", "yes")
+    if cusp in ("yes", "no"):
+        query["is_cuspidal"] = (cusp == "yes")
+
+
+def cuspidal_box():
+    return SelectBox(name="is_cuspidal", label="Type", knowl="mf.hilbert.eisenstein",
+                     options=[("yes", "cusp forms"), ("no", "Eisenstein series"), ("any", "both")])
 
 
 @hmf_page.route("/spaces/")
@@ -296,6 +306,8 @@ newform_columns = SearchColumns([
     ProcessedCol("field_poly", "mf.hilbert.coefficient_field", "Coefficient field", coefficient_field, align="center"),
     ProcessedCol("is_galois_invariant", "mf.hilbert.base_change", "Galois-invariant traces",
                  lambda b: {True: "&#x2713;", False: ""}.get(b, "n/a"), align="center"),
+    ProcessedCol("fricke_sign", "cmf.fricke", "Fricke sign",
+                 lambda s: r"\(%s\)" % ("+" if s > 0 else "-") if isinstance(s, int) else "", align="center"),
     ProcessedCol("traces", "mf.hilbert.trace", "Traces of \\(a_\\mathfrak{p}\\) at the first primes", traces_tex, align="left"),
 ])
 
@@ -322,9 +334,12 @@ class NewformSearchArray(SearchArray):
         cfield = TextBox(name="coefficient_field", label="Coefficient field", knowl="mf.hilbert.coefficient_field",
                          example="Q", example_span="Q or 2.0.40.1")
         galinv = YesNoBox(name="is_galois_invariant", label="Galois-invariant traces", knowl="mf.hilbert.base_change")
+        fricke = SelectBox(name="fricke_sign", label="Fricke sign", knowl="cmf.fricke",
+                           options=[("", ""), ("1", "+1"), ("-1", "-1")])
         count = CountBox()
-        self.browse_array = [[field, level], [weight, order], [dim, cfield], [galinv], [count]]
-        self.refine_array = [[field, level, weight, order], [dim, cfield, galinv]]
+        cusp = cuspidal_box()
+        self.browse_array = [[field, level], [weight, order], [dim, cfield], [galinv, fricke], [cusp], [count]]
+        self.refine_array = [[field, level, weight, order], [dim, cfield, galinv, fricke, cusp]]
 
 
 @search_wrap(
@@ -340,6 +355,8 @@ def newform_search(info, query):
     parse_common(info, query)
     parse_ints(info, query, "dim")
     parse_bool(info, query, "is_galois_invariant")
+    if info.get("fricke_sign") in ("1", "-1"):
+        query["fricke_sign"] = int(info["fricke_sign"])
     if info.get("coefficient_field"):
         query["field_poly"] = coefficient_field_poly(info["coefficient_field"])
 
@@ -377,10 +394,11 @@ def hmf_level(field, level):
     for s in spaces:
         s["url"] = url_space(s["label"])
         s["char_url"] = url_char_orbit(s["char_orbit_label"])
-    info = {"spaces": spaces, "field": field_knowl(field), "level": level_tex(field, level),
+    info = {"spaces": [s for s in spaces if s.get("is_cuspidal", True)],
+            "eis_spaces": [s for s in spaces if not s.get("is_cuspidal", True)], "field": field_knowl(field), "level": level_tex(field, level),
             "level_label": level}
     return render_template("hmf_level_page.html", info=info,
-                           title="Hilbert cusp forms of level %s over %s" % (level, field),
+                           title="Hilbert modular forms of level %s over %s" % (level, field),
                            properties=[("Field", field_pretty(field)), ("Level", level),
                                        ("Level norm", str(spaces[0]["level_norm"]))],
                            bread=bread([(field, url_for("hmf.hmf_spaces_index", field_label=field)),
@@ -398,16 +416,24 @@ def hmf_space(field, level, weight, char):
     for f in forms:
         f["url"] = url_space(f["label"])
         f["field"] = coefficient_field(f["field_poly"])
-    info = {"S": S, "forms": forms, "field": field_knowl(field), "level": level_tex(field, level),
+    eis = not S.get("is_cuspidal", True)
+    if eis:
+        for f in forms:
+            f["eta_url"], f["psi_url"] = url_char_orbit(f["eis_eta_orbit"]), url_char_orbit(f["eis_psi_orbit"])
+    info = {"S": S, "eis": eis, "forms": forms, "field": field_knowl(field), "level": level_tex(field, level),
             "weight": weight_tex(S["weight"]), "char_url": url_char_orbit(S["char_orbit_label"]),
             "primes": S["hecke_primes"][:NSHOW]}
     properties = [("Label", label), ("Field", field_pretty(field)), ("Level", level),
                   ("Weight", weight_tex(S["weight"])), ("Character", S["char_orbit_label"]),
                   ("Character order", str(S["char_order"])),
+                  ("Type", "Eisenstein series" if eis else "cusp forms"),
                   ("New dimension", str(S["new_dim"])), ("Old dimension", str(S["old_dim"])),
                   ("Newforms", "not computed" if S["num_forms"] is None else str(S["num_forms"]))]
+    other = "%s-%s-%s-%s" % (field, level, weight, char[2:] if eis else "E-" + char)
     friends = [("Character %s" % S["char_orbit_label"], url_char_orbit(S["char_orbit_label"])),
                ("All spaces of level %s" % level, url_for("hmf.hmf_level", field=field, level=level))]
+    if db[SPACE_TABLE].exists({"label": other}):
+        friends.append(("%s %s" % ("Cusp forms" if eis else "Eisenstein series", other), url_space(other)))
     return render_template("hmf_space_page.html", info=info, title="Space %s" % label,
                            properties=properties, friends=friends,
                            bread=bread([(field, url_for("hmf.hmf_spaces_index", field_label=field)),
@@ -428,19 +454,28 @@ def hmf_newform(field, level, weight, char, orbit):
     dim = f["dim"]
     evs = [(p, elt_tex(e) if len(h["field_poly"]) > 2 else elt_tex(e[:1]), t)
            for p, e, t in zip(h["hecke_primes"], h["eigenvalues"], f["traces"])]
-    info = {"f": f, "S": S, "field": field_knowl(field), "level": level_tex(field, level),
+    eis = not f.get("is_cuspidal", True)
+    info = {"f": f, "S": S, "eis": eis, "field": field_knowl(field), "level": level_tex(field, level),
             "weight": weight_tex(f["weight"]), "char_url": url_char_orbit(f["char_orbit_label"]),
             "coeff_field": coefficient_field(f["field_poly"]),
             "beta_poly": poly_tex(h["field_poly"]), "evs": evs, "space_url": url_space(slabel),
             "qexp": qexpansion(field, h, f["weight"]),
+            "al": [(p, elt_tex(e) if len(h["field_poly"]) > 2 else elt_tex(e[:1]))
+                   for p, e in h.get("al_eigenvalues") or []],
             "field_poly": poly_tex(db.nf_fields.lookup(field, projection="coeffs"), var="w")}
+    if eis:
+        info["eta_url"], info["psi_url"] = url_char_orbit(f["eis_eta_orbit"]), url_char_orbit(f["eis_psi_orbit"])
     properties = [("Label", label), ("Field", field_pretty(field)), ("Level", level),
                   ("Weight", weight_tex(f["weight"])), ("Character", f["char_orbit_label"]),
+                  ("Type", "Eisenstein series" if eis else "cusp form"),
                   ("Dimension", str(dim)),
                   ("Galois-invariant traces", {True: "yes", False: "no", None: "n/a"}[f["is_galois_invariant"]])]
+    if f.get("fricke_sign") is not None:
+        properties.append(("Fricke sign", r"\(%s1\)" % ("+" if f["fricke_sign"] > 0 else "-")))
     friends = [("Newspace %s" % slabel, url_space(slabel)),
                ("Character %s" % f["char_orbit_label"], url_char_orbit(f["char_orbit_label"]))]
-    return render_template("hmf_newform_page.html", info=info, title="Hilbert newform %s" % label,
+    return render_template("hmf_newform_page.html", info=info,
+                           title="Hilbert %s newform %s" % ("Eisenstein" if eis else "cusp", label),
                            properties=properties, friends=friends,
                            bread=bread([(field, url_for("hmf.hmf_spaces_index", field_label=field)),
                                         (level, url_for("hmf.hmf_level", field=field, level=level)),

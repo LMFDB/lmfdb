@@ -7,6 +7,9 @@ WTS := [[StringToInteger(c) : c in Split(s, ",")] : s in Split(weights, ";")];
 // (before it, NewSubspace kept those oldforms and the decomposition could hang).
 oldguard := not assigned noguard;
 NP := 50;    // primes (in label order) at which eigenvalues are stored
+// alonly:=1 exports only the spaces of trivial character, without q-expansions, for
+// merging their Atkin-Lehner eigenvalues into an earlier export.
+alonly := assigned alonly;
 
 function Q2S(q) return Sprintf("\"%o\"", q); end function;
 function SeqS(s) return "[" cat Join([Sprint(x) : x in s], ",") cat "]"; end function;
@@ -25,7 +28,8 @@ end function;
 // (CuspEigenformFromCoeffsAtPrimes), and writes <out>.qexp with, for each such ideal,
 // its narrow class component bb, the element nu indexing a_nn in the q-expansion
 // and generators as power-basis coordinates (to check the package's labels against LMFDB's).
-qprec := assigned qprec select StringToInteger(qprec) else 0;
+qprec := assigned qprec and not alonly select StringToInteger(qprec) else 0;
+MQ := 0; QIDEALS := [];
 if qprec gt 0 then
   MQ := GradedRingOfHMFs(F, qprec);
   QIDEALS := [nn : nn in Ideals(MQ) | not IsZero(nn)];
@@ -37,6 +41,46 @@ if qprec gt 0 then
   delete fq;
 end if;
 
+// Atkin-Lehner eigenvalues of the eigenform f (Hecke field K, absolute field Ka) of the
+// newform orbit S of trivial character: for each q = p^e exactly dividing N, the
+// eigenvalue of W_q on f, divided by Nm(q)^((k0-2)/2) with k0 = max k_i.  It is +-1
+// when W_q is scalar on S (always when q is principal); otherwise (q not principal,
+// so that W_q^2 can be -1) it is an element of K, computed on the eigenvector of f.
+function al_eigenvalues(S, f, K, Ka, N, k)
+  k0 := Max(k);
+  v := 0;
+  res := [];
+  for fa in Factorization(N) do
+    q := fa[1]^fa[2];
+    W := AtkinLehnerOperator(S, q);
+    if IsScalar(W) then
+      lam := K!W[1,1];
+    else
+      if v cmpeq 0 then
+        E := VectorSpace(K, Dimension(S));
+        for p in PRIMES do
+          if N subset p[2] then continue; end if;
+          T := ChangeRing(HeckeOperator(S, p[2]), K);
+          E meet:= Kernel(T - HeckeEigenvalue(f, p[2]) * IdentityMatrix(K, Dimension(S)));
+          if Dimension(E) le 1 then break; end if;
+        end for;
+        assert Dimension(E) eq 1;
+        v := Basis(E)[1];
+      end if;
+      Wv := v * ChangeRing(W, K);
+      i := [j : j in [1..Degree(v)] | v[j] ne 0][1];
+      lam := Wv[i] / v[i];
+      assert Wv eq lam * v;
+    end if;
+    lam := lam / Norm(q)^((k0 - 2) div 2);
+    assert lam^2 in {K!1, K!-1};
+    plab := [p[1] : p in PRIMES | p[2] eq fa[1]];
+    plab := #plab gt 0 select plab[1] else LMFDBLabel(fa[1]);
+    Append(~res, Sprintf("[\"%o\",%o]", plab, QSeqS(Eltseq(Ka!lam))));
+  end for;
+  return "[" cat Join(res, ",") cat "]";
+end function;
+
 fh := Open(out, "w");
 for L in LEVELS do
   lab, nrm, N := Explode(L);
@@ -45,6 +89,7 @@ for L in LEVELS do
   for k in WTS do
     for chi in Elements(H) do
       if Order(chi) gt 2 or not IsCompatibleWeight(chi, k) then continue; end if;
+      if alonly and Order(chi) gt 1 then continue; end if;
       t0 := Cputime();
       M := HilbertCuspForms(F, N, chi, k);
       dimS := Dimension(M);
@@ -77,6 +122,7 @@ for L in LEVELS do
             // The dimension is the degree over the field of definition of the weight.
             Ka := Type(K) eq FldRat select K else AbsoluteField(K);
             ev := [HeckeEigenvalue(f, p[2]) : p in PRIMES[1..NP]];
+            al := Order(chi) eq 1 select al_eigenvalues(S, f, K, Ka, N, k) else "null";
             an := [];
             if qprec gt 0 then
               try
@@ -90,7 +136,7 @@ for L in LEVELS do
               end try;
             end if;
             Append(~forms, <Degree(K), Eltseq(DefiningPolynomial(Ka)),
-                            [Trace(Ka!a) : a in ev], [Eltseq(Ka!a) : a in ev], an>);
+                            [Trace(Ka!a) : a in ev], [Eltseq(Ka!a) : a in ev], an, al>);
           end for;
         catch e
           printf "decomposition failed at %o %o (order %o): %o\n", lab, k, Order(chi), e`Object;
@@ -100,8 +146,8 @@ for L in LEVELS do
       fprintf fh, "{\"level_label\":\"%o\",\"level_norm\":%o,\"level_gens\":[%o],\"weight\":%o,\"char_order\":%o,\"char_exps\":%o,\"cusp_dim\":%o,\"new_dim\":%o,\"time\":%o,\"forms\":[%o]}\n",
         lab, nrm, Join([Sprintf("\"%o\"", g) : g in Generators(N)], ","), SeqS(k), Order(chi),
         SeqS([chiexp(chi, p, N) : p in PRIMES[1..30]]), dimS, dimN, Cputime(t0),
-        Join([Sprintf("{\"dim\":%o,\"poly\":%o,\"traces\":%o,\"ev\":[%o],\"an\":[%o]}", f[1], QSeqS(f[2]), QSeqS(f[3]),
-               Join([QSeqS(e) : e in f[4]], ","), Join([QSeqS(e) : e in f[5]], ",")) : f in forms], ",");
+        Join([Sprintf("{\"dim\":%o,\"poly\":%o,\"traces\":%o,\"ev\":[%o],\"an\":[%o],\"al\":%o}", f[1], QSeqS(f[2]), QSeqS(f[3]),
+               Join([QSeqS(e) : e in f[4]], ","), Join([QSeqS(e) : e in f[5]], ","), f[6]) : f in forms], ",");
       Flush(fh);
     end for;
   end for;

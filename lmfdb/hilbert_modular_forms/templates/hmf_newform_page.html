@@ -2,7 +2,15 @@
 
 {% block content %}
 
-<h2> Newform </h2>
+<h2> {% if info.eis %}Eisenstein newform{% else %}Newform{% endif %} </h2>
+{% if info.eis %}
+<p>This is the Eisenstein series \(E_k(\eta, \psi)\) of parallel weight \(k = {{ info.f.weight[0] }}\) attached to the primitive
+characters \(\eta\) in <a href="{{ info.eta_url }}">{{ info.f.eis_eta_orbit }}</a> and \(\psi\) in <a href="{{ info.psi_url }}">{{ info.f.eis_psi_orbit }}</a>,
+whose conductors multiply to the level and whose product is the character of the space. Its Hecke eigenvalues are
+\(a_\mathfrak{p} = \eta(\mathfrak{p}) + \psi(\mathfrak{p})\,\mathrm{N}(\mathfrak{p})^{k-1}\), and more generally
+\(a_\mathfrak{n} = \sum_{\mathfrak{r} \mid \mathfrak{n}} \eta(\mathfrak{n}\mathfrak{r}^{-1})\,\psi(\mathfrak{r})\,\mathrm{N}(\mathfrak{r})^{k-1}\).
+The orbit consists of the conjugates of \((\eta, \psi)\). Constant terms at the cusps are not stored yet.</p>
+{% endif %}
 <table>
   <tr><td>Field:</td><td>{{ info.field | safe }}</td></tr>
   <tr><td>Level:</td><td>{{ info.level | safe }} (ideal {{ info.f.level_label }}, norm \({{ info.f.level_norm }}\))</td></tr>
@@ -18,6 +26,22 @@
   <tr><td>Galois-invariant traces:</td><td>{% if info.f.is_galois_invariant %}yes: the traces at conjugate primes agree, as they must for a base change from \(\Q\){% else %}no, so this is not a base change from \(\Q\){% endif %}</td></tr>
   {% endif %}
 </table>
+
+{% if info.al %}
+<h2> Atkin&ndash;Lehner eigenvalues </h2>
+<p>For each prime \(\mathfrak{p}\) dividing the level, the eigenvalue of the Atkin&ndash;Lehner operator \(W_\mathfrak{q}\),
+where \(\mathfrak{q}\) is the exact power of \(\mathfrak{p}\) dividing the level, normalized by \(\mathrm{N}(\mathfrak{q})^{(k_0-2)/2}\).
+It is \(\pm 1\) when \(\mathfrak{q}\) is principal; otherwise its square can be \(-1\), and it is given in the coefficient field.
+{% if info.f.fricke_sign is not none %}Their product is the Fricke sign, \({{ "+" if info.f.fricke_sign > 0 else "-" }}1\).{% else %}Since not all of them are \(\pm 1\), there is no Fricke sign.{% endif %}</p>
+<table class="ntdata">
+  <thead><tr><th>Prime \(\mathfrak{p}\)</th><th>Eigenvalue</th></tr></thead>
+  <tbody>
+  {% for p, e in info.al %}
+  <tr><td>{{ p }}</td><td class="center">\({{ e }}\)</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endif %}
 
 {% if info.qexp %}
 <h2> \(q\)-expansion </h2>

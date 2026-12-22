@@ -2,7 +2,7 @@
 
 {% block content %}
 
-<h2> Space of Hilbert cusp forms </h2>
+<h2> Space of Hilbert {% if info.eis %}Eisenstein series{% else %}cusp forms{% endif %} </h2>
 <table>
   <tr><td>Field:</td><td>{{ info.field | safe }}</td></tr>
   <tr><td>Level:</td><td>{{ info.level | safe }} (ideal {{ info.S.level_label }}, norm \({{ info.S.level_norm }}\))</td></tr>
@@ -12,15 +12,15 @@
 
 <h2> Dimensions </h2>
 <table class="ntdata">
-  <thead><tr><th>Cusp forms</th><th>New</th><th>Old</th></tr></thead>
-  <tbody><tr><td class="center">\({{info.S.cusp_dim}}\)</td><td class="center">\({{info.S.new_dim}}\)</td><td class="center">\({{info.S.old_dim}}\)</td></tr></tbody>
+  <thead><tr><th>{% if info.eis %}Eisenstein series{% else %}Cusp forms{% endif %}</th><th>New</th><th>Old</th></tr></thead>
+  <tbody><tr><td class="center">\({{info.S.eis_dim if info.eis else info.S.cusp_dim}}\)</td><td class="center">\({{info.S.new_dim}}\)</td><td class="center">\({{info.S.old_dim}}\)</td></tr></tbody>
 </table>
 
 <h2> Newforms </h2>
 {% if info.forms %}
 <table class="ntdata">
   <thead><tr>
-    <th>Label</th><th>Dim</th><th>Coefficient field</th>
+    <th>Label</th><th>Dim</th><th>Coefficient field</th>{% if info.eis %}<th>\(\eta\)</th><th>\(\psi\)</th>{% endif %}
     {% for p in info.primes %}<th>\(\mathrm{Tr}\, a_{ {{p}} }\)</th>{% endfor %}
   </tr></thead>
   <tbody>
@@ -29,12 +29,14 @@
       <td><a href="{{f.url}}">{{f.label}}</a></td>
       <td class="center">\({{f.dim}}\)</td>
       <td class="center">{{ f.field | safe }}</td>
+      {% if info.eis %}<td><a href="{{f.eta_url}}">{{f.eis_eta_orbit}}</a></td><td><a href="{{f.psi_url}}">{{f.eis_psi_orbit}}</a></td>{% endif %}
       {% for t in f.traces[:info.primes|length] %}<td class="center">\({{t}}\)</td>{% endfor %}
     </tr>
   {% endfor %}
   </tbody>
 </table>
-<p>Traces of the Hecke eigenvalues \(a_\mathfrak{p}\) at the first primes, given by their labels.</p>
+<p>Traces of the Hecke eigenvalues \(a_\mathfrak{p}\) at the first primes, given by their labels.
+{% if info.eis %}Each newform is \(E_k(\eta, \psi)\) for primitive characters \(\eta, \psi\) in the orbits shown, with conductors multiplying to the level; the oldforms are the series \(E_k(\eta, \psi)|\mathfrak{t}\) with a smaller product of conductors.{% endif %}</p>
 {% elif not info.S.forms_computed %}
 <p>The newforms in this space have not been computed yet. (The package's new subspace keeps the oldforms when
 the character is nontrivial, so only spaces with no oldforms are decomposed in this proof of concept.)</p>

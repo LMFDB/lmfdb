@@ -5,6 +5,7 @@ hmf_qexp_fields when the export was run with qprec).
 
     sage -python scripts/hilbert_modular_forms/poc_rows.py \
         <field label> <hecke character orbit rows .jsonl> <outdir> <export .jsonl> ...
+        [--al <export .jsonl> ...] [--eis <Eisenstein export .jsonl> ...]
 
 Labels (see the design document):
 
@@ -21,11 +22,27 @@ ideal of norm up to the bound, its narrow class component and the element nu
 indexing its coefficient in the q-expansion; the Hecke rows then carry a_n at
 those ideals, in label order.  The package's ideal labels are checked against
 LMFDB's from the generators.
+
+Files after --al come from the export run with alonly (trivial character only): their
+Atkin-Lehner eigenvalues are attached to the newform orbits of the other files with the
+same weight, level and traces, after checking that the coefficient field and the
+eigenvalues agree.  The eigenvalue is +-1, except at primes that are not principal,
+where it can be an element of the Hecke field with square -1.  In parallel weight 2
+it is checked against a_p = -w_p at every prime exactly dividing the level.
+
+Files after --eis come from make_export.py --eis.  Their spaces and newforms go into the
+same tables with is_cuspidal false, labelled with E before the character orbit:
+
+* Eisenstein space    <field>-<level>-<weight>-E-<char orbit letters>     2.2.5.1-31.1-2.2-E-a
+* Eisenstein newform  <space label>-<orbit letters>
+
+The Eisenstein dimension counted from character pairs is checked against the count
+from the cusps, and the new dimensions against the newform orbits.
 """
 
 import json
 import os
-from math import gcd
+from math import gcd, prod
 import sys
 from collections import defaultdict
 
@@ -56,6 +73,14 @@ def char_orbit_label(orbits_by_group, field_label, level_label, order, exps):
 
 
 def main(field_label, char_file, outdir, export_files):
+    groups = {"": [], "--al": [], "--eis": []}
+    cur = ""
+    for a in export_files:
+        if a in groups:
+            cur = a
+        else:
+            groups[cur].append(a)
+    export_files, al_files, eis_files = groups[""], groups["--al"], groups["--eis"]
     K = field_from_label(field_label)
     it = primes_iter(K)
     primes = [next(it) for _ in range(NPRIMES)]
@@ -86,11 +111,25 @@ def main(field_label, char_file, outdir, export_files):
             r["co"] = char_orbit_label(orbits_by_group, field_label, r["level_label"], r["char_order"], r["char_exps"])
             records.append(r)
 
+    # Atkin-Lehner signs, by (level, weight) and then by the traces of the orbit
+    al = {}
+    for path in al_files:
+        for line in open(path):
+            r = json.loads(line)
+            key = (r["level_label"], tuple(r["weight"]))
+            if key in al:
+                raise ValueError("space %s %s twice in the Atkin-Lehner files" % key)
+            al[key] = {tuple(int(QQ(t)) for t in f["traces"]): f for f in r["forms"]}
+            if len(al[key]) != len(r["forms"]):
+                raise ValueError("two orbits with the same traces at %s %s" % key)
+    al_used, al_checked = set(), 0
+    prime_of = dict(zip(plabels, primes))
+
     # q-expansion data: one per field, the same in every export file up to the
     # choice of ideal generators, which Magma may make differently in each run.
     # Every file's generators are checked against its labels.
     qexp = None
-    for path in export_files:
+    for path in export_files + eis_files:
         if os.path.exists(path + ".qexp"):
             q = json.loads(open(path + ".qexp").read())
             for lab, comp, nu, gens in q["ideals"]:
@@ -182,7 +221,9 @@ def main(field_label, char_file, outdir, export_files):
             "char_order": co["order"],
             "char_conductor_label": co["conductor_label"],
             "char_is_trivial": co["is_trivial"],
+            "is_cuspidal": True,
             "cusp_dim": r["cusp_dim"],
+            "eis_dim": None,
             "new_dim": r["new_dim"],
             "old_dim": r["cusp_dim"] - r["new_dim"],
             "forms_computed": forms_computed,
@@ -200,6 +241,27 @@ def main(field_label, char_file, outdir, export_files):
             x = PolynomialRing(QQ, "x").gen()
             pol = sum(c * x**j for j, c in enumerate(poly))
             red = pari(pol).polredabs() if f["dim"] > 1 else pol
+            signs, aleig = None, None
+            akey = (r["level_label"], tuple(weight))
+            if co["is_trivial"] and akey in al:
+                g = al[akey].get(tuple(f["itraces"]))
+                if g is None:
+                    raise ValueError("no Atkin-Lehner eigenvalues for %s" % flabel)
+                if g["poly"] != f["poly"] or g["ev"] != f["ev"]:
+                    raise ValueError("the Atkin-Lehner export has another field or embedding at %s" % flabel)
+                al_used.add((akey, tuple(f["itraces"])))
+                aleig = g["al"]
+                # the sign where the eigenvalue is rational (then +-1), else None
+                signs = [[plab, int(QQ(e[0])) if all(QQ(c) == 0 for c in e[1:]) else None] for plab, e in aleig]
+                if weight == [2] * len(weight):
+                    # a_p = -w_p at p exactly dividing the level
+                    N = ideals[r["level_label"]]
+                    for plab, e in aleig:
+                        P = prime_of.get(plab)
+                        if P is not None and N.valuation(P) == 1 and plab in hp:
+                            if [QQ(c) for c in f["ev"][hp.index(plab)]] != [-QQ(c) for c in e]:
+                                raise ValueError("a_p is not -w_p at %s %s" % (flabel, plab))
+                            al_checked += 1
             forms.append({
                 "label": flabel,
                 "space_label": slabel,
@@ -209,18 +271,24 @@ def main(field_label, char_file, outdir, export_files):
                 "weight": weight,
                 "char_orbit_label": co["label"],
                 "char_order": co["order"],
+                "is_cuspidal": True,
                 "orbit_index": i + 1,
                 "dim": f["dim"],
                 "field_poly": [int(c) for c in PolynomialRing(QQ, "x")(red).list()],
                 "hecke_primes": hp,
                 "traces": f["itraces"],
                 "is_galois_invariant": galois_inv,
+                "atkin_lehner": signs,
+                "fricke_sign": None if signs is None or any(sg is None for _, sg in signs) else prod(sg for _, sg in signs),
+                "eis_eta_orbit": None,
+                "eis_psi_orbit": None,
             })
             hrow = {
                 "label": flabel,
                 "field_poly": poly,
                 "hecke_primes": hp,
                 "eigenvalues": f["ev"],
+                "al_eigenvalues": aleig,
             }
             if qorder is not None:
                 an = f.get("an") or []
@@ -234,6 +302,75 @@ def main(field_label, char_file, outdir, export_files):
                             raise ValueError("a_p from the q-expansion differs at %s %s" % (flabel, p))
                 hrow["an"] = an or None
             hecke.append(hrow)
+    # Eisenstein series
+    neis_spaces = neis_forms = 0
+    for line in (l for path in eis_files for l in open(path)):
+        r = json.loads(line)
+        co = char_orbit_label(orbits_by_group, field_label, r["level_label"], r["char_order"], r["char_exps"])
+        if r["eis_dim_cusps"] >= 0 and r["eis_dim_cusps"] != r["eis_dim"]:
+            raise ValueError("Eisenstein dimension %s from characters, %s from cusps, at %s %s"
+                             % (r["eis_dim"], r["eis_dim_cusps"], r["level_label"], r["weight"]))
+        nf = r["forms"]
+        for f in nf:
+            f["itraces"] = [int(QQ(t)) for t in f["traces"]]
+        if sum(f["dim"] for f in nf) != r["eis_new_dim"]:
+            raise ValueError("Eisenstein newform dimensions %s do not add up to %s at %s %s"
+                             % ([f["dim"] for f in nf], r["eis_new_dim"], r["level_label"], r["weight"]))
+        nf.sort(key=lambda f: (f["dim"], f["itraces"]))
+        weight = r["weight"]
+        letters = co["label"].rsplit("-", 1)[1]
+        slabel = "%s-%s-%s-E-%s" % (field_label, r["level_label"], ".".join(map(str, weight)), letters)
+        np_ = len(nf[0]["traces"]) if nf else 0
+        hp = plabels[:np_]
+        spaces.append({
+            "label": slabel, "field_label": field_label, "level_label": r["level_label"],
+            "level_norm": r["level_norm"], "weight": weight, "is_parallel": True,
+            "char_orbit_label": co["label"], "char_orbit_letters": letters, "char_order": co["order"],
+            "char_conductor_label": co["conductor_label"], "char_is_trivial": co["is_trivial"],
+            "is_cuspidal": False, "cusp_dim": None, "eis_dim": r["eis_dim"],
+            "new_dim": r["eis_new_dim"], "old_dim": r["eis_dim"] - r["eis_new_dim"],
+            "forms_computed": True, "num_forms": len(nf), "hecke_orbit_dims": [f["dim"] for f in nf],
+            "hecke_primes": hp, "traces": [sum(f["itraces"][i] for f in nf) for i in range(np_)],
+        })
+        neis_spaces += 1
+        for i, f in enumerate(nf):
+            flabel = "%s-%s" % (slabel, cremona_letter_code(i))
+            tr = dict(zip(hp, f["itraces"]))
+            poly = [int(QQ(c)) for c in f["poly"]]
+            x = PolynomialRing(QQ, "x").gen()
+            pol = sum(c * x**j for j, c in enumerate(poly))
+            red = pari(pol).polredabs() if f["dim"] > 1 else pol
+            eta, psi = [char_orbit_label(orbits_by_group, field_label, c["modulus_label"], c["order"], c["exps"])
+                        for c in (f["eta"], f["psi"])]
+            forms.append({
+                "label": flabel, "space_label": slabel, "field_label": field_label,
+                "level_label": r["level_label"], "level_norm": r["level_norm"], "weight": weight,
+                "char_orbit_label": co["label"], "char_order": co["order"], "is_cuspidal": False,
+                "orbit_index": i + 1, "dim": f["dim"],
+                "field_poly": [int(c) for c in PolynomialRing(QQ, "x")(red).list()],
+                "hecke_primes": hp, "traces": f["itraces"],
+                "is_galois_invariant": all(tr[p] == tr[conj[p]] for p in hp if conj[p] in tr),
+                "atkin_lehner": None, "fricke_sign": None,
+                "eis_eta_orbit": eta["label"], "eis_psi_orbit": psi["label"],
+            })
+            hrow = {"label": flabel, "field_poly": poly, "hecke_primes": hp, "eigenvalues": f["ev"],
+                    "al_eigenvalues": None}
+            if qorder is not None:
+                an = f.get("an") or []
+                if an and len(an) != len(qorder):
+                    raise ValueError("%d coefficients for %d ideals at %s" % (len(an), len(qorder), flabel))
+                if an:
+                    an = [an[j] for j in qorder]
+                    for p, e in zip(hp, f["ev"]):
+                        if p in qrow["ideals"] and an[qrow["ideals"].index(p)] != e:
+                            raise ValueError("a_p from the q-expansion differs at %s %s" % (flabel, p))
+                hrow["an"] = an or None
+            hecke.append(hrow)
+            neis_forms += 1
+
+    unused = sum(len(v) for v in al.values()) - len(al_used)
+    if al and unused:
+        raise ValueError("%d orbits in the Atkin-Lehner files were not matched" % unused)
     os.makedirs(outdir, exist_ok=True)
     tables = [("hmf_newspaces", spaces), ("hmf_newforms", forms), ("hmf_hecke_nf", hecke)]
     if qrow is not None:
@@ -244,6 +381,12 @@ def main(field_label, char_file, outdir, export_files):
                 fh.write(json.dumps(row) + "\n")
     print("%s: %d spaces, %d newform orbits; package new dimension agrees with inversion on %d spaces"
           % (field_label, len(spaces), len(forms), nchecked))
+    if eis_files:
+        print("  Eisenstein: %d spaces, %d newform orbits; dimensions from characters agree with the cusp count"
+              % (neis_spaces, neis_forms))
+    if al:
+        print("  Atkin-Lehner eigenvalues for %d orbits (%d with a non-rational one); a_p = -w_p checked at %d primes exactly dividing the level"
+              % (len(al_used), sum(1 for x in forms if x["atkin_lehner"] and any(sg is None for _, sg in x["atkin_lehner"])), al_checked))
     if qrow is not None:
         print("  q-expansions: %d ideals up to norm %d, %d components, package labels match LMFDB; a_n for %d of %d newforms"
               % (len(qrow["ideals"]), qrow["norm_bound"], len(qrow["components"]),

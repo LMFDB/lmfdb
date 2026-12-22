@@ -1,0 +1,102 @@
+// Body of the Hilbert Eisenstein series export: make_export.py --eis puts the field,
+// its primes and its levels in front of this.
+//
+//   magma -b out:=<file.jsonl> maxnorm:=<B> [minnorm:=<b>] weights:="2;3;4" [qprec:=<B'>] <out.m>
+//
+// For each level, parallel weight k and character chi of order <= 2 compatible with k
+// (the spaces of the cusp form export), writes the dimension of E_k(N, chi) and of its
+// new part, and one record per Galois orbit of Eisenstein newforms E_k(eta, psi)
+// (eta, psi primitive, eta psi = chi, cond(eta) cond(psi) = N), with
+//   a_p = eta(p) + psi(p) Nm(p)^(k-1)
+// at the first primes, in the field these values generate, and with qprec the
+// coefficients a_nn = sum_{rr | nn} eta(nn/rr) psi(rr) Nm(rr)^(k-1) at the ideals of
+// norm <= qprec, in the order of the cusp form export's .qexp file.
+// The Eisenstein dimension is also counted from the cusps (CuspGetEisensteinDimension),
+// as an independent check.
+maxnorm := StringToInteger(maxnorm);
+minnorm := assigned minnorm select StringToInteger(minnorm) else 0;
+WTS := [StringToInteger(s) : s in Split(weights, ";")];
+qprec := assigned qprec select StringToInteger(qprec) else 0;
+NP := 50;
+
+function Q2S(q) return Sprintf("\"%o\"", q); end function;
+function SeqS(s) return "[" cat Join([Sprint(x) : x in s], ",") cat "]"; end function;
+function QSeqS(s) return "[" cat Join([Q2S(x) : x in s], ",") cat "]"; end function;
+
+// exponent a with chi(p) = exp(2 pi i a/d), or -1 at primes dividing the modulus M
+function chiexp(chi, p, M)
+  if M subset p[2] then return -1; end if;
+  d := Order(chi);
+  if d eq 1 then return 0; end if;
+  K := CyclotomicField(d); v := K!chi(p[2]);
+  return [a : a in [0..d-1] | K.1^a eq v][1];
+end function;
+
+function ideal_label(I)
+  l := [L[1] : L in LEVELS | L[3] eq I];
+  return #l gt 0 select l[1] else LMFDBLabel(I);
+end function;
+
+function char_json(c)
+  M := Modulus(c);
+  return Sprintf("{\"modulus_label\":\"%o\",\"order\":%o,\"exps\":%o}", ideal_label(M), Order(c),
+                 SeqS([chiexp(c, p, M) : p in PRIMES[1..30]]));
+end function;
+
+MQ := GradedRingOfHMFs(F, Max(qprec, 10));
+QIDEALS := qprec gt 0 select [nn : nn in Ideals(MQ) | not IsZero(nn)] else [];
+if qprec gt 0 then
+  fq := Open(out cat ".qexp", "w");
+  fprintf fq, "{\"qprec\":%o,\"components\":%o,\"ideals\":[%o]}\n", qprec,
+    QSeqS([LMFDBLabel(bb) : bb in NarrowClassGroupReps(MQ)]),
+    Join([Sprintf("[%o,%o,%o,%o]", Q2S(LMFDBLabel(nn)), Q2S(LMFDBLabel(IdealToNarrowClassRep(MQ, nn))),
+                  QSeqS(Eltseq(F!IdealToRep(MQ, nn))), QSeqS([Sprint(Eltseq(F!g)) : g in Generators(nn)])) : nn in QIDEALS], ",");
+  delete fq;
+end if;
+
+fh := Open(out, "w");
+for L in LEVELS do
+  lab, nrm, N := Explode(L);
+  if nrm gt maxnorm or nrm lt minnorm then continue; end if;
+  H := HeckeCharacterGroup(N, [1..Degree(F)]);
+  for k in WTS do
+    kk := [k : i in [1..Degree(F)]];
+    for chi in Elements(H) do
+      if Order(chi) gt 2 or not IsCompatibleWeight(chi, kk) then continue; end if;
+      t0 := Cputime();
+      Mk := HMFSpace(MQ, N, kk, chi);
+      edim := EisensteinDimension(Mk);
+      ndim := NewEisensteinDimension(Mk);
+      try
+        cdim := CuspGetEisensteinDimension(Mk);
+      catch e
+        cdim := -1;
+      end try;
+      forms := [];
+      for pr in EisensteinAdmissibleCharacterPairs(Mk) do
+        eta, psi := Explode(pr);
+        Kc := CyclotomicField(LCM(Order(eta), Order(psi)));
+        ap := func<P | Kc!eta(P) + Kc!psi(P) * Norm(P)^(k - 1)>;
+        ev := [ap(p[2]) : p in PRIMES[1..NP]];
+        K := sub<Kc | ev>;
+        Ka := Degree(K) eq 1 select Rationals() else K;
+        an := [];
+        for nn in QIDEALS do
+          a := &+[Kc!eta(nn / rr) * Kc!psi(rr) * Norm(rr)^(k - 1) : rr in Divisors(nn)];
+          Append(~an, Eltseq(Ka!a));
+        end for;
+        Append(~forms, Sprintf("{\"dim\":%o,\"poly\":%o,\"traces\":%o,\"ev\":[%o],\"an\":[%o],\"eta\":%o,\"psi\":%o}",
+          Degree(K), QSeqS(Eltseq(DefiningPolynomial(Ka))), QSeqS([Trace(Ka!a) : a in ev]),
+          Join([QSeqS(Eltseq(Ka!a)) : a in ev], ","), Join([QSeqS(a) : a in an], ","),
+          char_json(eta), char_json(psi)));
+      end for;
+      fprintf fh, "{\"level_label\":\"%o\",\"level_norm\":%o,\"level_gens\":[%o],\"weight\":%o,\"char_order\":%o,\"char_exps\":%o,\"eis_dim\":%o,\"eis_new_dim\":%o,\"eis_dim_cusps\":%o,\"time\":%o,\"forms\":[%o]}\n",
+        lab, nrm, Join([Sprintf("\"%o\"", g) : g in Generators(N)], ","), SeqS(kk), Order(chi),
+        SeqS([chiexp(chi, p, N) : p in PRIMES[1..30]]), edim, ndim, cdim, Cputime(t0), Join(forms, ",");
+      Flush(fh);
+    end for;
+  end for;
+end for;
+delete fh;
+print "done";
+quit;

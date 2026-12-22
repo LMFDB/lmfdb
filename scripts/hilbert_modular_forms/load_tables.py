@@ -28,7 +28,9 @@ SPACE_COLS = [
     ("char_order", "integer", "order of the nebentypus"),
     ("char_conductor_label", "text", "ideal label of the finite part of the conductor of the nebentypus"),
     ("char_is_trivial", "boolean", "whether the nebentypus is trivial"),
+    ("is_cuspidal", "boolean", "whether this is a space of cusp forms (true) or of Eisenstein series (false)"),
     ("cusp_dim", "integer", "dimension of the space of cusp forms"),
+    ("eis_dim", "integer", "for Eisenstein spaces, the dimension of the space of Eisenstein series E_k(N, chi); null for cusp spaces"),
     ("new_dim", "integer", "dimension of the new subspace"),
     ("old_dim", "integer", "dimension of the old subspace"),
     ("forms_computed", "boolean", "whether the newforms were computed (num_forms and hecke_orbit_dims are null if not)"),
@@ -53,6 +55,11 @@ FORM_COLS = [
     ("hecke_primes", "text[]", "labels of the primes at which traces are stored"),
     ("traces", "numeric[]", "traces of a_p from the coefficient field to Q, at hecke_primes"),
     ("is_galois_invariant", "boolean", "whether the traces at conjugate primes agree (necessary for base change from Q); null for non-parallel weight"),
+    ("is_cuspidal", "boolean", "whether this is a cusp form (true) or an Eisenstein series (false)"),
+    ("eis_eta_orbit", "text", "for an Eisenstein newform E_k(eta, psi): the orbit label of the primitive character eta"),
+    ("eis_psi_orbit", "text", "for an Eisenstein newform E_k(eta, psi): the orbit label of the primitive character psi"),
+    ("atkin_lehner", "jsonb", "for trivial character: pairs [prime label, sign] for the primes dividing the level, the sign being the eigenvalue of the Atkin-Lehner operator W_q (q the exact power of the prime dividing the level, normalized by Nm(q)^((k0-2)/2)) when it is +-1, and null when it is not rational (see hmf_hecke_nf.al_eigenvalues); null for nontrivial character"),
+    ("fricke_sign", "smallint", "product of the Atkin-Lehner signs (eigenvalue of the Fricke involution) when they are all +-1; null otherwise"),
 ]
 
 HECKE_COLS = [
@@ -60,6 +67,7 @@ HECKE_COLS = [
     ("field_poly", "numeric[]", "defining polynomial of the coefficient field in which the eigenvalues are given, constant term first"),
     ("hecke_primes", "text[]", "labels of the primes"),
     ("eigenvalues", "jsonb", "a_p at hecke_primes, each as rational coefficients (strings) on the power basis of a root of field_poly"),
+    ("al_eigenvalues", "jsonb", "for trivial character: pairs [prime label, eigenvalue of the normalized Atkin-Lehner operator W_q] for the primes dividing the level, in the same form as eigenvalues; null otherwise"),
     ("an", "jsonb", "a_n at the ideals of hmf_qexp_fields (label order), in the same form as eigenvalues; null if not computed"),
 ]
 

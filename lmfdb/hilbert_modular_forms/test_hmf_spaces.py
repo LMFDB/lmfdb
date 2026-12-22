@@ -69,6 +69,42 @@ class HMFSpacesTest(LmfdbTest):
         t = self.text(BASE + "2.2.5.1/11.1/2.4/a/a/")
         assert r"\sum_{\mathfrak{n}} a_\mathfrak{n}\,\nu^{(k-k_0)/2}" in t
 
+    def test_atkin_lehner(self):
+        # weight 2, level 31.1 prime: w = +1, so a_31 = -1, and the Fricke sign is +1
+        t = self.text(BASE + "2.2.5.1/31.1/2.2/a/a/")
+        assert "Atkin&ndash;Lehner eigenvalues" in t
+        assert "Their product is the Fricke sign" in t
+        # nontrivial character: no Atkin-Lehner section
+        assert "Atkin&ndash;Lehner" not in self.text(BASE + "2.2.5.1/49.1/3.3/b/c/")
+
+    def test_fricke_search(self):
+        assert "of 315 matches" in self.text(BASE + "newforms/?field_label=2.2.5.1&fricke_sign=-1")
+
+    def test_eisenstein_level(self):
+        # level (3) over Q(sqrt5): weight 2 Eisenstein space of dimension 2, all old
+        t = self.text(BASE + "2.2.5.1/9.1/")
+        assert "Eisenstein series" in t
+        assert "2.2.5.1-9.1-2.2-E-a" in t
+        t = self.text(BASE + "2.2.5.1/9.1/2.2/E-a/")
+        assert "Space of Hilbert Eisenstein series" in t
+        assert r'\(2\)</td><td class="center">\(0\)</td><td class="center">\(2\)' in t
+        assert "2.2.5.1-9.1-2.2-a" in t  # the cusp space as a friend
+
+    def test_eisenstein_newform(self):
+        # E_2(eta, eta) for the sign character eta of level 1 over Q(sqrt3): a_p = -(1 + N(p)) at 2.1 and 3.1
+        t = self.text(BASE + "2.2.12.1/1.1/2.2/E-a/a/")
+        assert "This is the Eisenstein series" in t
+        assert 'href="/Character/Hecke/2.2.12.1/1.1/b"' in t
+        assert r"\(-3\)" in t and r"\(-4\)" in t
+        assert "Atkin&ndash;Lehner" not in t
+
+    def test_eisenstein_search(self):
+        Q5 = BASE + "newforms/?field_label=2.2.5.1"
+        assert "of 829 matches" in self.text(Q5)  # cusp forms by default
+        assert "of 143 matches" in self.text(Q5 + "&is_cuspidal=no")
+        assert "of 972 matches" in self.text(Q5 + "&is_cuspidal=any")
+        assert "of 350 matches" in self.text(BASE + "spaces/?field_label=2.2.12.1&is_cuspidal=no")
+
     def test_space_search(self):
         t = self.text(BASE + "spaces/?weight=3,3&char_order=2")
         assert "2.2.5.1-9.1-3.3-b" in t
