@@ -324,7 +324,7 @@ function show_qexp(qstyle) {
 
 {% set charpolys = newform.display_siegel_hecke_charpolys() %}
 {% if charpolys %}
-<h2>{{ KNOWL('mf.siegel.heckecharpolys', title='Hecke characteristic polynomials') }}</h2>
+<h2 id="heckecharpolys">{{ KNOWL('mf.siegel.heckecharpolys', title='Hecke characteristic polynomials') }}</h2>
 <p>The characteristic polynomial \( F_p(T) \) of the {{ KNOWL('mf.siegel.hecke_operator', title='Hecke operator') }} \( T(p) \) on the {{ KNOWL('mf.siegel.newform_subspace', title='newform subspace') }}.{% if newform.family == 'P' and newform.level > 1 %} There is no \( T(p) \) for \( p \mid {{ newform.level }} \) on \( \Gamma({{ newform.level }}) \), so the table omits these primes.{% endif %}</p>
 {{ charpolys | safe }}
 {% endif %}

@@ -968,6 +968,36 @@ def vector_weight_options(s, max_opts=200):
         raise ValueError("Table too large: at most %d options for weight" % max_opts)
     return wts
 
+SCALAR_WEIGHT_LIST_RE = re.compile(r'^\s*\d*\s*(-\s*\d*\s*)?(,\s*\d*\s*(-\s*\d*\s*)?)*$')
+MAX_SCALAR_WEIGHT = 200
+
+def scalar_weight_options(s, max_opts=200):
+    """
+    The scalar weights (k, 0) of a comma-separated list of integers k and ranges k1-k2.
+    An open range k1- or -k2 runs up to MAX_SCALAR_WEIGHT or down from 0.
+    """
+    if not SCALAR_WEIGHT_LIST_RE.match(s) or not re.search(r'\d', s):
+        raise ValueError("It needs to be a comma-separated list of integers k and ranges k1-k2, or of weights (k,j)")
+    ks = set()
+    for item in s.split(','):
+        item = item.strip()
+        if not item:
+            continue
+        if '-' in item:
+            a, b = (x.strip() for x in item.split('-'))
+            if not a and not b:
+                raise ValueError("A range needs at least one end")
+            a = int(a) if a else 0
+            b = int(b) if b else MAX_SCALAR_WEIGHT
+        else:
+            a = b = int(item)
+        if b - a + 1 > max_opts:
+            raise ValueError("Table too large: at most %d options for weight" % max_opts)
+        ks.update(range(a, b + 1))
+        if len(ks) > max_opts:
+            raise ValueError("Table too large: at most %d options for weight" % max_opts)
+    return [(k, 0) for k in sorted(ks)]
+
 def parse_weight(info, query, qfield='weight', fname="Weight", braces="{}"):
     if qfield in info:
         inp = info[qfield]
@@ -989,11 +1019,17 @@ def parse_weight(info, query, qfield='weight', fname="Weight", braces="{}"):
                 info["err"] = ""
                 raise
         else:
-            parse_ints(info, query, qfield, name=fname)
-            if type(query[qfield]) == int:
-                query[qfield] = (braces[:1] + ' %d, 0 ' + braces[1:]) % query[qfield]
+            # integers are the scalar weights (k, 0)
+            try:
+                wts = scalar_weight_options(inp)
+            except ValueError as err:
+                flash_error("%s is not a valid input for %s. " + str(err) + ".", inp, fname)
+                info["err"] = ""
+                raise
+            if len(wts) == 1:
+                query[qfield] = braces[0] + '%d, %d' % wts[0] + braces[1]
             else:
-                query[qfield] = { key : (braces[:1] + ' %d, 0 ' + braces[1:]) % query[qfield][key] for key in query[qfield].keys()}
+                query[qfield] = {'$in': [list(w) for w in wts]}
     return 
 
 def common_parse(info, query, na_check=False):
