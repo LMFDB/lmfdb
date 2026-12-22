@@ -115,8 +115,8 @@ class HMFSpacesTest(LmfdbTest):
         # E_2(eta, eta) over Q(sqrt3), eta the sign character of level 1: the two components
         # have constant terms -/+ zeta_F(-1)/4 = -/+ 1/24
         t = self.text(BASE + "2.2.12.1/1.1/2.2/E-a/a/")
-        assert r"<td>1.1</td><td class=\"center\">\(-\frac{1}{24}\)</td>" in t
-        assert r"<td>2.1</td><td class=\"center\">\(\frac{1}{24}\)</td>" in t
+        assert re.search(r'<td>1\.1</td>\s*<td class="center">\\\(-\\frac\{1\}\{24\}\\\)</td>', t)
+        assert re.search(r'<td>2\.1</td>\s*<td class="center">\\\(\\frac\{1\}\{24\}\\\)</td>', t)
         # cusp forms have no constant term section
         assert "Constant terms" not in self.text(BASE + "2.2.5.1/31.1/2.2/a/a/")
 
