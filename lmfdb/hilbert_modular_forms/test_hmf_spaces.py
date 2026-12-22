@@ -101,6 +101,25 @@ class HMFSpacesTest(LmfdbTest):
         assert r"\(-3\)" in t and r"\(-4\)" in t
         assert "Atkin&ndash;Lehner" not in t
 
+    def test_eisenstein_constant_terms(self):
+        # E_4 over Q(sqrt5): constant term zeta_F(-3)/4 = 1/240 at infinity, and kappa = 1/240
+        t = self.text(BASE + "2.2.5.1/1.1/4.4/E-a/a/")
+        assert "Constant terms" in t
+        assert r"f_{\mathfrak{b}} = \frac{1}{240} + q^{" in t
+        assert r"\kappa = \frac{1}{240}" in t
+        # eta = psi of conductor 5.1: no constant term at infinity, kappa = -sqrt(5)/25 on the stratum 5.1
+        t = self.text(BASE + "2.2.5.1/25.1/2.2/E-a/a/")
+        assert r"\kappa = -\frac{\sqrt{5}}{25}" in t
+        assert "is 5.1, the conductor" in t
+        assert r"\operatorname{sgn} \mathrm{N}(-\gamma)" in t
+        # E_2(eta, eta) over Q(sqrt3), eta the sign character of level 1: the two components
+        # have constant terms -/+ zeta_F(-1)/4 = -/+ 1/24
+        t = self.text(BASE + "2.2.12.1/1.1/2.2/E-a/a/")
+        assert r"<td>1.1</td><td class=\"center\">\(-\frac{1}{24}\)</td>" in t
+        assert r"<td>2.1</td><td class=\"center\">\(\frac{1}{24}\)</td>" in t
+        # cusp forms have no constant term section
+        assert "Constant terms" not in self.text(BASE + "2.2.5.1/31.1/2.2/a/a/")
+
     def test_eisenstein_search(self):
         Q5 = BASE + "newforms/?field_label=2.2.5.1"
         assert "of 829 matches" in self.text(Q5)  # cusp forms by default

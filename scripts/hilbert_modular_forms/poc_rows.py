@@ -295,6 +295,8 @@ def main(field_label, char_file, outdir, export_files):
                 "fricke_sign": None if signs is None or any(sg is None for _, sg in signs) else prod(sg for _, sg in signs),
                 "eis_eta_orbit": None,
                 "eis_psi_orbit": None,
+                "eis_cusp_constant": None,
+                "eis_signs": None,
             })
             hrow = {
                 "label": flabel,
@@ -302,6 +304,7 @@ def main(field_label, char_file, outdir, export_files):
                 "hecke_primes": hp,
                 "eigenvalues": f["ev"],
                 "al_eigenvalues": aleig,
+                "eis_constant_terms": None,
             }
             if qorder is not None:
                 an = f.get("an") or []
@@ -366,9 +369,13 @@ def main(field_label, char_file, outdir, export_files):
                 "is_galois_invariant": all(tr[p] == tr[conj[p]] for p in hp if conj[p] in tr),
                 "atkin_lehner": None, "fricke_sign": None,
                 "eis_eta_orbit": eta["label"], "eis_psi_orbit": psi["label"],
+                "eis_cusp_constant": f.get("kappa"),
+                "eis_signs": [f["q_eta"], f["q_psi"]] if "q_eta" in f else None,
             })
+            if "c0" in f and f["c0_err"] > 1e-12:
+                raise ValueError("constant term at infinity of %s is off by %s numerically" % (flabel, f["c0_err"]))
             hrow = {"label": flabel, "field_poly": poly, "hecke_primes": hp, "eigenvalues": f["ev"],
-                    "al_eigenvalues": None}
+                    "al_eigenvalues": None, "eis_constant_terms": f.get("c0")}
             if qorder is not None:
                 an = f.get("an") or []
                 if an and len(an) != len(qorder):

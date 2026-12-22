@@ -13,6 +13,12 @@
 // norm <= qprec, in the order of the cusp form export's .qexp file.
 // The Eisenstein dimension is also counted from the cusps (CuspGetEisensteinDimension),
 // as an independent check.
+// Constant terms (eis_constant_terms.m, which make_export.py puts in front of this file):
+//   c0     the constant term at infinity on each component, in the coefficient field; its L-value is
+//          checked against a direct evaluation, and c0 numerically against the q-expansion when that
+//          takes at most CT_MAXTERMS terms (c0_err is the largest discrepancy, -1 when not checked);
+//   kappa  the constant of Dasgupta-Kakde Theorem 4.5 at the other cusps, in Q(zeta_M), with the
+//          sign vectors q_eta, q_psi that enter the cusp-dependent factor.
 maxnorm := StringToInteger(maxnorm);
 minnorm := assigned minnorm select StringToInteger(minnorm) else 0;
 WTS := [StringToInteger(s) : s in Split(weights, ";")];
@@ -85,10 +91,29 @@ for L in LEVELS do
           a := &+[Kc!eta(nn / rr) * Kc!psi(rr) * Norm(rr)^(k - 1) : rr in Divisors(nn)];
           Append(~an, Eltseq(Ka!a));
         end for;
-        Append(~forms, Sprintf("{\"dim\":%o,\"poly\":%o,\"traces\":%o,\"ev\":[%o],\"an\":[%o],\"eta\":%o,\"psi\":%o}",
+        c0 := ct_infinity(MQ, k, eta, psi, Kc);
+        c0err := 0.0;
+        if Norm(Modulus(eta)) eq 1 then
+          for i->bb in NarrowClassGroupReps(MQ) do
+            v := ct_c(c0[i]);
+            num := ct_infinity_numeric(MQ, k, eta, psi, N, bb);
+            if num cmpeq -1 then c0err := -1.0; break; end if;
+            c0err := Max(c0err, Abs(num - v) / Max(1, Abs(v)));
+          end for;
+          assert c0err lt 10^-12;
+        end if;
+        kappa, qe, qp := ct_kappa(MQ, k, eta, psi, N);
+        sf := ct_sqrt_form(kappa);
+        ka := ct_c(kappa);
+        kjson := Sprintf("{\"M\":%o,\"coords\":%o,\"sqrt\":%o,\"approx\":[\"%o\",\"%o\"]}",
+          CyclotomicOrder(Parent(kappa)), QSeqS(Eltseq(kappa)), sf cmpeq false select "null" else QSeqS(sf),
+          RealField(20)!Real(ka), RealField(20)!Imaginary(ka));
+        Append(~forms, Sprintf("{\"dim\":%o,\"poly\":%o,\"traces\":%o,\"ev\":[%o],\"an\":[%o],\"eta\":%o,\"psi\":%o,\"c0\":[%o],\"c0_err\":%o,\"kappa\":%o,\"q_eta\":%o,\"q_psi\":%o}",
           Degree(K), QSeqS(Eltseq(DefiningPolynomial(Ka))), QSeqS([Trace(Ka!a) : a in ev]),
           Join([QSeqS(Eltseq(Ka!a)) : a in ev], ","), Join([QSeqS(a) : a in an], ","),
-          char_json(eta), char_json(psi)));
+          char_json(eta), char_json(psi),
+          Join([Sprintf("[%o,%o]", Q2S(LMFDBLabel(bb)), QSeqS(Eltseq(Ka!c0[i]))) : i->bb in NarrowClassGroupReps(MQ)], ","),
+          RealField(5)!c0err, kjson, SeqS(qe), SeqS(qp)));
       end for;
       fprintf fh, "{\"level_label\":\"%o\",\"level_norm\":%o,\"level_gens\":[%o],\"weight\":%o,\"char_order\":%o,\"char_exps\":%o,\"eis_dim\":%o,\"eis_new_dim\":%o,\"eis_dim_cusps\":%o,\"time\":%o,\"forms\":[%o]}\n",
         lab, nrm, Join([Sprintf("\"%o\"", g) : g in Generators(N)], ","), SeqS(kk), Order(chi),

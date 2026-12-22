@@ -66,6 +66,8 @@ FORM_COLS = [
     ("is_base_change", "boolean", "true if f is the base change of a classical newform; false if the weight is not parallel or the traces at conjugate primes differ; null if not determined"),
     ("atkin_lehner", "jsonb", "for trivial character: pairs [prime label, sign] for the primes dividing the level, the sign being the eigenvalue of the Atkin-Lehner operator W_q (q the exact power of the prime dividing the level, normalized by Nm(q)^((k0-2)/2)) when it is +-1, and null when it is not rational (see hmf_hecke_nf.al_eigenvalues); null for nontrivial character"),
     ("fricke_sign", "smallint", "product of the Atkin-Lehner signs (eigenvalue of the Fricke involution) when they are all +-1; null otherwise"),
+    ("eis_cusp_constant", "jsonb", "for an Eisenstein newform E_k(eta, psi), k >= 2: the constant kappa of Dasgupta-Kakde Theorem 4.5, so that the normalized constant term at a cusp (A, lambda), A = (alpha *; gamma *), is kappa sgn(-gamma)^q_eta sgn(alpha)^q_psi eta(c_A/cond psi) psi^-1(a_A) when gcd(c_A, level) = cond psi and 0 otherwise. Keys: M (kappa lies in Q(zeta_M)), coords (rational coefficients on the powers of zeta_M = exp(2 pi i/M)), sqrt ([a, b, d] with kappa = a + b sqrt(d), d squarefree, when kappa has degree at most 2; else null), approx ([real, imaginary] parts as strings). For an orbit of dimension > 1 it is for one pair (eta, psi) in the orbit, the one the export used; null for cusp forms"),
+    ("eis_signs", "jsonb", "for an Eisenstein newform E_k(eta, psi): [q_eta, q_psi], the sign vectors of eta and psi at the real places (chi((x)) = prod over places with q_v = 1 of sgn(x_v), for x = 1 mod the conductor); null for cusp forms"),
 ]
 
 HECKE_COLS = [
@@ -75,6 +77,7 @@ HECKE_COLS = [
     ("eigenvalues", "jsonb", "a_p at hecke_primes, each as rational coefficients (strings) on the power basis of a root of field_poly"),
     ("al_eigenvalues", "jsonb", "for trivial character: pairs [prime label, eigenvalue of the normalized Atkin-Lehner operator W_q] for the primes dividing the level, in the same form as eigenvalues; null otherwise"),
     ("an", "jsonb", "a_n at the ideals of hmf_qexp_fields (label order), in the same form as eigenvalues; null if not computed"),
+    ("eis_constant_terms", "jsonb", "for an Eisenstein newform: pairs [component label bb, constant term at infinity c_bb(0)] for the components of hmf_qexp_fields, in the same form as eigenvalues; c_bb(0) = 2^-n eta(m) L(psi eta^-1, 1-k) for any ideal m on component bb when cond eta = 1, and 0 otherwise; null for cusp forms"),
 ]
 
 QEXP_COLS = [

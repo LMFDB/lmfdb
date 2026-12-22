@@ -131,6 +131,46 @@ def elt_tex(coeffs, var=r"\beta"):
     return out
 
 
+def sqrt_form_tex(a, b, d):
+    """TeX of a + b sqrt(d), from strings a, b and a squarefree integer d."""
+    from fractions import Fraction
+    a, b, d = Fraction(a), Fraction(b), int(d)
+    if d == 1:
+        a, b = a + b, Fraction(0)
+    root = "i" if d == -1 else (r"\sqrt{%d}" % d if d > 0 else r"\sqrt{%d}\,i" % -d)
+    parts = []
+    if a != 0:
+        parts.append(elt_tex([str(a)]))
+    if b != 0:
+        c = abs(b)
+        if c == 1:
+            t = root
+        elif c.denominator == 1:
+            t = "%d%s" % (c.numerator, root)
+        else:
+            t = r"\frac{%s}{%d}" % (root if c.numerator == 1 else "%d%s" % (c.numerator, root), c.denominator)
+        parts.append(("-" if b < 0 else "+") + " " + t if parts else ("-" if b < 0 else "") + t)
+    return " ".join(parts) if parts else "0"
+
+
+def kappa_tex(kappa):
+    """TeX of the Dasgupta-Kakde constant kappa: exact when it has degree at most 2, else a decimal."""
+    if kappa.get("sqrt"):
+        return sqrt_form_tex(*kappa["sqrt"])
+    re, im = [float(x) for x in kappa["approx"]]
+    return r"\approx %.10g %s %.10g\,i" % (re, "-" if im < 0 else "+", abs(im))
+
+
+def sign_tex(var, q):
+    """TeX of sgn(var)^q for a sign vector q at the real places."""
+    places = [i + 1 for i, e in enumerate(q) if e]
+    if not places:
+        return ""
+    if len(places) == len(q):
+        return r"\operatorname{sgn} \mathrm{N}(%s)" % var
+    return " ".join(r"\operatorname{sgn}(%s_{%d})" % (var, i) for i in places)
+
+
 def qexpansion(field, h, weight):
     """The q-expansion of the newform with Hecke row h, by narrow class component.
 
@@ -144,6 +184,7 @@ def qexpansion(field, h, weight):
         return None
     big = len(h["field_poly"]) > 2
     parallel = len(set(weight)) == 1
+    consts = dict(h.get("eis_constant_terms") or [])
     comps = []
     for bb in q["components"]:
         rows = []
@@ -166,6 +207,10 @@ def qexpansion(field, h, weight):
             elif "+" in a[1:] or "-" in a[1:]:
                 coeff = "(%s)" % a
             terms.append(("%s q^{%s}" % (coeff, nu)).strip())
+        c0 = consts.get(bb)
+        if c0 is not None and any(x != "0" for x in c0):
+            c0tex = elt_tex(c0) if big else elt_tex(c0[:1])
+            terms.insert(0, "(%s)" % c0tex if ("+" in c0tex[1:] or "-" in c0tex[1:]) else c0tex)
         formula = " + ".join(terms).replace("+ -", "- ") if terms else "0"
         if not parallel:
             # the coefficient of q^nu also carries nu^((k-k0)/2), which is
@@ -508,6 +553,16 @@ def hmf_newform(field, level, weight, char, orbit):
             "field_poly": poly_tex(db.nf_fields.lookup(field, projection="coeffs"), var="w")}
     if eis:
         info["eta_url"], info["psi_url"] = url_char_orbit(f["eis_eta_orbit"]), url_char_orbit(f["eis_psi_orbit"])
+        if h.get("eis_constant_terms"):
+            big = len(h["field_poly"]) > 2
+            info["const_inf"] = [(bb, elt_tex(c) if big else elt_tex(c[:1])) for bb, c in h["eis_constant_terms"]]
+        if f.get("eis_cusp_constant"):
+            qe, qp = f["eis_signs"]
+            # orbit labels are field-conductor-letters: eta and psi are primitive
+            psi_cond = f["eis_psi_orbit"].split("-")[1]
+            info["const_cusp"] = {"kappa": kappa_tex(f["eis_cusp_constant"]),
+                                  "signs": r"\,".join(t for t in (sign_tex("-\\gamma", qe), sign_tex("\\alpha", qp)) if t),
+                                  "psi_cond": psi_cond}
     info["self_twists"] = [(c, url_char_orbit(c)) for c in f.get("self_twists") or []]
     bcs = f.get("base_change") or []
     if any(t is None for _, t in bcs):

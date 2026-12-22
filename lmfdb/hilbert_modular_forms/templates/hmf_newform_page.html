@@ -9,7 +9,7 @@ characters \(\eta\) in <a href="{{ info.eta_url }}">{{ info.f.eis_eta_orbit }}</
 whose conductors multiply to the level and whose product is the character of the space. Its Hecke eigenvalues are
 \(a_\mathfrak{p} = \eta(\mathfrak{p}) + \psi(\mathfrak{p})\,\mathrm{N}(\mathfrak{p})^{k-1}\), and more generally
 \(a_\mathfrak{n} = \sum_{\mathfrak{r} \mid \mathfrak{n}} \eta(\mathfrak{n}\mathfrak{r}^{-1})\,\psi(\mathfrak{r})\,\mathrm{N}(\mathfrak{r})^{k-1}\).
-The orbit consists of the conjugates of \((\eta, \psi)\). Constant terms at the cusps are not stored yet.</p>
+The orbit consists of the conjugates of \((\eta, \psi)\).</p>
 {% endif %}
 <table>
   <tr><td>Field:</td><td>{{ info.field | safe }}</td></tr>
@@ -53,6 +53,31 @@ It is \(\pm 1\) when \(\mathfrak{q}\) is principal; otherwise its square can be 
   {% endfor %}
   </tbody>
 </table>
+{% endif %}
+
+{% if info.const_inf or info.const_cusp %}
+<h2> {{ KNOWL('mf.hilbert.eisenstein_constant_terms', 'Constant terms') }} </h2>
+{% if info.const_inf %}
+<p>At the cusp \(\infty\), the constant term of the component \(f_\mathfrak{b}\) is
+\(2^{-n}\,\eta(\mathfrak{m})\,L(\psi\eta^{-1}, 1-k)\) when \(\eta\) has conductor \(1\), for any ideal \(\mathfrak{m}\) whose coefficient appears in that component, and \(0\) otherwise.</p>
+<table class="ntdata">
+  <thead><tr><th>Component \(\mathfrak{b}\)</th><th>Constant term at \(\infty\)</th></tr></thead>
+  <tbody>
+  {% for bb, c in info.const_inf %}
+  <tr><td>{{ bb }}</td><td class="center">\({{ c }}\)</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+{% if info.const_cusp %}
+<p>At a cusp \((A, \lambda)\) with \(A = \begin{pmatrix} \alpha & * \\ \gamma & * \end{pmatrix}\), where \(\lambda\) is the narrow class of the component \(\mathfrak{b}\), let
+\(\mathfrak{b}_A = \alpha\mathcal{O} + \gamma\mathfrak{b}^{-1}\), \(\mathfrak{a}_A = \alpha\mathfrak{b}_A^{-1}\) and \(\mathfrak{c}_A = \gamma(\mathfrak{b}\mathfrak{b}_A)^{-1}\).
+By Dasgupta&ndash;Kakde, the normalized constant term vanishes unless \(\gcd(\mathfrak{c}_A, \mathfrak{N})\) is {{ info.const_cusp.psi_cond }}, the conductor of \(\psi\). On that stratum of cusps it is</p>
+<p class="center">\( \kappa\, {% if info.const_cusp.signs %}{{ info.const_cusp.signs }}\, {% endif %}\eta\big(\mathfrak{c}_A\,\mathrm{cond}(\psi)^{-1}\big)\,\psi^{-1}(\mathfrak{a}_A), \qquad \kappa = {{ info.const_cusp.kappa }}, \)</p>
+<p>where \(\kappa = 2^{-n}\,\frac{\tau(\chi)}{\tau(\psi^{-1})}\left(\frac{\mathrm{N}\,\mathrm{cond}(\psi)}{\mathrm{N}\,\mathrm{cond}(\chi)}\right)^{k} L(\chi^{-1}, 1-k) \prod_{\mathfrak{q} \mid \mathfrak{N},\ \mathfrak{q} \nmid \mathrm{cond}(\chi)} \left(1 - \chi(\mathfrak{q})\,\mathrm{N}(\mathfrak{q})^{-k}\right)\),
+\(\chi\) is the primitive character of \(\eta\psi^{-1}\) and \(\tau\) is the Gauss sum.
+{% if info.f.dim > 1 %}The value of \(\kappa\) is for one pair \((\eta, \psi)\) in the orbit; each other pair has its own \(\kappa\), given by the same formula.{% endif %}</p>
+{% endif %}
 {% endif %}
 
 {% if info.qexp %}
