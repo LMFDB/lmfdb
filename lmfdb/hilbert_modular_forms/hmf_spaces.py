@@ -538,7 +538,9 @@ class HMFSpaceStats(StatsDisplay):
                   "is_cm": lambda b: {True: "yes", False: "no"}.get(b, "unknown"),
                   "is_base_change": lambda b: {True: "yes", False: "no"}.get(b, "unknown"),
                   "fricke_sign": lambda x: "%+d" % x if x is not None else "not computed"}
-    query_formatters = {"weight": weight_query,
+    sort_keys = {"field_label": field_sort_key}
+    query_formatters = {"field_label": lambda f: "field_label=%s" % f,
+                        "weight": weight_query,
                         "is_cuspidal": lambda b: "is_cuspidal=%s" % ("yes" if b else "no"),
                         "is_cm": lambda b: "is_cm=%s" % ("yes" if b else "no"),
                         "is_base_change": lambda b: "is_base_change=%s" % ("yes" if b else "no"),
@@ -570,7 +572,7 @@ class HMFSpaceStats(StatsDisplay):
          "top_title": [("Fricke signs", "mf.hilbert.fricke"), ("of cusp forms with trivial character", None)],
          "url_extras": "char_order=1&", "totaler": {}},
         {"cols": "num_forms", "table": db[SPACE_TABLE], "constraint": {"is_cuspidal": True, "forms_computed": True},
-         "top_title": [("numbers of newforms", "mf.hilbert.newform"), (r"in \\(S_k(\\mathfrak{N}, \\chi)\\)", None)],
+         "top_title": [("numbers of newforms", "mf.hilbert.newform"), (r"in \(S_k(\mathfrak{N}, \chi)\)", None)],
          "baseurl_func": ".hmf_spaces_index", "totaler": {}},
     ]
 
