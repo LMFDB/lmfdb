@@ -3,7 +3,8 @@ from lmfdb.tests import LmfdbTest
 
 class HMFTest(LmfdbTest):
     def test_home(self):
-        L = self.tc.get('/ModularForm/GL2/TotallyReal/')
+        # the landing page of the previous data (the section's own landing page is tested in test_hmf_spaces.py)
+        L = self.tc.get('/ModularForm/GL2/TotallyReal/old/')
         assert 'Hilbert' in L.get_data(as_text=True)
         assert 'modular' in L.get_data(as_text=True)
         assert 'Browse' in L.get_data(as_text=True)

@@ -70,14 +70,24 @@ def interesting():
 
 @hmf_page.route("/")
 def hilbert_modular_form_render_webpage():
-    info = to_dict(request.args, search_array=HMFSearchArray())
     if not request.args:
-        t = 'Hilbert modular forms'
-        info['stats'] = HMFstats()
-        info['counts'] = HMFstats().counts()
-        return render_template("hilbert_modular_form_all.html", info=info, title=t, bread=get_bread(), learnmore=learnmore_list())
-    else:
+        # the landing page of the new section (spaces, newforms, Eisenstein series)
+        from lmfdb.hilbert_modular_forms.hmf_spaces import landing_page
+        return landing_page()
+    # searches of the previous data, from its own pages and old links
+    return hilbert_modular_form_search(to_dict(request.args, search_array=HMFSearchArray()))
+
+
+@hmf_page.route("/old/")
+def hmf_old_index():
+    """The landing page of the previous data (parallel weight 2, trivial character)."""
+    info = to_dict(request.args, search_array=HMFSearchArray())
+    if request.args:
         return hilbert_modular_form_search(info)
+    info['stats'] = HMFstats()
+    info['counts'] = HMFstats().counts()
+    return render_template("hilbert_modular_form_all.html", info=info, title='Hilbert modular forms (previous data)',
+                           bread=get_bread([("Previous data", " ")]), learnmore=learnmore_list())
 
 def split_full_label(lab):
     r""" Split a full hilbert modular form label into 3 components

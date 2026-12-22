@@ -15,6 +15,34 @@ class HMFSpacesTest(LmfdbTest):
         assert r.status_code == status, (path, r.status_code)
         return r.get_data(as_text=True)
 
+    def test_landing(self):
+        t = self.text(BASE)
+        for s in ["Browse", "newforms", "newspaces", "Search", "Find", "Previous data"]:
+            assert s in t
+        assert re.search(r"currently contains [\d,]+ Galois orbits of Hilbert newforms", t)
+        for f in ["2.2.5.1", "2.2.12.1", "2.2.40.1"]:
+            assert 'href="%s%s/"' % (BASE, f) in t
+        # the previous landing page, and its search, still work
+        assert r"\sqrt{2}" in self.text(BASE + "old/")
+        assert "2.2.5.1-31.1-a" in self.text(BASE + "?field_label=2.2.5.1")
+
+    def test_random(self):
+        for r in ["random_newform/", "random_space/"]:
+            assert self.tc.get(BASE + r).status_code == 307
+            self.text(BASE + r)
+
+    def test_field_grid(self):
+        t = self.text(BASE + "2.2.12.1/")
+        assert "Dimensions of new cusp forms" in t
+        assert "Narrow class number" in t
+        # level 16.1 in weight (2,2): new cusp dimension 6, summed over the characters
+        row = re.search(r'<td><a href="[^"]*/2\.2\.12\.1/16\.1/">16\.1</a></td>(.*?)</tr>', t, re.S).group(1)
+        cells = re.findall(r'<td class="center">\s*(?:<a[^>]*>)?(?:<span[^>]*>)?([0-9]+|<small)', row)
+        assert cells[0] == "6", cells
+        t = self.text(BASE + "2.2.12.1/?type=eis&char=trivial")
+        assert "Dimensions of new Eisenstein series" in t
+        self.text(BASE + "2.2.5.2/", status=404)
+
     def test_space_index(self):
         t = self.text(BASE + "spaces/")
         for s in ["Browse", "Search", "Find", "search newforms"]:

@@ -64,10 +64,17 @@ def url_char_orbit(label):
     return url_for("characters.hecke_orbit", field=field, modulus=modulus, orbit=orbit)
 
 
-def bread(tail=[]):
+def bread_base(tail=[]):
     return [("Modular forms", url_for("modular_forms")),
-            ("Hilbert", url_for("hmf.hilbert_modular_form_render_webpage")),
-            ("Spaces", url_for("hmf.hmf_spaces_index"))] + tail
+            ("Hilbert", url_for("hmf.hilbert_modular_form_render_webpage"))] + tail
+
+
+def bread(tail=[]):
+    return bread_base([("Spaces", url_for("hmf.hmf_spaces_index"))] + tail)
+
+
+def bread_field(field, tail=[]):
+    return bread_base([(field_pretty(field), url_for("hmf.hmf_field", field=field))] + tail)
 
 
 def weight_tex(w):
@@ -445,6 +452,121 @@ def hmf_newforms_index():
 
 
 ###############################################################################
+# Landing page and browse grid
+###############################################################################
+
+def field_sort_key(label):
+    d, r, D, i = label.split(".")
+    return (int(d), int(D), int(i))
+
+
+def norm_ranges(maxnorm):
+    """Level norm ranges for the browse links, up to maxnorm."""
+    out, lo = [], 1
+    for hi in [50, 100, 200, 300, 500, 1000, 2000, 5000]:
+        if lo > maxnorm:
+            break
+        out.append("%d-%d" % (lo, hi))
+        lo = hi + 1
+    return out
+
+
+def landing_page():
+    """The landing page of the Hilbert modular form section, on the pattern of cmf_browse.html."""
+    spaces, forms = db[SPACE_TABLE], db[FORM_TABLE]
+    fields = sorted(spaces.distinct("field_label"), key=field_sort_key)
+    weights = sorted(spaces.distinct("weight"), key=lambda w: (sum(w), w))
+    maxnorm = spaces.max("level_norm")
+    ncusp, neis = forms.count({"is_cuspidal": True}), forms.count({"is_cuspidal": False})
+    info = to_dict(request.args, search_array=NewformSearchArray())
+    info["fields"] = [(f, field_pretty(f), url_for("hmf.hmf_field", field=f)) for f in fields]
+    info["weights"] = weights
+    info["norm_list"] = norm_ranges(maxnorm)
+    info["dim_list"] = ["1", "2", "3-4", "5-8", "9-"]
+    info["max_order"] = spaces.max("char_order")
+    info["summary"] = (
+        "The database currently contains %s Galois orbits of Hilbert newforms (%s of cusp forms and %s of "
+        "Eisenstein series) in %s newspaces over %s totally real fields, with levels of norm up to %s and "
+        "characters of order up to %s." % tuple(
+            "{:,}".format(n) for n in (ncusp + neis, ncusp, neis, spaces.count({"is_cuspidal": True}),
+                                       len(fields), maxnorm, info["max_order"])))
+    info["old_count"] = "{:,}".format(db.hmf_forms.count())
+    info["old_fields"] = "{:,}".format(db.hmf_fields.count())
+    return render_template("hmf_index.html", info=info, title="Hilbert modular forms",
+                           bread=bread_base(), learnmore=[])
+
+
+@hmf_page.route("/random_newform/")
+def random_newform():
+    return redirect(url_space(db[FORM_TABLE].random()), 307)
+
+
+@hmf_page.route("/random_space/")
+def random_space():
+    return redirect(url_space(db[SPACE_TABLE].random({"is_cuspidal": True})), 307)
+
+
+GRID_TYPES = [("new", "new cusp forms"), ("cusp", "all cusp forms"), ("eis", "new Eisenstein series")]
+
+
+@hmf_page.route("/<field>/")
+def hmf_field(field):
+    """A field: its levels against its weights, with dimensions, like the CMF dimension tables."""
+    if not re.match(r"^\d+\.\d+\.\d+\.\d+$", field):
+        abort(404)
+    typ = request.args.get("type", "new")
+    if typ not in dict(GRID_TYPES):
+        typ = "new"
+    trivial = request.args.get("char") == "trivial"
+    query = {"field_label": field, "is_cuspidal": typ != "eis"}
+    if trivial:
+        query["char_is_trivial"] = True
+    rows = list(db[SPACE_TABLE].search(query, ["level_label", "level_norm", "weight", "new_dim", "cusp_dim",
+                                                "char_order", "forms_computed"]))
+    if not rows and not db[SPACE_TABLE].exists({"field_label": field}):
+        abort(404, "No Hilbert modular forms over %s in the database" % field)
+    key = {"new": "new_dim", "cusp": "cusp_dim", "eis": "new_dim"}[typ]
+    cells, levels, weights = {}, {}, set()
+    for r in rows:
+        w = tuple(r["weight"])
+        weights.add(w)
+        levels[r["level_label"]] = r["level_norm"]
+        c = cells.setdefault((r["level_label"], w), [0, 0])
+        c[0] += r[key] or 0
+        c[1] += 1
+    levels = sorted(levels, key=lambda l: [int(x) for x in l.split(".")])
+    weights = sorted(weights, key=lambda w: (sum(w), w))
+    gens = {g["modulus_label"]: g["modulus_gens"] for g in db[CHAR_GROUP_TABLE].search(
+        {"field_label": field, "modulus_label": {"$in": levels}}, ["modulus_label", "modulus_gens"])}
+    nf = db.nf_fields.lookup(field, ["degree", "disc_abs", "disc_sign", "class_number", "narrow_class_number"])
+    info = {
+        "field": field, "field_knowl": field_knowl(field), "type": typ, "trivial": trivial,
+        "types": GRID_TYPES, "type_name": dict(GRID_TYPES)[typ],
+        "weights": weights,
+        "levels": [(l, r"\((%s)\)" % ", ".join(x.replace("*", "") for x in gens[l]) if l in gens else "",
+                    url_for("hmf.hmf_level", field=field, level=l)) for l in levels],
+        "norms": {l: n for l, n in ((r["level_label"], r["level_norm"]) for r in rows)},
+        "cells": {k: v[0] for k, v in cells.items()},
+        "nf": nf,
+    }
+    properties = [("Field", field_pretty(field))]
+    if nf:
+        properties += [("Degree", str(nf["degree"])), ("Discriminant", str(nf["disc_abs"] * nf["disc_sign"])),
+                       ("Class number", str(nf["class_number"])),
+                       ("Narrow class number", str(nf["narrow_class_number"]))]
+    properties += [("Levels", str(len(levels))),
+                   ("Weights", ", ".join("(%s)" % ", ".join(map(str, w)) for w in weights))]
+    friends = [("Number field %s" % field, url_for("number_fields.by_label", label=field)),
+               ("Hecke characters of %s" % field, url_for("characters.hecke_index", field_label=field))]
+    if db.hmf_fields.exists({"label": field}):
+        friends.append(("Previous Hilbert modular form data", url_for("hmf.hilbert_modular_form_render_webpage",
+                                                                       field_label=field)))
+    return render_template("hmf_field_page.html", info=info,
+                           title="Hilbert modular forms over %s" % field_pretty(field),
+                           properties=properties, friends=friends, bread=bread_field(field), learnmore=[])
+
+
+###############################################################################
 # Object pages
 ###############################################################################
 
@@ -466,7 +588,7 @@ def hmf_level(field, level):
                            title="Hilbert modular forms of level %s over %s" % (level, field),
                            properties=[("Field", field_pretty(field)), ("Level", level),
                                        ("Level norm", str(spaces[0]["level_norm"]))],
-                           bread=bread([(field, url_for("hmf.hmf_spaces_index", field_label=field)),
+                           bread=bread_field(field, [
                                         (level, " ")]),
                            learnmore=[])
 
@@ -501,7 +623,7 @@ def hmf_space(field, level, weight, char):
         friends.append(("%s %s" % ("Cusp forms" if eis else "Eisenstein series", other), url_space(other)))
     return render_template("hmf_space_page.html", info=info, title="Space %s" % label,
                            properties=properties, friends=friends,
-                           bread=bread([(field, url_for("hmf.hmf_spaces_index", field_label=field)),
+                           bread=bread_field(field, [
                                         (level, url_for("hmf.hmf_level", field=field, level=level)),
                                         (weight, " "), (char, " ")]),
                            learnmore=[])
@@ -600,7 +722,7 @@ def hmf_newform(field, level, weight, char, orbit):
     return render_template("hmf_newform_page.html", info=info,
                            title="Hilbert %s newform %s" % ("Eisenstein" if eis else "cusp", label),
                            properties=properties, friends=friends, downloads=downloads,
-                           bread=bread([(field, url_for("hmf.hmf_spaces_index", field_label=field)),
+                           bread=bread_field(field, [
                                         (level, url_for("hmf.hmf_level", field=field, level=level)),
                                         (weight, " "), (char, url_space(slabel)), (orbit, " ")]),
                            learnmore=[])
