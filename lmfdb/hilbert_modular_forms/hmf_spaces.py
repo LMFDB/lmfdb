@@ -16,7 +16,7 @@ URLs, under /ModularForm/GL2/TotallyReal:
 
 import re
 
-from flask import render_template, url_for, request, redirect, abort
+from flask import render_template, url_for, request, redirect, abort, make_response
 
 from lmfdb import db
 from lmfdb.utils import (
@@ -25,6 +25,10 @@ from lmfdb.utils.search_parsing import SearchParsingError
 from lmfdb.utils.search_columns import SearchColumns, MathCol, LinkCol, ProcessedCol
 from lmfdb.number_fields.web_number_field import field_pretty, nf_display_knowl
 from lmfdb.hilbert_modular_forms import hmf_page
+from lmfdb.hilbert_modular_forms.hmf_downloads import newform_magma, newform_sage
+from lmfdb.api import datapage
+from lmfdb.lfunctions.LfunctionDatabase import get_lfunction_by_url, get_instances_by_Lhash_and_trace_hash
+from lmfdb.utils import names_and_urls
 
 SPACE_TABLE = "hmf_newspaces_test"
 FORM_TABLE = "hmf_newforms_test"
@@ -44,6 +48,15 @@ def url_space(label):
     if orbit is None:
         return url_for("hmf.hmf_space", field=field, level=level, weight=weight, char=char)
     return url_for("hmf.hmf_newform", field=field, level=level, weight=weight, char=char, orbit=orbit)
+
+
+def url_cmf(label):
+    level, weight, char, orbit = label.split(".")
+    return url_for("cmf.by_url_newform_label", level=level, weight=weight, char_orbit_label=char, hecke_orbit=orbit)
+
+
+def url_old_hmf(label):
+    return url_for("hmf.render_hmf_webpage", field_label=label.split("-")[0], label=label)
 
 
 def url_char_orbit(label):
@@ -176,7 +189,7 @@ def coefficient_field(poly):
 ###############################################################################
 
 space_columns = SearchColumns([
-    LinkCol("label", "mf.hilbert.label", "Label", url_space, align="left"),
+    LinkCol("label", "mf.hilbert.newspace", "Label", url_space, align="left"),
     ProcessedCol("field_label", "nf", "Field", field_knowl, align="center"),
     ProcessedCol("level_label", "mf.hilbert.level_norm", "Level", lambda x: x, align="center"),
     ProcessedCol("weight", "mf.hilbert.weight_vector", "Weight", weight_tex, align="center"),
@@ -296,7 +309,7 @@ def traces_tex(traces, n=6):
 
 
 newform_columns = SearchColumns([
-    LinkCol("label", "mf.hilbert.label", "Label", url_space, align="left"),
+    LinkCol("label", "mf.hilbert.newform", "Label", url_space, align="left"),
     ProcessedCol("field_label", "nf", "Field", field_knowl, align="center"),
     ProcessedCol("level_label", "mf.hilbert.level_norm", "Level", lambda x: x, align="center"),
     ProcessedCol("weight", "mf.hilbert.weight_vector", "Weight", weight_tex, align="center"),
@@ -304,10 +317,13 @@ newform_columns = SearchColumns([
                  lambda c: '<a href="%s">%s</a>' % (url_char_orbit(c), c), align="center"),
     MathCol("dim", "mf.hilbert.dimension", "Dim"),
     ProcessedCol("field_poly", "mf.hilbert.coefficient_field", "Coefficient field", coefficient_field, align="center"),
-    ProcessedCol("is_galois_invariant", "mf.hilbert.base_change", "Galois-invariant traces",
+    ProcessedCol("is_galois_invariant", "mf.hilbert.galois_invariant", "Galois-invariant traces",
                  lambda b: {True: "&#x2713;", False: ""}.get(b, "n/a"), align="center"),
-    ProcessedCol("fricke_sign", "cmf.fricke", "Fricke sign",
+    ProcessedCol("fricke_sign", "mf.hilbert.fricke", "Fricke sign",
                  lambda s: r"\(%s\)" % ("+" if s > 0 else "-") if isinstance(s, int) else "", align="center"),
+    ProcessedCol("is_cm", "mf.cm", "CM", lambda b: "&#x2713;" if b is True else "", align="center", default=False),
+    ProcessedCol("is_base_change", "mf.hilbert.base_change_test", "Base change",
+                 lambda b: {True: "&#x2713;", False: ""}.get(b, "?"), align="center", default=False),
     ProcessedCol("traces", "mf.hilbert.trace", "Traces of \\(a_\\mathfrak{p}\\) at the first primes", traces_tex, align="left"),
 ])
 
@@ -333,13 +349,15 @@ class NewformSearchArray(SearchArray):
                       example="1", example_span="1 or 1-4")
         cfield = TextBox(name="coefficient_field", label="Coefficient field", knowl="mf.hilbert.coefficient_field",
                          example="Q", example_span="Q or 2.0.40.1")
-        galinv = YesNoBox(name="is_galois_invariant", label="Galois-invariant traces", knowl="mf.hilbert.base_change")
-        fricke = SelectBox(name="fricke_sign", label="Fricke sign", knowl="cmf.fricke",
+        galinv = YesNoBox(name="is_galois_invariant", label="Galois-invariant traces", knowl="mf.hilbert.galois_invariant")
+        fricke = SelectBox(name="fricke_sign", label="Fricke sign", knowl="mf.hilbert.fricke",
                            options=[("", ""), ("1", "+1"), ("-1", "-1")])
+        cm = YesNoBox(name="is_cm", label="CM", knowl="mf.cm")
+        bc = YesNoBox(name="is_base_change", label="Base change", knowl="mf.hilbert.base_change_test")
         count = CountBox()
         cusp = cuspidal_box()
-        self.browse_array = [[field, level], [weight, order], [dim, cfield], [galinv, fricke], [cusp], [count]]
-        self.refine_array = [[field, level, weight, order], [dim, cfield, galinv, fricke, cusp]]
+        self.browse_array = [[field, level], [weight, order], [dim, cfield], [galinv, fricke], [cm, bc], [cusp], [count]]
+        self.refine_array = [[field, level, weight, order, cusp], [dim, cfield, galinv, fricke], [cm, bc]]
 
 
 @search_wrap(
@@ -355,6 +373,8 @@ def newform_search(info, query):
     parse_common(info, query)
     parse_ints(info, query, "dim")
     parse_bool(info, query, "is_galois_invariant")
+    parse_bool(info, query, "is_cm")
+    parse_bool(info, query, "is_base_change")
     if info.get("fricke_sign") in ("1", "-1"):
         query["fricke_sign"] = int(info["fricke_sign"])
     if info.get("coefficient_field"):
@@ -442,6 +462,29 @@ def hmf_space(field, level, weight, char):
                            learnmore=[])
 
 
+@hmf_page.route("/<field>/<level>/<weight>/<char>/<orbit>/download/<download_type>")
+def hmf_newform_download(field, level, weight, char, orbit, download_type):
+    label = "%s-%s-%s-%s-%s" % (field, level, weight, char, orbit)
+    f = db[FORM_TABLE].lookup(label)
+    if f is None or download_type not in ("magma", "sage"):
+        abort(404)
+    h = db[HECKE_TABLE].lookup(label)
+    text = (newform_magma if download_type == "magma" else newform_sage)(f, h)
+    response = make_response(text)
+    response.headers["Content-type"] = "text/plain"
+    return response
+
+
+@hmf_page.route("/newform_data/<label>")
+def hmf_newform_data(label):
+    if not SPACE_RE.match(label) or db[FORM_TABLE].lookup(label, "label") is None:
+        abort(404, "No newform with label %s in the database" % label)
+    slabel = label.rsplit("-", 1)[0]
+    return datapage([label, label, slabel], [FORM_TABLE, HECKE_TABLE, SPACE_TABLE],
+                    title="Hilbert newform data - %s" % label,
+                    bread=bread([(label, url_space(label)), ("Data", " ")]))
+
+
 @hmf_page.route("/<field>/<level>/<weight>/<char>/<orbit>/")
 def hmf_newform(field, level, weight, char, orbit):
     slabel = "%s-%s-%s-%s" % (field, level, weight, char)
@@ -465,6 +508,12 @@ def hmf_newform(field, level, weight, char, orbit):
             "field_poly": poly_tex(db.nf_fields.lookup(field, projection="coeffs"), var="w")}
     if eis:
         info["eta_url"], info["psi_url"] = url_char_orbit(f["eis_eta_orbit"]), url_char_orbit(f["eis_psi_orbit"])
+    info["self_twists"] = [(c, url_char_orbit(c)) for c in f.get("self_twists") or []]
+    bcs = f.get("base_change") or []
+    if any(t is None for _, t in bcs):
+        # f is itself a base change: its twists that are base changes add nothing
+        bcs = [(g, t) for g, t in bcs if t is None]
+    info["base_change"] = [(g, url_cmf(g), t, t and url_char_orbit(t)) for g, t in bcs]
     properties = [("Label", label), ("Field", field_pretty(field)), ("Level", level),
                   ("Weight", weight_tex(f["weight"])), ("Character", f["char_orbit_label"]),
                   ("Type", "Eisenstein series" if eis else "cusp form"),
@@ -472,11 +521,30 @@ def hmf_newform(field, level, weight, char, orbit):
                   ("Galois-invariant traces", {True: "yes", False: "no", None: "n/a"}[f["is_galois_invariant"]])]
     if f.get("fricke_sign") is not None:
         properties.append(("Fricke sign", r"\(%s1\)" % ("+" if f["fricke_sign"] > 0 else "-")))
+    if not eis:
+        yesno = {True: "yes", False: "no", None: "not determined"}
+        properties += [("CM", yesno[f.get("is_cm")]), ("Base change", yesno[f.get("is_base_change")])]
     friends = [("Newspace %s" % slabel, url_space(slabel)),
                ("Character %s" % f["char_orbit_label"], url_char_orbit(f["char_orbit_label"]))]
+    friends += [("Modular form %s" % g, url) for g, url, _, _ in info["base_change"]]
+    if f.get("lmfdb_label"):
+        old = url_old_hmf(f["lmfdb_label"])
+        friends.append(("Hilbert newform %s" % f["lmfdb_label"], old))
+        # the L-function and the objects sharing it (elliptic curves, ...) via the existing page,
+        # as that page finds them
+        Lfun = get_lfunction_by_url(old.lstrip("/"))
+        if Lfun:
+            instances = get_instances_by_Lhash_and_trace_hash(Lfun["Lhash"], Lfun["degree"], Lfun["trace_hash"])
+            friends += names_and_urls(instances, exclude={old.lstrip("/")})
+            friends.append(("L-function", url_for("l_functions.l_function_hmf_page", field=field,
+                                                  label=f["lmfdb_label"], character="0", number="0")))
+    dl = lambda t: url_for("hmf.hmf_newform_download", field=field, level=level, weight=weight, char=char,
+                           orbit=orbit, download_type=t)
+    downloads = [("Newform to Magma", dl("magma")), ("Eigenvalues to Sage", dl("sage")),
+                 ("Underlying data", url_for("hmf.hmf_newform_data", label=label))]
     return render_template("hmf_newform_page.html", info=info,
                            title="Hilbert %s newform %s" % ("Eisenstein" if eis else "cusp", label),
-                           properties=properties, friends=friends,
+                           properties=properties, friends=friends, downloads=downloads,
                            bread=bread([(field, url_for("hmf.hmf_spaces_index", field_label=field)),
                                         (level, url_for("hmf.hmf_level", field=field, level=level)),
                                         (weight, " "), (char, url_space(slabel)), (orbit, " ")]),

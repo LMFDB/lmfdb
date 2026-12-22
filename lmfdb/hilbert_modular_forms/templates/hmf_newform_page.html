@@ -2,7 +2,7 @@
 
 {% block content %}
 
-<h2> {% if info.eis %}Eisenstein newform{% else %}Newform{% endif %} </h2>
+<h2> {% if info.eis %}{{ KNOWL('mf.hilbert.eisenstein', 'Eisenstein newform') }}{% else %}{{ KNOWL('mf.hilbert.newform', 'Newform') }}{% endif %} </h2>
 {% if info.eis %}
 <p>This is the Eisenstein series \(E_k(\eta, \psi)\) of parallel weight \(k = {{ info.f.weight[0] }}\) attached to the primitive
 characters \(\eta\) in <a href="{{ info.eta_url }}">{{ info.f.eis_eta_orbit }}</a> and \(\psi\) in <a href="{{ info.psi_url }}">{{ info.f.eis_psi_orbit }}</a>,
@@ -18,17 +18,29 @@ The orbit consists of the conjugates of \((\eta, \psi)\). Constant terms at the 
   <tr><td>Character:</td><td><a href="{{ info.char_url }}">{{ info.f.char_orbit_label }}</a></td></tr>
   <tr><td>Newspace:</td><td><a href="{{ info.space_url }}">{{ info.f.space_label }}</a></td></tr>
   <tr><td>Dimension:</td><td>\({{ info.f.dim }}\)</td></tr>
-  <tr><td>Coefficient field:</td><td>{{ info.coeff_field | safe }}</td></tr>
+  <tr><td>{{ KNOWL('mf.hilbert.coefficient_field', 'Coefficient field') }}:</td><td>{{ info.coeff_field | safe }}</td></tr>
   {% if info.f.field_poly|length > 2 %}
   <tr><td>Generator:</td><td>\(\beta\), a root of \({{ info.beta_poly }}\)</td></tr>
   {% endif %}
+  {% if not info.eis %}
+  <tr><td>{{ KNOWL('mf.cm', 'Complex multiplication') }}:</td><td>{% if info.f.is_cm %}yes{% elif info.f.is_cm is none %}not determined{% else %}no{% endif %}</td></tr>
+  {% if info.self_twists %}
+  <tr><td>{{ KNOWL('mf.hilbert.self_twist', 'Self-twists') }}:</td><td>{% for c, u in info.self_twists %}<a href="{{u}}">{{c}}</a>{% if not loop.last %}, {% endif %}{% endfor %}</td></tr>
+  {% endif %}
+  <tr><td>{{ KNOWL('mf.hilbert.base_change_test', 'Base change') }}:</td><td>
+    {% if info.base_change %}
+      {% for g, u, t, tu in info.base_change %}{% if t %}twist by <a href="{{tu}}">{{t}}</a> of the {% endif %}base change of <a href="{{u}}">{{g}}</a>{% if not loop.last %}; {% endif %}{% endfor %}
+    {% elif info.f.is_base_change is sameas false %}no
+    {% else %}not determined{% endif %}
+  </td></tr>
+  {% endif %}
   {% if info.f.is_galois_invariant is not none %}
-  <tr><td>Galois-invariant traces:</td><td>{% if info.f.is_galois_invariant %}yes: the traces at conjugate primes agree, as they must for a base change from \(\Q\){% else %}no, so this is not a base change from \(\Q\){% endif %}</td></tr>
+  <tr><td>{{ KNOWL('mf.hilbert.galois_invariant', 'Galois-invariant traces') }}:</td><td>{% if info.f.is_galois_invariant %}yes: the traces at conjugate primes agree, as they must for a base change from \(\Q\){% else %}no, so this is not a base change from \(\Q\){% endif %}</td></tr>
   {% endif %}
 </table>
 
 {% if info.al %}
-<h2> Atkin&ndash;Lehner eigenvalues </h2>
+<h2> {{ KNOWL('mf.hilbert.atkin_lehner', 'Atkin&ndash;Lehner eigenvalues') }} </h2>
 <p>For each prime \(\mathfrak{p}\) dividing the level, the eigenvalue of the Atkin&ndash;Lehner operator \(W_\mathfrak{q}\),
 where \(\mathfrak{q}\) is the exact power of \(\mathfrak{p}\) dividing the level, normalized by \(\mathrm{N}(\mathfrak{q})^{(k_0-2)/2}\).
 It is \(\pm 1\) when \(\mathfrak{q}\) is principal; otherwise its square can be \(-1\), and it is given in the coefficient field.
@@ -44,7 +56,7 @@ It is \(\pm 1\) when \(\mathfrak{q}\) is principal; otherwise its square can be 
 {% endif %}
 
 {% if info.qexp %}
-<h2> \(q\)-expansion </h2>
+<h2> {{ KNOWL('mf.hilbert.q_expansion_conventions', '\\(q\\)-expansion') }} </h2>
 <p>The form has one component \(f_\mathfrak{b}\) for each narrow ideal class, indexed by the least ideal \(\mathfrak{b}\) of the class.
 The coefficient \(a_\mathfrak{n}\) of an ideal \(\mathfrak{n}\) appears in the component \(\mathfrak{b}\) for which \(\mathfrak{n}\mathfrak{b}\mathfrak{d}^{-1}\) is narrowly principal,
 as the coefficient of \(q^\nu\), where \(\nu\) is the totally positive generator of \(\mathfrak{n}\mathfrak{b}\mathfrak{d}^{-1}\) in the fundamental domain for the totally positive units;
@@ -65,7 +77,7 @@ Coefficients are stored for the ideals of norm up to \({{ info.qexp.bound }}\).<
 {% endfor %}
 {% endif %}
 
-<h2> Hecke eigenvalues </h2>
+<h2> {{ KNOWL('mf.hilbert.eigenvalue', 'Hecke eigenvalues') }} </h2>
 <table class="ntdata">
   <thead><tr><th>Prime</th><th>\(a_\mathfrak{p}\)</th>{% if info.f.field_poly|length > 2 %}<th>Trace</th>{% endif %}</tr></thead>
   <tbody>

@@ -1,6 +1,8 @@
 # Tests for the Hilbert modular form space and newform pages (proof of concept:
 # Q(sqrt5), tables hmf_newspaces_test, hmf_newforms_test, hmf_hecke_nf_test).
 
+import re
+
 from lmfdb.tests import LmfdbTest
 
 BASE = "/ModularForm/GL2/TotallyReal/"
@@ -86,7 +88,8 @@ class HMFSpacesTest(LmfdbTest):
         assert "Eisenstein series" in t
         assert "2.2.5.1-9.1-2.2-E-a" in t
         t = self.text(BASE + "2.2.5.1/9.1/2.2/E-a/")
-        assert "Space of Hilbert Eisenstein series" in t
+        # the heading has knowl links once the knowls exist
+        assert re.search(r"<h2>[^<]*(<a[^>]*>)?\s*Space(</a>)?\s+of Hilbert\s+(<a[^>]*>)?\s*Eisenstein series", t)
         assert r'\(2\)</td><td class="center">\(0\)</td><td class="center">\(2\)' in t
         assert "2.2.5.1-9.1-2.2-a" in t  # the cusp space as a friend
 
@@ -105,10 +108,43 @@ class HMFSpacesTest(LmfdbTest):
         assert "of 972 matches" in self.text(Q5 + "&is_cuspidal=any")
         assert "of 350 matches" in self.text(BASE + "spaces/?field_label=2.2.12.1&is_cuspidal=no")
 
+    def test_base_change(self):
+        # base change of 15.2.a.a (and of its twist 75.2.a.b by chi_5), matched with the existing page,
+        # whose L-function brings in the elliptic curve
+        t = self.text(BASE + "2.2.5.1/45.1/2.2/a/a/")
+        assert "base change of <a href=\"/ModularForm/GL2/Q/holomorphic/15/2/a/a/\">15.2.a.a</a>" in t
+        assert "/ModularForm/GL2/TotallyReal/2.2.5.1/holomorphic/2.2.5.1-45.1-a" in t
+        assert 'href="/EllipticCurve/2.2.5.1/45.1/a"' in t
+        # and the existing page links back
+        assert "2.2.5.1-45.1-2.2-a-a" in self.text(BASE + "2.2.5.1/holomorphic/2.2.5.1-45.1-a")
+        # a twist of a base change that is not one itself
+        t = self.text(BASE + "2.2.5.1/256.1/2.2/a/b/")
+        assert "of the base change of" in t
+
+    def test_cm(self):
+        t = self.text(BASE + "2.2.5.1/81.1/2.2/a/a/")
+        assert 'href="/Character/Hecke/2.2.5.1/9.1/b"' in t
+        assert "of 96 matches" in self.text(BASE + "newforms/?field_label=2.2.40.1&is_cm=yes")
+        assert "of 86 matches" in self.text(BASE + "newforms/?field_label=2.2.5.1&is_base_change=yes")
+
+    def test_downloads(self):
+        t = self.text(BASE + "2.2.5.1/49.1/3.3/b/c/download/magma")
+        for x in ["NN := ideal<ZF", "HilbertCuspForms(F, NN, chi, k)", "function make_newform()", "heckeEigenvalues"]:
+            assert x in t
+        t = self.text(BASE + "2.2.5.1/31.1/2.2/a/a/download/sage")
+        assert "AL_eigenvalues[ZF.ideal(" in t and "hecke_eigenvalues = dict(" in t
+        t = self.text(BASE + "2.2.12.1/1.1/2.2/E-a/a/download/magma")
+        assert "EisensteinSeries(" in t and "eta :=" in t
+        self.text(BASE + "2.2.5.1/31.1/2.2/a/a/download/pdf", status=404)
+
+    def test_data_page(self):
+        t = self.text(BASE + "newform_data/2.2.5.1-31.1-2.2-a-a")
+        assert "hmf_hecke_nf_test" in t
+
     def test_space_search(self):
-        t = self.text(BASE + "spaces/?weight=3,3&char_order=2")
+        t = self.text(BASE + "spaces/?field_label=2.2.5.1&weight=3,3&char_order=2")
         assert "2.2.5.1-9.1-3.3-b" in t
-        t = self.text(BASE + "spaces/?level_norm=31")
+        t = self.text(BASE + "spaces/?field_label=2.2.5.1&level_norm=31")
         assert "2.2.5.1-31.1-2.2-a" in t
 
     def test_newform_search(self):

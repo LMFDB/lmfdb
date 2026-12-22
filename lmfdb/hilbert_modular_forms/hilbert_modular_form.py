@@ -438,6 +438,13 @@ def render_hmf_webpage(**args):
             else:
                 info['friends'] += [('Isogeny class ' + info['label'], url_for("ecnf.show_ecnf_isoclass", nf=lab[0], conductor_label=lab[1], class_label=lab[2]))]
 
+    # the same newform in the proof-of-concept tables, labelled with its character and weight
+    from lmfdb.hilbert_modular_forms.hmf_spaces import FORM_TABLE, url_space
+    if FORM_TABLE in db.tablenames:
+        new = db[FORM_TABLE].lucky({"lmfdb_label": info['label']}, "label")
+        if new:
+            info['friends'] += [('Hilbert newform ' + new, url_space(new))]
+
     bread = get_bread(data["label"])
     t = "Hilbert cusp form %s" % info['label']
 

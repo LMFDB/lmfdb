@@ -56,6 +56,18 @@ from hecke_chars import field_from_label, ideal_divisors, NPRIMES
 from lmfdb.nfutils.psort import primes_iter, prime_label, ideal_label
 
 
+POLREDABS_MAX = 16   # polredabs up to this degree, polredbest above it, as in the classical tables
+
+
+def reduce_poly(pol, dim):
+    """A defining polynomial of the coefficient field, and whether it is polredabs-reduced."""
+    if dim == 1:
+        return pol, True
+    if dim <= POLREDABS_MAX:
+        return pari(pol).polredabs(), True
+    return pari(pol).polredbest(), False
+
+
 def char_orbit_label(orbits_by_group, field_label, level_label, order, exps):
     """The label of the character orbit with these values at the display primes."""
     for o in orbits_by_group["%s-%s" % (field_label, level_label)]:
@@ -240,7 +252,7 @@ def main(field_label, char_file, outdir, export_files):
             poly = [int(QQ(c)) for c in f["poly"]]
             x = PolynomialRing(QQ, "x").gen()
             pol = sum(c * x**j for j, c in enumerate(poly))
-            red = pari(pol).polredabs() if f["dim"] > 1 else pol
+            red, reduced = reduce_poly(pol, f["dim"])
             signs, aleig = None, None
             akey = (r["level_label"], tuple(weight))
             if co["is_trivial"] and akey in al:
@@ -275,6 +287,7 @@ def main(field_label, char_file, outdir, export_files):
                 "orbit_index": i + 1,
                 "dim": f["dim"],
                 "field_poly": [int(c) for c in PolynomialRing(QQ, "x")(red).list()],
+                "field_poly_is_reduced": reduced,
                 "hecke_primes": hp,
                 "traces": f["itraces"],
                 "is_galois_invariant": galois_inv,
@@ -339,7 +352,7 @@ def main(field_label, char_file, outdir, export_files):
             poly = [int(QQ(c)) for c in f["poly"]]
             x = PolynomialRing(QQ, "x").gen()
             pol = sum(c * x**j for j, c in enumerate(poly))
-            red = pari(pol).polredabs() if f["dim"] > 1 else pol
+            red, reduced = reduce_poly(pol, f["dim"])
             eta, psi = [char_orbit_label(orbits_by_group, field_label, c["modulus_label"], c["order"], c["exps"])
                         for c in (f["eta"], f["psi"])]
             forms.append({
@@ -348,6 +361,7 @@ def main(field_label, char_file, outdir, export_files):
                 "char_orbit_label": co["label"], "char_order": co["order"], "is_cuspidal": False,
                 "orbit_index": i + 1, "dim": f["dim"],
                 "field_poly": [int(c) for c in PolynomialRing(QQ, "x")(red).list()],
+                "field_poly_is_reduced": reduced,
                 "hecke_primes": hp, "traces": f["itraces"],
                 "is_galois_invariant": all(tr[p] == tr[conj[p]] for p in hp if conj[p] in tr),
                 "atkin_lehner": None, "fricke_sign": None,

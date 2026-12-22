@@ -2,7 +2,7 @@
 
 {% block content %}
 
-<h2> Space of Hilbert {% if info.eis %}Eisenstein series{% else %}cusp forms{% endif %} </h2>
+<h2> {{ KNOWL('mf.hilbert.newspace', 'Space') }} of Hilbert {% if info.eis %}{{ KNOWL('mf.hilbert.eisenstein', 'Eisenstein series') }}{% else %}cusp forms{% endif %} </h2>
 <table>
   <tr><td>Field:</td><td>{{ info.field | safe }}</td></tr>
   <tr><td>Level:</td><td>{{ info.level | safe }} (ideal {{ info.S.level_label }}, norm \({{ info.S.level_norm }}\))</td></tr>
@@ -16,7 +16,7 @@
   <tbody><tr><td class="center">\({{info.S.eis_dim if info.eis else info.S.cusp_dim}}\)</td><td class="center">\({{info.S.new_dim}}\)</td><td class="center">\({{info.S.old_dim}}\)</td></tr></tbody>
 </table>
 
-<h2> Newforms </h2>
+<h2> {{ KNOWL('mf.hilbert.newform', 'Newforms') }} </h2>
 {% if info.forms %}
 <table class="ntdata">
   <thead><tr>

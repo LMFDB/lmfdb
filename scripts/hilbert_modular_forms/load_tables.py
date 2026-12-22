@@ -58,6 +58,12 @@ FORM_COLS = [
     ("is_cuspidal", "boolean", "whether this is a cusp form (true) or an Eisenstein series (false)"),
     ("eis_eta_orbit", "text", "for an Eisenstein newform E_k(eta, psi): the orbit label of the primitive character eta"),
     ("eis_psi_orbit", "text", "for an Eisenstein newform E_k(eta, psi): the orbit label of the primitive character psi"),
+    ("field_poly_is_reduced", "boolean", "whether field_poly is the polredabs-reduced polynomial (degree at most 16); above that it is reduced with polredbest only"),
+    ("lmfdb_label", "text", "label of the same newform in hmf_forms (parallel weight 2, trivial character), if there is one"),
+    ("self_twists", "jsonb", "orbit labels of the primitive quadratic Hecke characters chi with f (x) chi = f (checked at the first primes); null for Eisenstein series"),
+    ("is_cm", "boolean", "whether one of the self-twists is odd at every real place, so that f has CM by the extension it cuts out"),
+    ("base_change", "jsonb", "pairs [classical newform label, twist]: f (x) twist is the base change of the classical newform, twist being null or the orbit label of a primitive quadratic character; checked on traces"),
+    ("is_base_change", "boolean", "true if f is the base change of a classical newform; false if the weight is not parallel or the traces at conjugate primes differ; null if not determined"),
     ("atkin_lehner", "jsonb", "for trivial character: pairs [prime label, sign] for the primes dividing the level, the sign being the eigenvalue of the Atkin-Lehner operator W_q (q the exact power of the prime dividing the level, normalized by Nm(q)^((k0-2)/2)) when it is +-1, and null when it is not rational (see hmf_hecke_nf.al_eigenvalues); null for nontrivial character"),
     ("fricke_sign", "smallint", "product of the Atkin-Lehner signs (eigenvalue of the Fricke involution) when they are all +-1; null otherwise"),
 ]
