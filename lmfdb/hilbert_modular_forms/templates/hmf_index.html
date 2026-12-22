@@ -16,6 +16,13 @@ level, weight and the Galois orbit of the character, and each splits into
 are included as well.
 </p>
 
+<h2> Find a specific field, level, space or newform by {{ KNOWL('mf.hilbert.labels', 'label') }} </h2>
+<form action="{{ url_for('.hmf_spaces_index') }}" method="get">
+  <input type="text" name="jump" size="40" placeholder="2.2.5.1-31.1-2.2-a-a" value="">
+  <button type="submit">Go</button>
+  <br><span class="formexample">e.g. 2.2.5.1, 2.2.5.1-31.1, 2.2.5.1-31.1-2.2-a, 2.2.5.1-31.1-2.2-a-a, or 2.2.5.1-31.1-a in the previous data</span>
+</form>
+
 <h2> Browse {{ KNOWL('mf.hilbert.newform', 'newforms') }} </h2>
 
 <table class="browse">

@@ -50,6 +50,29 @@ class HMFSpacesTest(LmfdbTest):
         assert "field_label=2.2.5.1&amp;weight=2,2" in t
         assert t.index(r"\Q(\sqrt{5})") < t.index(r"\Q(\sqrt{3})") < t.index(r"\Q(\sqrt{10})")
 
+    def test_space_decompositions(self):
+        t = self.text(BASE + "2.2.5.1/100.1/4.4/a/")
+        # the old space as a sum of new spaces at lower levels, with multiplicities d(N/M)
+        assert "Decomposition of the old subspace" in t
+        for lab, m in [("2.2.5.1-4.1-4.4-a", 3), ("2.2.5.1-5.1-4.4-a", 4), ("2.2.5.1-20.1-4.4-a", 2),
+                       ("2.2.5.1-25.1-4.4-a", 2)]:
+            assert re.search(re.escape(lab) + r"</a>\\\(\^\{\\oplus %d \}" % m, t), lab
+        assert "not in the database yet" not in t
+        # trace form row: the space traces at the first primes
+        assert "Trace form" in t
+        # Eisenstein spaces: the old part comes from E-spaces
+        t = self.text(BASE + "2.2.5.1/124.1/2.2/E-a/")
+        assert "2.2.5.1-1.1-2.2-E-a</a>" in t and r"E_k^{\mathrm{old}}" in t
+
+    def test_jump(self):
+        for label, target in [("2.2.5.1", BASE + "2.2.5.1/"), ("2.2.5.1-31.1", BASE + "2.2.5.1/31.1/"),
+                              ("2.2.5.1-31.1-2.2-a", BASE + "2.2.5.1/31.1/2.2/a/"),
+                              ("2.2.5.1-31.1-2.2-a-a", BASE + "2.2.5.1/31.1/2.2/a/a/"),
+                              ("2.2.5.1-31.1-a", BASE + "2.2.5.1/holomorphic/2.2.5.1-31.1-a")]:
+            r = self.tc.get(BASE + "spaces/?jump=" + label)
+            assert r.status_code == 302 and r.headers["Location"].endswith(target), label
+        assert 'name="jump"' in self.text(BASE)
+
     def test_random(self):
         for r in ["random_newform/", "random_space/"]:
             assert self.tc.get(BASE + r).status_code == 307

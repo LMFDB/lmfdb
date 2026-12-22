@@ -31,12 +31,15 @@ from lmfdb.lfunctions.LfunctionDatabase import get_lfunction_by_url, get_instanc
 from lmfdb.utils import names_and_urls, comma, display_knowl
 from lmfdb.utils.display_stats import StatsDisplay, proportioners, totaler
 from sage.misc.lazy_attribute import lazy_attribute
+from sage.all import NumberField, PolynomialRing, QQ, cached_function
+from lmfdb.nfutils.psort import ideal_from_label, ideal_label
 
 SPACE_TABLE = "hmf_newspaces_test"
 FORM_TABLE = "hmf_newforms_test"
 HECKE_TABLE = "hmf_hecke_nf_test"
 CHAR_GROUP_TABLE = "char_hecke_groups_test"
 QEXP_TABLE = "hmf_qexp_fields_test"
+ORBIT_TABLE = "char_hecke_orbits_test"
 
 NSHOW = 12   # number of a_p shown in tables
 NQEXP = 20   # number of terms of each component of the q-expansion shown
@@ -284,12 +287,25 @@ class SpaceSearchArray(SearchArray):
         self.refine_array = [[field, level, weight], [order, dim, cusp]]
 
 
+FIELD_RE = re.compile(r"^\d+\.\d+\.\d+\.\d+$")
+LEVEL_RE = re.compile(r"^(\d+\.\d+\.\d+\.\d+)-(\d+\.\d+)$")
+OLD_LABEL_RE = re.compile(r"^\d+\.\d+\.\d+\.\d+-\d+\.\d+-[a-z]+$")
+
+
 def space_jump(info):
+    """Jump to a field, a level, a space, a newform, or a form of the previous data, by its label."""
     label = info.get("jump", "").strip()
     if SPACE_RE.match(label):
         return redirect(url_space(label))
-    flash_error("%s is not a valid space or newform label", label)
-    return redirect(url_for("hmf.hmf_spaces_index"))
+    if FIELD_RE.match(label):
+        return redirect(url_for("hmf.hmf_field", field=label))
+    m = LEVEL_RE.match(label)
+    if m:
+        return redirect(url_for("hmf.hmf_level", field=m.group(1), level=m.group(2)))
+    if OLD_LABEL_RE.match(label):
+        return redirect(url_old_hmf(label))
+    flash_error("%s is not a valid field, level, space or newform label", label)
+    return redirect(url_for("hmf.hilbert_modular_form_render_webpage"))
 
 
 @search_wrap(
@@ -730,6 +746,46 @@ def hmf_level(field, level):
                            learnmore=learnmore_list())
 
 
+@cached_function
+def nf_from_label(field):
+    coeffs = db.nf_fields.lookup(field, projection="coeffs")
+    return NumberField(PolynomialRing(QQ, "w")(coeffs), "w")
+
+
+def ideal_divisors(N):
+    """The integral ideals dividing N, from its factorization."""
+    divs = [N.number_field().ideal(1)]
+    for P, e in N.factor():
+        divs = [D * P**i for D in divs for i in range(e + 1)]
+    return divs
+
+
+def old_decomposition(S):
+    """The old subspace of S as a sum over the new subspaces S' at the proper divisors M of the level,
+    with the character inducing the same primitive one, each with multiplicity the number of divisors
+    of N/M: a list of (S' label, new dim of S', multiplicity) with new dim > 0, sorted by level.
+    Three queries: the primitive character, its orbits at the divisors, and their spaces."""
+    field, eis = S["field_label"], not S.get("is_cuspidal", True)
+    K = nf_from_label(field)
+    N = ideal_from_label(K, S["level_label"])
+    divs = {ideal_label(M): M for M in ideal_divisors(N) if M != N}
+    prim = db[ORBIT_TABLE].lookup(S["char_orbit_label"], projection="primitive_orbit_label")
+    if prim is None:
+        return None
+    wt = ".".join(map(str, S["weight"]))
+    labels = {}
+    for r in db[ORBIT_TABLE].search({"field_label": field, "modulus_label": {"$in": list(divs)},
+                                     "primitive_orbit_label": prim}, ["modulus_label", "label"]):
+        lab = r["modulus_label"]   # M is divisible by the conductor
+        labels["%s-%s-%s-%s%s" % (field, lab, wt, "E-" if eis else "", r["label"].split("-")[-1])] = divs[lab]
+    out = []
+    for r in db[SPACE_TABLE].search({"label": {"$in": list(labels)}, "new_dim": {"$gt": 0}}, ["label", "new_dim"]):
+        M = labels[r["label"]]
+        out.append((r["label"], r["new_dim"], len(ideal_divisors(N / M)), M.norm()))
+    out.sort(key=lambda t: (t[3], t[0]))
+    return [t[:3] for t in out]
+
+
 @hmf_page.route("/<field>/<level>/<weight>/<char>/")
 def hmf_space(field, level, weight, char):
     label = "%s-%s-%s-%s" % (field, level, weight, char)
@@ -746,7 +802,12 @@ def hmf_space(field, level, weight, char):
             f["eta_url"], f["psi_url"] = url_char_orbit(f["eis_eta_orbit"]), url_char_orbit(f["eis_psi_orbit"])
     info = {"S": S, "eis": eis, "forms": forms, "field": field_knowl(field), "level": level_tex(field, level),
             "weight": weight_tex(S["weight"]), "char_url": url_char_orbit(S["char_orbit_label"]),
-            "primes": S["hecke_primes"][:NSHOW]}
+            "primes": S["hecke_primes"][:NSHOW], "space_traces": (S.get("traces") or [])[:NSHOW]}
+    if S["old_dim"]:
+        old = old_decomposition(S)
+        if old is not None:
+            info["old"] = [(lab, url_space(lab), d, m) for lab, d, m in old]
+            info["old_complete"] = sum(d * m for _, _, d, m in info["old"]) == S["old_dim"]
     properties = [("Label", label), ("Field", field_pretty(field)), ("Level", level),
                   ("Weight", weight_tex(S["weight"])), ("Character", S["char_orbit_label"]),
                   ("Character order", str(S["char_order"])),
