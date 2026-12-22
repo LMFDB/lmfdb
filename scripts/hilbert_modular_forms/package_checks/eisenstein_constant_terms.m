@@ -3,12 +3,12 @@
 // as eis_constant_terms.m uses them for the LMFDB.
 //
 // For each Eisenstein newform E_k(eta, psi) of the given level and weight with character of
-// order at most 2, and for two cusps alpha/gamma in every stratum gcd(c_A, N) = mm, it
+// order at most 2 (maxorder:=d for more), and for two cusps alpha/gamma in every stratum gcd(c_A, N) = mm, it
 // compares DK's formula with the constant term of F_bb |_k A, A = (alpha, -1/gamma; gamma, 0),
 // computed from the q-expansion at infinity by averaging over translations.
 //
 // Run from the root of a hilbertmodularforms checkout:
-//     magma -b fpol:="x^2-x-1" lev:="25.1" k:=2 [comp:=2] <this file>
+//     magma -b fpol:="x^2-x-1" lev:="25.1" k:=2 [comp:=2] [maxorder:=3] <this file>
 // comp picks the narrow class component (default 1).  Expected: every "diff" below 1e-16.
 // Checked (2026-12-22): Q(sqrt5) 5.1 k=3, 25.1 k=2 (all strata), 45.1 k=2,4 (stratum 1.1);
 // Q(sqrt3) 16.1 k=2 on both components; Q(sqrt10) 9.1 k=2 (quartic characters) on both components.
@@ -239,8 +239,9 @@ for mm in Divisors(N) do
   end for;
 end for;
 
+maxorder := assigned maxorder select StringToInteger(maxorder) else 2;
 for chi0 in Elements(H) do
-  if Order(chi0) gt 2 or not IsCompatibleWeight(chi0, [k, k]) then continue; end if;
+  if Order(chi0) gt maxorder or not IsCompatibleWeight(chi0, [k, k]) then continue; end if;
   Mk := HMFSpace(M, N, [k, k], chi0);
   for pr in EisensteinAdmissibleCharacterPairs(Mk) do
     eta, psi := Explode(pr);

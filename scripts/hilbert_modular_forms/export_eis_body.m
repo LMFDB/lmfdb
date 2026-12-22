@@ -24,6 +24,11 @@ minnorm := assigned minnorm select StringToInteger(minnorm) else 0;
 WTS := [StringToInteger(s) : s in Split(weights, ";")];
 qprec := assigned qprec select StringToInteger(qprec) else 0;
 NP := 50;
+// minorder:=a maxorder:=b export the characters of order a to b (default 1 to 2), one per
+// Galois orbit; order 3 or more needs hilbertmodularforms#609 (the definite method used the
+// conjugate character before it).
+minorder := assigned minorder select StringToInteger(minorder) else 1;
+maxorder := assigned maxorder select StringToInteger(maxorder) else 2;
 
 function Q2S(q) return Sprintf("\"%o\"", q); end function;
 function SeqS(s) return "[" cat Join([Sprint(x) : x in s], ",") cat "]"; end function;
@@ -67,8 +72,11 @@ for L in LEVELS do
   H := HeckeCharacterGroup(N, [1..Degree(F)]);
   for k in WTS do
     kk := [k : i in [1..Degree(F)]];
+    seen := [];
     for chi in Elements(H) do
-      if Order(chi) gt 2 or not IsCompatibleWeight(chi, kk) then continue; end if;
+      if Order(chi) lt minorder or Order(chi) gt maxorder or not IsCompatibleWeight(chi, kk) then continue; end if;
+      if chi in seen then continue; end if;   // one character per Galois orbit
+      seen cat:= [chi^a : a in [1..Order(chi)] | Gcd(a, Order(chi)) eq 1];
       t0 := Cputime();
       Mk := HMFSpace(MQ, N, kk, chi);
       edim := EisensteinDimension(Mk);
