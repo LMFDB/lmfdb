@@ -26,6 +26,28 @@ class HMFSpacesTest(LmfdbTest):
         assert r"\sqrt{2}" in self.text(BASE + "old/")
         assert "2.2.5.1-31.1-a" in self.text(BASE + "?field_label=2.2.5.1")
 
+    def test_learnmore(self):
+        for page, title in [("Source", "Source of Hilbert modular form data"),
+                            ("Completeness", "Completeness of Hilbert modular form data"),
+                            ("Reliability", "Reliability of Hilbert modular form data"),
+                            ("Labels", "Labels for Hilbert modular forms")]:
+            t = self.text(BASE + page)
+            assert title in t
+            assert 'href="%s%s"' % (BASE, page) not in t   # not in its own Learn more box
+        assert "level norm $\\le 295$" in self.text(BASE + "Completeness") or "295" in self.text(BASE + "Completeness")
+        # every page of the section links to them
+        t = self.text(BASE + "2.2.5.1/31.1/2.2/a/a/")
+        assert 'href="%sReliability"' % BASE in t
+        # the previous data keeps its own
+        for page in ["Source", "Completeness", "Reliability", "Labels", "stats"]:
+            self.text(BASE + "old/" + page)
+
+    def test_stats(self):
+        t = self.text(BASE + "stats")
+        assert "Distribution of" in t
+        assert "newforms" in t and "Eisenstein series" in t
+        assert 'href="%snewforms/?field_label=2.2.5.1' % BASE in t or "field_label=2.2.5.1" in t
+
     def test_random(self):
         for r in ["random_newform/", "random_space/"]:
             assert self.tc.get(BASE + r).status_code == 307

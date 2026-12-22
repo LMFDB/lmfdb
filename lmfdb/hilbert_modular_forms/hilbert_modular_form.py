@@ -563,7 +563,7 @@ def hmf_data(label):
     return datapage([label, label, field_label, field_label], ["hmf_forms", "hmf_hecke", "hmf_fields", "nf_fields"], title=title, bread=bread)
 
 #data quality pages
-@hmf_page.route("/Source")
+@hmf_page.route("/old/Source")
 def how_computed_page():
     t = 'Source and acknowledgments for Hilbert modular form data'
     bread = get_bread("Source")
@@ -572,20 +572,20 @@ def how_computed_page():
                                                'rcs.cite.mf.hilbert'],
                            title=t, bread=bread, learnmore=learnmore_list_remove('Source'))
 
-@hmf_page.route("/Completeness")
+@hmf_page.route("/old/Completeness")
 def completeness_page():
     t = 'Completeness of Hilbert modular form data'
     bread = get_bread("Completeness")
     return render_template("single.html", kid='rcs.cande.mf.hilbert',
                            title=t, bread=bread, learnmore=learnmore_list_remove('Completeness'))
-@hmf_page.route("/Reliability")
+@hmf_page.route("/old/Reliability")
 def reliability_page():
     t = 'Reliability of Hilbert modular form data'
     bread = get_bread("Reliability")
     return render_template("single.html", kid='rcs.rigor.mf.hilbert',
                            title=t, bread=bread, learnmore=learnmore_list_remove('Reliability'))
 
-@hmf_page.route("/Labels")
+@hmf_page.route("/old/Labels")
 def labels_page():
     t = 'Labels for Hilbert Modular forms'
     bread = get_bread("Labels")
@@ -598,7 +598,7 @@ def browse():
     bread = get_bread("Browse")
     return render_template("hmf_stats.html", info=HMFstats(), title=t, bread=bread, learnmore=learnmore_list())
 
-@hmf_page.route("/stats")
+@hmf_page.route("/old/stats")
 def statistics():
     title = r'Hilbert modular forms: statistics'
     bread = get_bread("Statistics")

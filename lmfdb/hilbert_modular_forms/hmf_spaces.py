@@ -28,7 +28,9 @@ from lmfdb.hilbert_modular_forms import hmf_page
 from lmfdb.hilbert_modular_forms.hmf_downloads import newform_magma, newform_sage
 from lmfdb.api import datapage
 from lmfdb.lfunctions.LfunctionDatabase import get_lfunction_by_url, get_instances_by_Lhash_and_trace_hash
-from lmfdb.utils import names_and_urls
+from lmfdb.utils import names_and_urls, comma, display_knowl
+from lmfdb.utils.display_stats import StatsDisplay, proportioners, totaler
+from sage.misc.lazy_attribute import lazy_attribute
 
 SPACE_TABLE = "hmf_newspaces_test"
 FORM_TABLE = "hmf_newforms_test"
@@ -337,7 +339,7 @@ def hmf_spaces_index():
     info["weights"] = sorted(spaces.distinct("weight"))
     info["norm_list"] = ["1-50", "51-100", "101-200", "201-300"]
     return render_template("hmf_spaces_index.html", info=info, title="Spaces of Hilbert cusp forms",
-                           bread=bread(), learnmore=[])
+                           bread=bread(), learnmore=learnmore_list())
 
 
 def coefficient_field_poly(s):
@@ -448,7 +450,7 @@ def hmf_newforms_index():
     info["norm_list"] = ["1-50", "51-100", "101-200", "201-300"]
     info["dim_list"] = ["1", "2", "3-4", "5-8", "9-"]
     return render_template("hmf_newforms_index.html", info=info, title="Hilbert newforms",
-                           bread=bread_newforms(), learnmore=[])
+                           bread=bread_newforms(), learnmore=learnmore_list())
 
 
 ###############################################################################
@@ -490,10 +492,143 @@ def landing_page():
         "characters of order up to %s." % tuple(
             "{:,}".format(n) for n in (ncusp + neis, ncusp, neis, spaces.count({"is_cuspidal": True}),
                                        len(fields), maxnorm, info["max_order"])))
+    info["summary"] += ' You can <a href="%s">browse further statistics</a>.' % url_for("hmf.hmf_statistics")
     info["old_count"] = "{:,}".format(db.hmf_forms.count())
     info["old_fields"] = "{:,}".format(db.hmf_fields.count())
     return render_template("hmf_index.html", info=info, title="Hilbert modular forms",
-                           bread=bread_base(), learnmore=[])
+                           bread=bread_base(), learnmore=learnmore_list())
+
+
+def learnmore_list(remove=None):
+    """The Learn more box of the section, without the entry whose title contains remove."""
+    lst = [("Source and acknowledgments", url_for("hmf.hmf_source")),
+           ("Completeness of the data", url_for("hmf.hmf_completeness")),
+           ("Reliability of the data", url_for("hmf.hmf_reliability")),
+           ("Hilbert modular form labels", url_for("hmf.hmf_labels"))]
+    return [t for t in lst if remove is None or remove not in t[0]]
+
+
+def weight_query(w):
+    return "weight=%s" % ",".join(map(str, w))
+
+
+class HMFSpaceStats(StatsDisplay):
+    """Statistics of the newform and newspace tables, as for classical modular forms."""
+    table = db[FORM_TABLE]
+    baseurl_func = ".hmf_newforms_index"
+    extent_knowl = None
+    buckets = {"level_norm": ["1-50", "51-100", "101-200", "201-300", "301-500", "501-1000"],
+               "dim": ["1", "2", "3", "4", "5-8", "9-16", "17-32", "33-64", "65-128"],
+               "num_forms": ["0", "1", "2", "3", "4", "5-8", "9-16", "17-32", "33-64"]}
+    knowls = {"field_label": "nf", "weight": "mf.hilbert.weight_vector", "level_norm": "mf.hilbert.level_norm",
+              "dim": "mf.hilbert.dimension", "char_order": "character.hecke", "is_cuspidal": "mf.hilbert.eisenstein",
+              "is_cm": "mf.cm", "is_base_change": "mf.hilbert.base_change_test", "fricke_sign": "mf.hilbert.fricke",
+              "num_forms": "mf.hilbert.newform"}
+    top_titles = {"field_label": "base fields", "level_norm": "level norms", "dim": "dimensions",
+                  "char_order": "character orders", "is_cuspidal": "cusp forms and Eisenstein series",
+                  "is_cm": "complex multiplication", "is_base_change": "base change",
+                  "fricke_sign": "Fricke signs", "num_forms": "numbers of newforms in a space"}
+    short_display = {"field_label": "field", "level_norm": "level norm", "char_order": "character order",
+                     "is_cuspidal": "type", "is_cm": "CM", "is_base_change": "base change",
+                     "fricke_sign": "Fricke sign", "num_forms": "newforms"}
+    yesno = {True: "yes", False: "no"}
+    formatters = {"field_label": field_pretty,
+                  "weight": lambda w: r"\((%s)\)" % ", ".join(map(str, w)),
+                  "is_cuspidal": lambda b: "cusp forms" if b else "Eisenstein series",
+                  "is_cm": lambda b: {True: "yes", False: "no"}.get(b, "unknown"),
+                  "is_base_change": lambda b: {True: "yes", False: "no"}.get(b, "unknown"),
+                  "fricke_sign": lambda x: "%+d" % x if x is not None else "not computed"}
+    query_formatters = {"weight": weight_query,
+                        "is_cuspidal": lambda b: "is_cuspidal=%s" % ("yes" if b else "no"),
+                        "is_cm": lambda b: "is_cm=%s" % ("yes" if b else "no"),
+                        "is_base_change": lambda b: "is_base_change=%s" % ("yes" if b else "no"),
+                        "fricke_sign": lambda x: "fricke_sign=%s" % x}
+    stat_list = [
+        {"cols": ["field_label", "weight"], "constraint": {"is_cuspidal": True},
+         "top_title": [("newforms", "mf.hilbert.newform"), ("by base field and weight", None)],
+         "proportioner": proportioners.per_col_total, "totaler": totaler()},
+        {"cols": ["level_norm", "field_label"], "constraint": {"is_cuspidal": True},
+         "top_title": [("newforms", "mf.hilbert.newform"), ("by level norm and base field", None)],
+         "proportioner": proportioners.per_col_total, "totaler": totaler()},
+        {"cols": ["dim", "weight"], "constraint": {"is_cuspidal": True},
+         "top_title": [("dimensions", "mf.hilbert.dimension"), ("of newforms by weight", None)],
+         "proportioner": proportioners.per_col_total, "totaler": totaler()},
+        {"cols": ["char_order", "field_label"], "constraint": {"is_cuspidal": True},
+         "top_title": [("character orders", "character.hecke"), ("of newforms by base field", None)],
+         "proportioner": proportioners.per_col_total, "totaler": totaler()},
+        {"cols": ["is_cuspidal", "field_label"], "url_extras": "",
+         "top_title": [("cusp forms", "mf.hilbert.newform"), ("and", None), ("Eisenstein series", "mf.hilbert.eisenstein"),
+                       ("by base field", None)],
+         "proportioner": proportioners.per_col_total, "totaler": totaler()},
+        {"cols": ["is_base_change", "field_label"], "constraint": {"is_cuspidal": True, "weight": [2, 2]},
+         "top_title": [("base change", "mf.hilbert.base_change_test"), ("in weight \\((2, 2)\\)", None)],
+         "url_extras": "weight=2,2&",
+         "proportioner": proportioners.per_col_total, "totaler": totaler()},
+        {"cols": "is_cm", "constraint": {"is_cuspidal": True},
+         "top_title": [("complex multiplication", "mf.cm"), ("among cusp forms", None)], "totaler": {}},
+        {"cols": "fricke_sign", "constraint": {"is_cuspidal": True, "char_order": 1},
+         "top_title": [("Fricke signs", "mf.hilbert.fricke"), ("of cusp forms with trivial character", None)],
+         "url_extras": "char_order=1&", "totaler": {}},
+        {"cols": "num_forms", "table": db[SPACE_TABLE], "constraint": {"is_cuspidal": True, "forms_computed": True},
+         "top_title": [("numbers of newforms", "mf.hilbert.newform"), (r"in \\(S_k(\\mathfrak{N}, \\chi)\\)", None)],
+         "baseurl_func": ".hmf_spaces_index", "totaler": {}},
+    ]
+
+    @lazy_attribute
+    def nforms(self):
+        return comma(db[FORM_TABLE].count({"is_cuspidal": True}))
+
+    @lazy_attribute
+    def neis(self):
+        return comma(db[FORM_TABLE].count({"is_cuspidal": False}))
+
+    @lazy_attribute
+    def nspaces(self):
+        return comma(db[SPACE_TABLE].count({"is_cuspidal": True}))
+
+    @lazy_attribute
+    def nfields(self):
+        return comma(len(db[SPACE_TABLE].distinct("field_label")))
+
+    @lazy_attribute
+    def summary(self):
+        return ("The database currently contains %s (%s of) %s of cusp forms in %s %s, and %s orbits of %s, "
+                "over %s totally real fields." % (
+                    self.nforms, "Galois orbits",
+                    display_knowl("mf.hilbert.newform", "newforms"), self.nspaces,
+                    display_knowl("mf.hilbert.newspace", "newspaces"), self.neis,
+                    display_knowl("mf.hilbert.eisenstein", "Eisenstein series"), self.nfields))
+
+
+@hmf_page.route("/stats")
+def hmf_statistics():
+    return render_template("display_stats.html", info=HMFSpaceStats(), title="Hilbert modular forms: statistics",
+                           bread=bread_base([("Statistics", " ")]), learnmore=learnmore_list())
+
+
+@hmf_page.route("/Source")
+def hmf_source():
+    return render_template("multi.html", kids=["rcs.source.hmf", "rcs.ack.hmf", "rcs.cite.hmf"],
+                           title="Source and acknowledgments for Hilbert modular form data",
+                           bread=bread_base([("Source", " ")]), learnmore=learnmore_list("Source"))
+
+
+@hmf_page.route("/Completeness")
+def hmf_completeness():
+    return render_template("single.html", kid="rcs.cande.hmf", title="Completeness of Hilbert modular form data",
+                           bread=bread_base([("Completeness", " ")]), learnmore=learnmore_list("Completeness"))
+
+
+@hmf_page.route("/Reliability")
+def hmf_reliability():
+    return render_template("single.html", kid="rcs.rigor.hmf", title="Reliability of Hilbert modular form data",
+                           bread=bread_base([("Reliability", " ")]), learnmore=learnmore_list("Reliability"))
+
+
+@hmf_page.route("/Labels")
+def hmf_labels():
+    return render_template("single.html", kid="mf.hilbert.labels", title="Labels for Hilbert modular forms",
+                           bread=bread_base([("Labels", " ")]), learnmore=learnmore_list("labels"))
 
 
 @hmf_page.route("/random_newform/")
@@ -563,7 +698,7 @@ def hmf_field(field):
                                                                        field_label=field)))
     return render_template("hmf_field_page.html", info=info,
                            title="Hilbert modular forms over %s" % field_pretty(field),
-                           properties=properties, friends=friends, bread=bread_field(field), learnmore=[])
+                           properties=properties, friends=friends, bread=bread_field(field), learnmore=learnmore_list())
 
 
 ###############################################################################
@@ -590,7 +725,7 @@ def hmf_level(field, level):
                                        ("Level norm", str(spaces[0]["level_norm"]))],
                            bread=bread_field(field, [
                                         (level, " ")]),
-                           learnmore=[])
+                           learnmore=learnmore_list())
 
 
 @hmf_page.route("/<field>/<level>/<weight>/<char>/")
@@ -626,7 +761,7 @@ def hmf_space(field, level, weight, char):
                            bread=bread_field(field, [
                                         (level, url_for("hmf.hmf_level", field=field, level=level)),
                                         (weight, " "), (char, " ")]),
-                           learnmore=[])
+                           learnmore=learnmore_list())
 
 
 @hmf_page.route("/<field>/<level>/<weight>/<char>/<orbit>/download/<download_type>")
@@ -725,4 +860,4 @@ def hmf_newform(field, level, weight, char, orbit):
                            bread=bread_field(field, [
                                         (level, url_for("hmf.hmf_level", field=field, level=level)),
                                         (weight, " "), (char, url_space(slabel)), (orbit, " ")]),
-                           learnmore=[])
+                           learnmore=learnmore_list())
