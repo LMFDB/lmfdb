@@ -80,8 +80,11 @@ class HMFSpacesTest(LmfdbTest):
         assert "3.6789914757923" in t and "0.359928959498039" in t and "<svg" in t
         assert "Turing" in t
         assert "Central character" in t and "/Character/Dirichlet/1/1" in t
-        # no row: no section
-        t = self.text(BASE + "2.2.5.1/64.1/2.2/d/a/1/1/")
+        # an embedding with a nontrivial central character
+        t = self.text(BASE + "2.2.5.1/20.1/3.3/b/a/1/1/")
+        assert "/Character/Dirichlet/5/4" in t
+        # no row (level beyond the L-functions computed): no section
+        t = self.text(BASE + "2.2.5.1/76.1/2.2/a/a/1/1/")
         assert "Analytic rank" not in t
 
     def test_newform_lfunction_links(self):
