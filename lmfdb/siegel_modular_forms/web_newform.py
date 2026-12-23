@@ -1071,19 +1071,18 @@ class WebNewform():
         roots.sort(key=lambda z: (round(cmath.phase(z), 10), abs(z)))
         return roots
 
-    def satake_parameters(self, p):
+    def satake_parameters(self, p, prec=6):
         """The Satake parameters alpha_{p,1}, ..., alpha_{p,4} (Python complex numbers) at a
         prime p not dividing the level, ordered by argument in (-pi, pi], then absolute value;
-        None if they are not known or cannot be computed reliably.
+        None if they are not known or the stored values do not determine them to prec digits.
 
-        From the exact eigenvalues where they are stored (_satake_exact).  Otherwise from the
-        doubles a = iota(lambda_p)/p^(w/2) and b = iota(lambda_{p^2})/p^w of smf_hecke_cc:
-          Q_p(p^(-w/2) T) = 1 - a T + (a^2 - b - 1/p) T^2 - a T^3 + T^4,
-        palindromic, so alpha + 1/alpha = u for the two roots u of u^2 - a u + (c - 2),
-        c = a^2 - b - 1/p; only if the rounding error of c, about 2^-52 (|a|^2 + |b|), is
-        negligible and the roots reproduce a and have product 1.
+        From the exact eigenvalues where they are stored (_satake_exact, computed at a precision
+        covering the cancellation).  Otherwise from the doubles a = iota(lambda_p)/p^(w/2) and
+        b = iota(lambda_{p^2})/p^w of smf_hecke_cc (Hecke fields of degree > 20), see
+        _satake_from_doubles, with input error the error_bound of the row (or, for an exact row
+        without one, 10^-15 relative): the prime is dropped unless the propagated error of every
+        alpha_{p,i} is at most 10^-prec / 2 times max(1, |alpha_{p,i}|).
         """
-        import cmath
         if self.level % p == 0 or p not in self.cc_data:
             return None
         if p in self._satake_exact:
@@ -1093,24 +1092,50 @@ class WebNewform():
         a, b = self.cc_data[p]
         if a is None or b is None:
             return None
-        if abs(a)**2 + abs(b) > 1e6:
-            return None      # ill conditioned in double precision
+        bound = (self.cc_row or {}).get('error_bound')
+        eps = bound if bound is not None else 1e-15 * max(1.0, abs(a), abs(b))
+        roots = self._satake_from_doubles(a, b, p, eps, 0.5 * 10.0**(-prec))
+        return None if roots is None else self._satake_sort(roots)
+
+    @staticmethod
+    def _satake_from_doubles(a, b, p, eps, tol):
+        """The roots alpha of 1 - a T + (a^2 - b - 1/p) T^2 - a T^3 + T^4 (palindromic:
+        alpha + 1/alpha = u for the two roots u of u^2 - a u + (c - 2), c = a^2 - b - 1/p),
+        given a and b with absolute error at most eps; None if the propagated error bound of
+        some root exceeds tol * max(1, |alpha|).
+
+        The error is carried through c, the discriminants D1 = a^2 - 4(c - 2) and
+        D2 = u^2 - 4, and their square roots: an error delta of D gives an error of sqrt(D) of
+        at most about min(delta/sqrt|D|, sqrt(delta)), large near a double root (Satake angle
+        near 0 or 1/2), plus the rounding of the double arithmetic (10^-15 relative)."""
+        import cmath
+
+        def dsqrt(D, dD):
+            return dD / max(abs(D) ** 0.5, dD ** 0.5) if dD > 0 else 0.0
+        r = 1e-15 * max(1.0, abs(a) ** 2, abs(b))
         c = a * a - b - 1.0 / p
-        d = cmath.sqrt(a * a - 4 * (c - 2))
-        roots = []
+        dc = 2 * abs(a) * eps + eps * eps + eps + r
+        D1 = a * a - 4 * (c - 2)
+        dD1 = 2 * abs(a) * eps + eps * eps + 4 * dc + r
+        d, dd = cmath.sqrt(D1), dsqrt(D1, dD1)
+        roots, errs = [], []
         for u in ((a + d) / 2, (a - d) / 2):
-            e = cmath.sqrt(u * u - 4)
-            roots += [(u + e) / 2, (u - e) / 2]
-        prod = roots[0] * roots[1] * roots[2] * roots[3]
-        if abs(prod - 1) > 1e-8 or abs(sum(roots) - a) > 1e-8 * max(1.0, abs(a)):
+            du = (eps + dd) / 2 + 1e-15 * max(1.0, abs(u))
+            D2 = u * u - 4
+            dD2 = 2 * abs(u) * du + du * du + 1e-15 * max(1.0, abs(u) ** 2)
+            e, de = cmath.sqrt(D2), dsqrt(D2, dD2)
+            for z in ((u + e) / 2, (u - e) / 2):
+                roots.append(z)
+                errs.append((du + de) / 2)
+        if any(err > tol * max(1.0, abs(z)) for z, err in zip(roots, errs)):
             return None
-        return self._satake_sort(roots)
+        return roots
 
     @property
     def ramanujan_proved(self):
         """Whether the Ramanujan conjecture is known for this form: type G of weight k >= 3
-        (Weissauer)"""
-        return self.aut_rep_type == 'G' and self.weight[0] >= 3
+        (Weissauer), or a Yoshida lift (Deligne, for the two classical newforms)"""
+        return (self.aut_rep_type == 'G' and self.weight[0] >= 3) or self.aut_rep_type == 'Y'
 
     @lazy_attribute
     def satake_unitary(self):
@@ -1120,9 +1145,10 @@ class WebNewform():
 
     @property
     def show_satake_angles(self):
-        """Satake angles for the forms of general type: of weight k >= 3 (Ramanujan, Weissauer),
-        or of weight 2 when the parameters are numerically on the unit circle"""
-        return self.aut_rep_type == 'G' and (self.ramanujan_proved or self.satake_unitary)
+        """Satake angles for the tempered forms: general type of weight k >= 3 (Weissauer) and
+        Yoshida lifts (Deligne), and general type of weight 2 when the parameters are
+        numerically on the unit circle"""
+        return self.ramanujan_proved or (self.aut_rep_type == 'G' and self.satake_unitary)
 
     @staticmethod
     def _cplx_tex(z, prec):
@@ -1159,7 +1185,7 @@ class WebNewform():
         with the Satake angles theta_{p,i} (alpha_{p,i} = e^{2 pi i theta_{p,i}}) for the forms of
         general type when they lie on the unit circle (show_satake_angles)"""
         import cmath
-        primes = [p for p in self.cc_good_primes() if self.satake_parameters(p) is not None]
+        primes = [p for p in self.cc_good_primes() if self.satake_parameters(p, prec) is not None]
         if not primes:
             return None
         angles = self.show_satake_angles
@@ -1169,7 +1195,7 @@ class WebNewform():
             t += ['<th>\\(\\theta_{p,%d}\\)</th>' % i for i in range(1, 5)]
         t.append('</tr></thead><tbody>')
         for p in primes:
-            al = self.satake_parameters(p)
+            al = self.satake_parameters(p, prec)
             row = '<tr><td>\\(%s\\)</td>' % p
             row += ''.join('<td align="right">\\(%s\\)</td>' % self._cplx_tex(z, prec) for z in al)
             if angles:

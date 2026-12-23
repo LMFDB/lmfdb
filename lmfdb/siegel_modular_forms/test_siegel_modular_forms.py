@@ -1232,6 +1232,71 @@ class SmfTest(LmfdbTest):
         data = self.check("2/K/61/3.0/a/a/1/1/", ["a theorem of Weissauer"])
         self.check("2/K/249/2.0/a/a/", ["in weight \\( k = 2 \\) this is not proved in general"])
 
+    def test_satake_yoshida(self):
+        """
+        Yoshida lift of weight (k, j) of classical newforms g of weight 2k + j - 2 and h of
+        weight j + 2 (related_objects): L_spin(s) = L(g, s) L(h, s - k + 2), so
+            Q_p(T) = (1 - a_g(p) T + p^w T^2)(1 - p^(k-2) a_h(p) T + p^(2k-4+j+1) T^2),
+        checked exactly with the coefficients of g and h in mf_newforms; the normalized
+        Satake parameters are those of g and h, on the unit circle, and angles are shown
+        """
+        import cmath
+        from sage.all import PolynomialRing, QQ
+        R = PolynomialRing(QQ, "T")
+        T = R.gen()
+        for label in ["2.P.2.5.8.a.b", "2.P.2.2.12.a.a"]:
+            f = self._satake_form(label)
+            assert f.aut_rep_type == "Y" and f.ramanujan_proved and f.show_satake_angles
+            k, j = f.weight
+            w = 2 * k + j - 3
+            cmf = ['.'.join(url.split('/')[4:]) for url in f.related_objects if url.startswith('ModularForm/GL2/Q/holomorphic/')]
+            assert len(cmf) == 2
+            cmf.sort(key=lambda lab: -int(lab.split('.')[1]))
+            g, h = [db.mf_newforms.lookup(lab, ['weight', 'dim', 'traces']) for lab in cmf]
+            assert g['weight'] == 2 * k + j - 2 and h['weight'] == j + 2 and g['dim'] == h['dim'] == 1
+            for p in [3, 5, 7]:
+                ap, ap2 = f._std_data[2][p]
+                Q = 1 - ap * T + (ap**2 - ap2) * T**2 - p**w * ap * T**3 + p**(2 * w) * T**4
+                ag, ah = g['traces'][p - 1], h['traces'][p - 1]
+                assert Q == (1 - ag * T + p**w * T**2) * (1 - p**(k - 2) * ah * T + p**(2 * k - 4 + j + 1) * T**2)
+                expected = []
+                for x, m in [(ag, w), (p**(k - 2) * ah, w)]:
+                    d = cmath.sqrt(float(x)**2 - 4 * float(p)**m)
+                    expected += [(x + d) / 2 / p**(w / 2), (x - d) / 2 / p**(w / 2)]
+                al = f.satake_parameters(p)
+                self._same_parameters(al, expected)
+                assert all(abs(abs(z) - 1) < 1e-12 for z in al)
+        data = self.check("2/P/2/5.8/a/b/1/1/", ["Yoshida lift", "lie on the unit circle (Deligne", r"\theta_{p,1}"])
+        assert "need not lie on the unit circle" not in data
+
+    def test_satake_double_precision_conditioning(self):
+        """
+        Without exact eigenvalues the parameters come from the doubles of smf_hecke_cc, with
+        their error propagated: refused near a double root (angle 1e-6) when b is only known
+        to 1e-8, accepted when well conditioned; the degree-21 rows of 2.K.964.3.0.a.g, with
+        error bound about 2e-16, keep their parameters
+        """
+        import cmath
+        from lmfdb.siegel_modular_forms.web_newform import WebNewform
+        p = 5
+
+        def ab(t1, t2):
+            al = [cmath.exp(s * 2j * cmath.pi * t) for t in (t1, t2) for s in (1, -1)]
+            a = sum(al)
+            e2 = sum(al[i] * al[j] for i in range(4) for j in range(i + 1, 4))
+            return al, a, a * a - e2 - 1.0 / p
+        al, a, b = ab(1e-6, 0.3)
+        assert WebNewform._satake_from_doubles(a, b + 1e-8, p, 1e-8, 0.5e-6) is None
+        al, a, b = ab(0.1, 0.3)
+        roots = WebNewform._satake_from_doubles(a, b, p, 1e-12, 0.5e-6)
+        assert roots is not None
+        assert all(min(abs(z - x) for x in al) < 1e-9 for z in roots)
+        f = self._satake_form("2.K.964.3.0.a.g")
+        assert not f._satake_exact
+        for p in [3, 5, 7]:
+            al = f.satake_parameters(p)
+            assert al is not None and all(abs(abs(z) - 1) < 1e-6 for z in al)
+
     def test_embedded_newform_bad_labels(self):
         """
         Embedding labels that do not exist give 404
