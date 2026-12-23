@@ -632,6 +632,10 @@ def by_url_family_label(degree, family):
     # label = str(degree)+"."+str(family)
     # return render_family_webpage(label)
     info = to_dict(request.args, search_array=SMFSearchArray())
+    if ('degree' in info) or ('family' in info):
+        return redirect(url_for('.index', **request.args), code=307)
+    info['degree'] = degree
+    info['family'] = family
     return newform_search(info)
 
 @smf_page.route("/<int:degree>/<family>/<int:level>/")
@@ -662,6 +666,12 @@ def by_url_full_space_label(degree, family, level, weight):
     # label = ".".join([str(w) for w in [degree, family, level, weight]])
     # return render_full_space_webpage(label)
     info = to_dict(request.args, search_array=SMFSearchArray())
+    if any(key in info for key in ('degree', 'family', 'level', 'weight')):
+        return redirect(url_for('.index', **request.args), code=307)
+    info['degree'] = degree
+    info['family'] = family
+    info['level'] = level
+    info['weight'] = '(%s)' % ','.join(weight.split('.'))
     return newform_search(info)
 
 @smf_page.route("/<int:degree>/<family>/<int:level>/<weight>/<char_orbit_label>/")
@@ -1006,17 +1016,14 @@ def parse_weight(info, query, qfield='weight', fname="Weight", braces="{}"):
         inp = info[qfield]
         if inp.strip()[:1] in ['(', '[']:
             try:
-                ends = inp.split('-')
-                if len(ends) == 2 and ',' not in re.sub(VECTOR_WEIGHT_ITEM, '', inp):
-                    # a single range: all weights between the two in the lexicographic order
-                    wts = [braces[0] + '%d,%d' % vector_weight(w) + braces[1] for w in ends]
-                    query[qfield] = { '$gte' : wts[0], '$lte' : wts[1] }
+                # the same weights as the rows of the dimension table: a range (k1,j)-(k2,j)
+                # is the weights (k,j) with k1 <= k <= k2, not an interval in the
+                # lexicographic order of the arrays, which would take in every j
+                wts = vector_weight_options(inp)
+                if len(wts) == 1:
+                    query[qfield] = braces[0] + '%d, %d' % wts[0] + braces[1]
                 else:
-                    wts = vector_weight_options(inp)
-                    if len(wts) == 1:
-                        query[qfield] = braces[0] + '%d, %d' % wts[0] + braces[1]
-                    else:
-                        query[qfield] = {'$in': [list(w) for w in wts]}
+                    query[qfield] = {'$in': [list(w) for w in wts]}
             except ValueError as err:
                 flash_error("%s is not a valid input for %s. " + str(err) + ".", inp, fname)
                 info["err"] = ""
