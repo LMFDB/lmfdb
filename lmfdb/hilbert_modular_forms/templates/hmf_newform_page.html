@@ -109,11 +109,13 @@ Coefficients are stored for the ideals of norm up to \({{ info.qexp.bound }}\).<
 {% if info.nembeddings > info.embeddings|length %}The first {{ info.embeddings|length }} of the {{ info.nembeddings }} embeddings are shown.{% endif %}</p>
 <table class="ntdata">
   <thead><tr><th>Label</th><th>\(\iota(\beta)\)</th>
-    {% for p in info.evs[:info.embeddings[0].aps|length] %}<th>\(\iota(a_{ {{p[0]}} })\)</th>{% endfor %}</tr></thead>
+    {% for p in info.evs[:info.embeddings[0].aps|length] %}<th>\(\iota(a_{ {{p[0]}} })\)</th>{% endfor %}
+    {% if info.has_lfunc %}<th>{{ KNOWL('lfunction', 'L-function') }}</th><th>{{ KNOWL('lfunction.analytic_rank', 'Rank') }}</th>{% endif %}</tr></thead>
   <tbody>
   {% for e in info.embeddings %}
     <tr><td><a href="{{ e.url }}">{{ e.label.rsplit('-', 1)[1] }}</a></td><td class="right">\({{ e.root }}\)</td>
-      {% for a in e.aps %}<td class="right">\({{ a }}\)</td>{% endfor %}</tr>
+      {% for a in e.aps %}<td class="right">\({{ a }}\)</td>{% endfor %}
+      {% if info.has_lfunc %}{% if e.L %}<td><a href="{{ e.L.url }}">{{ e.L.label }}</a></td><td class="center">{{ e.L.rank if e.L.rank is not none else '' }}</td>{% else %}<td></td><td></td>{% endif %}{% endif %}</tr>
   {% endfor %}
   </tbody>
 </table>

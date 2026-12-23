@@ -83,6 +83,14 @@ class HMFSpacesTest(LmfdbTest):
         t = self.text(BASE + "2.2.5.1/64.1/2.2/d/a/1/1/")
         assert "Analytic rank" not in t
 
+    def test_newform_lfunction_links(self):
+        # the embedding table links each embedding's L-function, when there is one
+        t = self.text(BASE + "2.2.5.1/31.1/2.2/a/a/")
+        assert "/L/4-775-1.1-c1e2-0-0" in t and "4-775-1.1-c1e2-0-0" in t and "Rank" in t
+        # no L-function rows: no column
+        t = self.text(BASE + "2.2.5.1/64.1/2.2/d/a/")
+        assert "/L/4-" not in t and "analytic_rank" not in t
+
     def test_embeddings(self):
         # 2.2.5.1-64.1-2.2-d-a: coefficient field Q(sqrt-3), beta^2 = -12, quadratic character
         t = self.text(BASE + "2.2.5.1/64.1/2.2/d/a/")

@@ -977,9 +977,11 @@ def url_embedding(label):
     return url_for("hmf.hmf_embedding", field=field, level=level, weight=weight, char=char, orbit=orbit, c=c, j=j)
 
 
-def embedding_rows(f, cc, nprimes):
+def embedding_rows(f, cc, nprimes, lfuncs=None):
     """For each embedding: label, url, root (TeX), iota(a_P) at the first nprimes primes (TeX),
-    from the normalized values a_P / N(P)^((k0-1)/2)."""
+    from the normalized values a_P / N(P)^((k0-1)/2), and its L-function (label, url, rank) when
+    lfuncs, a dict from embedding labels to rows of LFUNC_TABLE, has one."""
+    lfuncs = lfuncs or {}
     k0 = max(f["weight"])
     norms = [int(p.split(".")[0]) for p in f["hecke_primes"][:nprimes]]
     out = []
@@ -987,8 +989,17 @@ def embedding_rows(f, cc, nprimes):
         aps = [complex_tex([x * n**((k0 - 1) / 2) for x in a]) for a, n in zip(e["ap_normalized"], norms)]
         out.append({"label": e["label"], "url": url_embedding(e["label"]), "char": e["char_label"],
                     "root": complex_tex([e["embedding_root_real"], e["embedding_root_imag"]]),
-                    "aps": aps, "angles": [angle_str(t) for t in e["angles"][:nprimes]]})
+                    "aps": aps, "angles": [angle_str(t) for t in e["angles"][:nprimes]],
+                    "L": lfunc_link(lfuncs.get(e["label"]))})
     return out
+
+
+def lfunc_link(L):
+    """Label, url and analytic rank of a row of LFUNC_TABLE, or None."""
+    if not L or not L.get("lmfdb_label"):
+        return None
+    return {"label": L["lmfdb_label"], "rank": L.get("rank"),
+            "url": url_for("l_functions.by_full_label", label=L["lmfdb_label"])}
 
 
 @hmf_page.route("/<field>/<level>/<weight>/<char>/<orbit>/")
@@ -1027,7 +1038,11 @@ def hmf_newform(field, level, weight, char, orbit):
     if not eis:
         cc = list(db[CC_TABLE].search({"hecke_orbit_label": label}, sort=["embedding_m"], limit=NEMB)) \
             if CC_TABLE in db.tablenames else []
-        info["embeddings"] = embedding_rows(f, cc, min(NSHOW_EMB, len(f["hecke_primes"])))
+        lfuncs = {L["label"]: L for L in db[LFUNC_TABLE].search({"hecke_orbit_label": label},
+                                                                 ["label", "lmfdb_label", "rank"])} \
+            if cc and LFUNC_TABLE in db.tablenames else {}
+        info["embeddings"] = embedding_rows(f, cc, min(NSHOW_EMB, len(f["hecke_primes"])), lfuncs)
+        info["has_lfunc"] = any(e["L"] for e in info["embeddings"])
         info["nembeddings"] = dim
     info["self_twists"] = [(c, url_char_orbit(c)) for c in f.get("self_twists") or []]
     bcs = f.get("base_change") or []
