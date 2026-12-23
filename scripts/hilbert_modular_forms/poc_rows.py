@@ -340,7 +340,7 @@ def main(field_label, char_file, outdir, export_files):
                 # complex embeddings of the newform restrict on F
                 "base_field_gen": None if parallel else f["fgen"],
                 "base_field_place": None if parallel else perm[0] + 1,
-                # a_p at all the primes above the rational primes p < 100, for the Euler factors
+                # a_p at all the primes above the rational primes p < 114, for the Euler factors
                 "lfunc_primes": r.get("lprimes") or None,
                 "lfunc_eigenvalues": f.get("lev") or None,
             }

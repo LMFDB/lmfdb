@@ -3,7 +3,7 @@ Write the Magma script that exports Hilbert cusp forms over one field for the
 proof of concept: a header with the field, its primes and its levels in LMFDB
 label order, followed by export_body.m.
 
-    sage -python scripts/hilbert_modular_forms/make_export.py <field label> <max level norm> <out.m> [--eis] [--lbound B]
+    sage -python scripts/hilbert_modular_forms/make_export.py <field label> <max level norm> <out.m> [--eis | --lfunc] [--lbound B]
 
 Then, from the root of a hilbertmodularforms checkout with PRs #607, #608,
 #609 (which includes #606), #611 and #612 (HeckeCharacterSubspace on the narrow
@@ -13,7 +13,7 @@ class group, which the export applies to every space):
         [qprec:=<norm bound for a_n>] [noguard:=1] <out.m>
 
 qprec also writes <file.jsonl>.qexp, the indexing of the q-expansion.  The
-header also lists LPRIMES, the primes above the rational primes p < 100 (or
+header also lists LPRIMES, the primes above the first 30 rational primes, p < 114 (or
 --lbound B), at which the eigenvalues for the Euler factors of the L-functions
 are exported (nolfunc:=1 skips them).  Without
 noguard, spaces with nontrivial character and oldforms are not decomposed (the
@@ -47,7 +47,7 @@ def lfunction_primes(K, bound):
             out.append(P)
 
 
-def main(field_label, maxnorm, out, eis=False, lbound=100):
+def main(field_label, maxnorm, out, eis=False, lbound=114, lfunc=False):
     K = field_from_label(field_label)
     x_poly = " + ".join("(%s)*x^%d" % (c, i) for i, c in enumerate(FIELDS[field_label]))
     it = primes_iter(K)
@@ -55,7 +55,8 @@ def main(field_label, maxnorm, out, eis=False, lbound=100):
     lprimes = lfunction_primes(K, lbound)
     levels = list(ideals_iterator(K, minnorm=ZZ(1), maxnorm=ZZ(maxnorm)))
     here = os.path.dirname(os.path.abspath(__file__))
-    body = open(os.path.join(here, "export_eis_body.m" if eis else "export_body.m")).read()
+    body = open(os.path.join(here, "export_eis_body.m" if eis else
+                             "export_lfunc_body.m" if lfunc else "export_body.m")).read()
     if eis:
         body = open(os.path.join(here, "eis_constant_terms.m")).read() + "\n" + body
     with open(out, "w") as fh:
@@ -65,6 +66,17 @@ def main(field_label, maxnorm, out, eis=False, lbound=100):
         fh.write("P<x> := PolynomialRing(Rationals()); F<w> := NumberField(%s); ZF := Integers(F);\n" % x_poly)
         fh.write("PRIMES := [%s];\n" % ", ".join('<"%s", %s>' % (prime_label(P), magma_ideal(P)) for P in primes))
         fh.write("LPRIMES := [%s];\n" % ", ".join('<"%s", %s>' % (prime_label(P), magma_ideal(P)) for P in lprimes))
+        if lfunc:
+            # every prime of norm up to the largest number of Euler factors needed (see
+            # export_lfunc_body.m): ceil(138.84 sqrt(d_F^2 maxnorm))
+            from math import ceil, sqrt
+            bound = ceil(138.84 * sqrt(K.discriminant()**2 * maxnorm))
+            lfp = []
+            for P in primes_iter(K):
+                if P.norm() > bound:
+                    break
+                lfp.append(P)
+            fh.write("LFPRIMES := [%s];\n" % ", ".join('<"%s", %s>' % (prime_label(P), magma_ideal(P)) for P in lfp))
         fh.write("LEVELS := [%s];\n" % ", ".join('<"%s", %d, %s>' % (ideal_label(N), N.norm(), magma_ideal(N)) for N in levels))
         fh.write(body)
     print("wrote %s: %d primes, %d L-function primes, %d levels" % (out, len(primes), len(lprimes), len(levels)))
@@ -72,11 +84,11 @@ def main(field_label, maxnorm, out, eis=False, lbound=100):
 
 if __name__ == "__main__":
     args = sys.argv[1:]
-    lbound = 100
+    lbound = 114
     if "--lbound" in args:
         i = args.index("--lbound")
         lbound = int(args[i + 1])
         del args[i:i + 2]
-    eis = "--eis" in args
-    args = [a for a in args if a != "--eis"]
-    main(args[0], int(args[1]), args[2], eis=eis, lbound=lbound)
+    eis, lfunc = "--eis" in args, "--lfunc" in args
+    args = [a for a in args if a not in ("--eis", "--lfunc")]
+    main(args[0], int(args[1]), args[2], eis=eis, lbound=lbound, lfunc=lfunc)

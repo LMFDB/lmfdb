@@ -10,7 +10,7 @@ NP := 50;    // primes (in label order) at which eigenvalues are stored
 // alonly:=1 exports only the spaces of trivial character, without q-expansions, for
 // merging their Atkin-Lehner eigenvalues into an earlier export.
 alonly := assigned alonly;
-// eigenvalues at LPRIMES (the primes above p < 100), for the Euler factors of L-functions
+// eigenvalues at LPRIMES (the primes above the first 30 rational primes, p < 114), for the Euler factors of L-functions
 LP := (assigned nolfunc or alonly) select [] else LPRIMES;
 // One quaternion order for all spaces of the definite method: the package caches the
 // precomputation for each prime on the order, and at a prime of large norm it is most of
@@ -113,7 +113,8 @@ for L in LEVELS do
       // eta of the narrow class group. HeckeCharacterSubspace (hilbertmodularforms
       // fix/narrow-class-character-subspace) cuts out the chi part.
       M := HilbertCuspForms(F, N, chi, k : QuaternionOrder := QO);
-      dimS := Dimension(HeckeCharacterSubspace(M, chi));
+      // (a character of the wrong signature at some real place gives the zero space)
+      dimS := Dimension(M) eq 0 select 0 else Dimension(HeckeCharacterSubspace(M, chi));
       // NewSubspace does not remove oldforms when chi is nontrivial, so for those
       // spaces decompose only when no proper level carries the character.
       oldfree := true;
@@ -129,7 +130,7 @@ for L in LEVELS do
       end if;
       forms := [];
       if Order(chi) eq 1 or oldfree then
-        Mn := HeckeCharacterSubspace(NewSubspace(M), chi);
+        Mn := dimS eq 0 select M else HeckeCharacterSubspace(NewSubspace(M), chi);
         dimN := Dimension(Mn);
       else
         dimN := -1;   // not computed here: filled in by poc_rows.py

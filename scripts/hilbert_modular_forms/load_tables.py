@@ -81,7 +81,7 @@ HECKE_COLS = [
     ("an", "jsonb", "a_n at the ideals of hmf_qexp_fields (label order), in the same form as eigenvalues; null if not computed"),
     ("eis_constant_terms", "jsonb", "for an Eisenstein newform: pairs [component label bb, constant term at infinity c_bb(0)] for the components of hmf_qexp_fields, in the same form as eigenvalues; c_bb(0) = 2^-n eta(m) L(psi eta^-1, 1-k) for any ideal m on component bb when cond eta = 1, and 0 otherwise; null for cusp forms"),
     ("base_field_gen", "jsonb", "in non-parallel weight, where the coefficient field contains F: the generator of F (the root of its LMFDB polynomial) as rational coefficients (strings) on the power basis of a root of field_poly; null in parallel weight"),
-    ("lfunc_primes", "text[]", "labels of the primes above the rational primes p < 100, in label order: the primes at which a_p is needed for the Euler factors of the L-function; null for Eisenstein series"),
+    ("lfunc_primes", "text[]", "labels of the primes above the first 30 rational primes (p < 114, the Euler factors stored in lfunc_lfunctions), in label order: the primes at which a_p is needed for the Euler factors of the L-function; null for Eisenstein series"),
     ("lfunc_eigenvalues", "jsonb", "a_p at lfunc_primes, in the same form as eigenvalues (U_p eigenvalues at primes dividing the level)"),
     ("base_field_place", "smallint", "in non-parallel weight: the real place of F (1-based, in the order of the LMFDB field page) to which the complex embeddings of the newform restrict on F, F embedded by base_field_gen; null in parallel weight"),
 ]
