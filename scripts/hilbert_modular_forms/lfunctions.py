@@ -161,8 +161,12 @@ def main(field, rows_dir, driver, export_files, outpath):
                 raise ValueError("%d matches for a form at %s %s" % (len(cands), rec["level_label"], weight))
             g = cands[0]
             h = hecke[g["label"]]
-            chi_exps, d = hecke_cc.character_values(field, g["char_orbit_label"], primes)
-            chi = {P: (CF(exp(2 * CF(pi) * CF.gen() * r)) if r is not None else None) for P, r in zip(primes, chi_exps)}
+            chi_exps, d, _ = hecke_cc.character_values(field, g["char_orbit_label"], primes)
+            # the order of the characters in the orbit is that of their values at the Hecke primes
+            hkey = tuple(h["hecke_primes"])
+            if hkey not in prime_cache:
+                prime_cache[hkey] = [ideal_from_label(K, P) for P in h["hecke_primes"]]
+            units = hecke_cc.character_values(field, g["char_orbit_label"], prime_cache[hkey])[2]
             poly = PolynomialRing(QQ, "x")([QQ(c) for c in f["poly"]])
             evs = [[QQ(c) for c in e] for e in f["lev"]]
             if poly.degree() > 1:
@@ -177,9 +181,18 @@ def main(field, rows_dir, driver, export_files, outpath):
                 embs = [[CF(e[0]) for e in evs]]
             hp = h["hecke_primes"]
             idx = [rec["lprimes"].index(p) for p in hp]
-            # the order of hmf_hecke_cc: by iota(a_P) at the Hecke primes, real then imaginary parts
-            embs.sort(key=lambda e: [round(float(x), 10) for i in idx for x in (e[i].real(), e[i].imag())])
-            for j, aps in enumerate(embs, 1):
+            # the character iota(chi) = chi^u of each embedding, as its index c in the orbit of chi
+            norms = [RF(P.norm()) for P in primes]
+            tagged = [(hecke_cc.embedding_character([a / n.sqrt()**(k0 - 1) for a, n in zip(e, norms)],
+                                                    primes, chi_exps, units, level), e) for e in embs]
+            # the order of hmf_hecke_cc: by c, then iota(a_P) at the Hecke primes, real then imaginary parts
+            tagged.sort(key=lambda t: [t[0]] + [round(float(x), 10) for i in idx for x in (t[1][i].real(), t[1][i].imag())])
+            jcount = {}
+            for c, aps in tagged:
+                j = jcount[c] = jcount.get(c, 0) + 1
+                u = units[c - 1]
+                chi = {P: (CF(exp(2 * CF(pi) * CF.gen() * u * r)) if r is not None else None)
+                       for P, r in zip(primes, chi_exps)}
                 aP = dict(zip(primes, aps))
                 selfdual = all(abs(a.imag()) < TOL for a in aps) and d <= 2
                 factors = euler_factors(K, primes_by_p, chi, aP, level, k0, rec["nmax"] + 1)
@@ -192,7 +205,7 @@ def main(field, rows_dir, driver, export_files, outpath):
                 stored = [(p, [[float(z.real()), float(z.imag())] for z in c]) for p, c in factors.items()
                           if p < EULER_BOUND and complete_primes(primes_by_p, aP, p)]
                 bad = [p for p in prime_range(EULER_BOUND) if (dF * rec["level_norm"]) % p == 0]
-                elabel = "%s-1.%d" % (g["label"], j)
+                elabel = "%s-%d.%d" % (g["label"], c, j)
                 prelabel = "%d-%s-1.1-%s" % (2 * K.degree(), power_label(cond), spectral_label(weight))
                 row = {"label": elabel, "hecke_orbit_label": g["label"], "field_label": field, "prelabel": prelabel,
                        "degree": int(2 * K.degree()), "conductor": int(cond), "motivic_weight": int(k0 - 1),

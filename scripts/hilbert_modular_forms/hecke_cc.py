@@ -30,13 +30,21 @@ the others are embeddings of the Galois conjugate forms, of permuted weight.
 
 Checks, for every embedding and every good prime: the Satake parameters have absolute
 value 1 (Ramanujan, a theorem for Hilbert cusp forms of weight >= 2 [Blasius]), and their
-product is chi(P).  Forms whose character has order > 2 are not handled yet: the
-character of each embedding needs the values of chi in the coefficient field.
+product is chi(P).
+
+When chi has order d > 2, the embeddings of f do not all have the same character: iota(chi)
+is chi^u for some u prime to d.  It is read off the eigenvalues, since the dual form is the
+twist of f by chi^-1: iota(chi(P)) = iota(a_P) / conj(iota(a_P)) at the good primes P with
+a_P != 0 (normalized eigenvalues).  The index c of chi^u is its position in the Galois orbit
+of chi, the characters of the orbit being ordered by their vectors of exponents at the
+primes not dividing the modulus, in label order (as in char_hecke_orbits, whose
+representative is c = 1).
 """
 
 import json
 import os
 import sys
+from math import gcd
 
 sys.path.insert(0, os.getcwd())
 sys.path.insert(0, os.path.join(os.getcwd(), "scripts", "hecke_characters"))
@@ -75,11 +83,13 @@ def satake_angle(a, chi_val):
 
 def character_values(field, char_orbit_label, primes):
     """chi(P) as an element of QQ/ZZ (chi(P) = exp(2 pi i r)) at the primes P (Sage ideals),
-    None at the primes dividing the modulus, for a character orbit of order at most 2."""
+    None at the primes dividing the modulus, for the representative chi of the character
+    orbit; its order d; and the exponents u prime to d, in the order of the characters chi^u
+    in the orbit (so the character with index c is chi^units[c-1], and units[0] = 1)."""
     orbit = db["char_hecke_orbits" + SUFFIX].lookup(char_orbit_label)
     d = orbit["order"]
     if d == 1:
-        return [QQ(0)] * len(primes), d
+        return [QQ(0)] * len(primes), d, [1]
     group = db["char_hecke_groups" + SUFFIX].lookup(orbit["group_label"])
     from hecke_chars import RayGroup
     K = primes[0].number_field()
@@ -107,7 +117,30 @@ def character_values(field, char_orbit_label, primes):
             vals.append(None)
         else:
             vals.append(G.value(chi, G.dlog[G.primes.index(P)]))
-    return vals, d
+    # the members chi^u of the orbit, ordered by exponent vectors at the good primes
+    good = [v for v in vals if v is not None]
+    units = [u for u in range(1, d + 1) if gcd(u, d) == 1]
+    key = {u: [int((u * v * d) % d) for v in good] for u in units}
+    assert len({tuple(k) for k in key.values()}) == len(units), (char_orbit_label, "too few primes")
+    units.sort(key=lambda u: key[u])
+    assert units[0] == 1, char_orbit_label
+    return vals, d, units
+
+
+def embedding_character(apn, primes, chi_vals, units, level):
+    """The index c (from 1) in the orbit of the character iota(chi) = chi^units[c-1] of an
+    embedding iota, from its normalized eigenvalues apn at the primes: at the good primes
+    with a_P != 0, iota(a_P) = iota(chi(P)) conj(iota(a_P))."""
+    if len(units) == 1:
+        return 1
+    fits = []
+    for ci, u in enumerate(units, 1):
+        zs = [(CF(exp(2 * CF(pi) * CF.gen() * u * r)), a) for a, P, r in zip(apn, primes, chi_vals)
+              if r is not None and not P.divides(level) and abs(a) > RF(10)**-10]
+        if zs and all(abs(a - z * a.conjugate()) < TOL for z, a in zs):
+            fits.append(ci)
+    assert len(fits) == 1, ("character of an embedding", fits)
+    return fits[0]
 
 
 def rows_for_field(field):
@@ -121,9 +154,6 @@ def rows_for_field(field):
     char_cache = {}
     out, skipped, maxdev = [], [], 0
     for f in forms:
-        if f["char_order"] > 2:
-            skipped.append(f["label"])
-            continue
         h = hecke[f["label"]]
         plabels = h["hecke_primes"]
         key = tuple(plabels)
@@ -133,7 +163,7 @@ def rows_for_field(field):
         ckey = (f["char_orbit_label"], key)
         if ckey not in char_cache:
             char_cache[ckey] = character_values(field, f["char_orbit_label"], primes)
-        chi_vals, d = char_cache[ckey]
+        chi_vals, d, units = char_cache[ckey]
         N = ideal_from_label(K, f["level_label"])
         k0 = max(f["weight"])
         norms = [RF(P.norm()) for P in primes]
@@ -156,25 +186,33 @@ def rows_for_field(field):
                 embs = []
         assert len(embs) == f["dim"], (f["label"], len(embs), f["dim"])
 
-        embs.sort(key=lambda e: [round(float(x), 10) for z in e[1] for x in (z.real(), z.imag())])
-        rows = []
-        for j, (root, aps) in enumerate(embs, 1):
+        # the character iota(chi) = chi^u of each embedding, as its index c in the orbit
+        tagged = []
+        for root, aps in embs:
             apn = [a / n.sqrt()**(k0 - 1) for a, n in zip(aps, norms)]
+            c = embedding_character(apn, primes, chi_vals, units, N)
+            tagged.append((c, root, aps, apn))
+        tagged.sort(key=lambda e: [e[0]] + [round(float(x), 10) for z in e[2] for x in (z.real(), z.imag())])
+        rows = []
+        jcount = {}
+        for m, (c, root, aps, apn) in enumerate(tagged, 1):
+            u = units[c - 1]
+            j = jcount[c] = jcount.get(c, 0) + 1
             angles = []
             for a, P, r in zip(apn, primes, chi_vals):
                 if P.divides(N) or r is None:
                     angles.append(None)
                     continue
-                t, dev = satake_angle(a, CF(exp(2 * CF(pi) * CF.gen() * r)))
+                t, dev = satake_angle(a, CF(exp(2 * CF(pi) * CF.gen() * u * r)))
                 if dev >= 1e-20:
                     if STRICT:
                         raise AssertionError((f["label"], j, P, dev))
                     FAILED.add(f["label"])
                 maxdev = max(maxdev, dev)
                 angles.append(t)
-            rows.append({"label": "%s-%d.%d" % (f["label"], 1, j), "hecke_orbit_label": f["label"],
-                         "field_label": field, "char_label": f["char_orbit_label"] + ".1",
-                         "char_index": 1, "embedding_index": j, "embedding_m": j,
+            rows.append({"label": "%s-%d.%d" % (f["label"], c, j), "hecke_orbit_label": f["label"],
+                         "field_label": field, "char_label": "%s.%d" % (f["char_orbit_label"], c),
+                         "char_index": c, "embedding_index": j, "embedding_m": m,
                          "embedding_root_real": float(root.real()), "embedding_root_imag": float(root.imag()),
                          "ap_normalized": [to_double(a) for a in apn], "angles": angles,
                          "_aps": aps})
@@ -199,5 +237,5 @@ if __name__ == "__main__":
         for r in rows:
             F.write(json.dumps(r) + "\n")
     forms = len({r["hecke_orbit_label"] for r in rows})
-    print("%s: %d embeddings of %d cusp forms; max | |alpha_P| - 1 | = %.2e; %d forms with character "
-          "of order > 2 skipped" % (field, len(rows), forms, maxdev, len(skipped)))
+    print("%s: %d embeddings of %d cusp forms; max | |alpha_P| - 1 | = %.2e"
+          % (field, len(rows), forms, maxdev))
