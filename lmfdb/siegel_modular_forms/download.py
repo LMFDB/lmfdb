@@ -352,12 +352,17 @@ def make_data():
 #        return self._download_cc(label, lang, 'angles', '.angles', 'Satake angles')
 
     def download_embedding(self, label, lang='text'):
+        # lambda_p_normalized: pairs [re, im] of iota(lambda_p)/p^(w/2), w = 2k + j - 3, p < 100;
+        # lambda_p_square_normalized: iota(lambda_{p^2})/p^w, p^2 < 100 (None where p | N)
         data = db.smf_hecke_cc.lucky({'label':label},
                                     ['label',
+                                     'weight',
                                      'embedding_root_real',
                                      'embedding_root_imag',
-                                     'an_normalized',
-                                     'angles'])
+                                     'lambda_p_normalized',
+                                     'lambda_p_square_normalized',
+                                     'exact',
+                                     'error_bound'])
         if data is None:
             return abort(404, "No embedded newform found for %s"%(label))
         root = (data.pop('embedding_root_real', None),

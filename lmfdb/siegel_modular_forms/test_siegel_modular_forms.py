@@ -1038,6 +1038,107 @@ class SmfTest(LmfdbTest):
             assert r"\iota(\lambda_{%d})" % p in data
         assert "so the table omits these primes" not in data
 
+    def need_cc(self, label):
+        self.need_forms(label)
+        if 'smf_hecke_cc' not in db.tablenames:
+            self.skipTest("smf_hecke_cc not on this database")
+        if not db.smf_hecke_cc.exists({'label': label + '.1.1'}):
+            self.skipTest("%s has no rows in smf_hecke_cc" % label)
+
+    def test_embedded_newform_dimension_one(self):
+        """
+        The embedded newform of a form of general type with coefficient field Q, from
+        smf_hecke_cc: normalized eigenvalues (lambda_2 = -7, so -7/2^(3/2)), Satake
+        parameters and angles; the n.i url redirects, url_for_label finds it
+        """
+        self.need_cc("2.K.61.3.0.a.a")
+        data = self.check("2/K/61/3.0/a/a/1/1/", [
+            "Embedded newform 2.K.61.3.0.a.a.1.1", "Embedding invariants", "Normalized",
+            "-2.47487", "Satake parameters", r"\theta_{p,1}", "they lie on the unit circle"])
+        assert "Dirichlet series" not in data and "Hecke characteristic polynomials" not in data
+        self.check("2/K/61/3.0/a/a/1.1/", ["Embedded newform 2.K.61.3.0.a.a.1.1"])
+        from lmfdb.siegel_modular_forms.siegel_modular_form import url_for_label
+        with self.app.test_request_context():
+            assert url_for_label("2.K.61.3.0.a.a.1.1") == "/ModularForm/GSp/Q/2/K/61/3.0/a/a/1/1/"
+        data = self.tc.get("/ModularForm/GSp/Q/download_embedded_newform/2.K.61.3.0.a.a.1.1").get_data(as_text=True)
+        assert "lambda_p_normalized" in data and "lambda_p_square_normalized" in data
+
+    def test_embedded_newform_large_degree(self):
+        """
+        A form with Hecke field of degree 21 has no smf_hecke_nf row: its embeddings come
+        from smf_hecke_cc only (certified balls), on the embedded page and in the
+        Embeddings section of the orbit page; p = 2 divides the level and is not shown
+        """
+        self.need_cc("2.K.964.3.0.a.g")
+        code = db.smf_newforms.lookup("2.K.964.3.0.a.g", "hecke_orbit_code")
+        assert not db.smf_hecke_nf.exists({"hecke_orbit_code": code})
+        data = self.check("2/K/964/3.0/a/g/1/3/", [
+            "Embedded newform 2.K.964.3.0.a.g.1.3", "midpoints of certified balls",
+            "of defining polynomial", "Satake parameters"])
+        assert r"<tr><td>\(2\)</td>" not in data
+        assert r"<tr><td>\(3\)</td>" in data
+        data = self.check("2/K/964/3.0/a/g/", ["Embeddings", "to double precision"])
+        assert "/ModularForm/GSp/Q/2/K/964/3.0/a/g/1/21/" in data
+        assert r"\iota(\lambda_{3})/3^{3/2}" in data
+
+    def test_embedded_newform_lifts(self):
+        """
+        A Saito-Kurokawa lift of level 1 and a lift on Gamma[2]: the Satake parameters are
+        not on the unit circle (p^(1/2) and p^(-1/2) for the lift), no Satake angles;
+        Gamma[2] has no T(2), so p = 2 is not shown
+        """
+        self.need_cc("2.K.1.10.0.a.b")
+        data = self.check("2/K/1/10.0/a/b/1/1/", [
+            "Embedded newform 2.K.1.10.0.a.b.1.1", "Saito-Kurokawa", "Satake parameters",
+            "need not lie on the unit circle", "1.41421", "0.707107"])
+        assert r"\theta_{p,1}" not in data
+        self.need_cc("2.P.2.12.0.a.d")
+        data = self.check("2/P/2/12.0/a/d/1/1/", ["Embedded newform 2.P.2.12.0.a.d.1.1", "Satake parameters"])
+        assert r"<tr><td>\(2\)</td>" not in data
+        assert r"<tr><td>\(3\)</td>" in data
+        # the orbit page links its embeddings
+        self.check("2/P/2/12.0/a/d/", ["/ModularForm/GSp/Q/2/P/2/12.0/a/d/1/1/"])
+
+    def test_satake_parameters(self):
+        """
+        The Satake parameters of a form of general type: on the unit circle, product 1,
+        sum a_p = lambda_p/p^(w/2), second elementary symmetric function a_p^2 - b_p - 1/p;
+        the stored normalized lambda_p agree with the exact eigenvalues
+        """
+        self.need_cc("2.K.61.3.0.a.a")
+        from lmfdb.siegel_modular_forms.web_newform import WebNewform
+        f = WebNewform.by_label("2.K.61.3.0.a.a", embedding_label="1.1")
+        f.setup_cc_data({"CC_m": [1]})
+        assert f.has_complex_qexp
+        exact = f._own_lambda_p
+        w = 3
+        checked = 0
+        for p in [2, 3, 5, 7]:
+            a, b = f.cc_data[p]
+            assert abs(a * p**(w / 2) - float(exact[p])) < 1e-9
+            al = f.satake_parameters(p)
+            assert len(al) == 4
+            prod = al[0] * al[1] * al[2] * al[3]
+            e2 = sum(al[i] * al[j] for i in range(4) for j in range(i + 1, 4))
+            assert abs(prod - 1) < 1e-9
+            assert abs(sum(al) - a) < 1e-9
+            assert abs(e2 - (a * a - b - 1 / p)) < 1e-9
+            assert all(abs(abs(z) - 1) < 1e-9 for z in al)
+            checked += 1
+        assert checked == 4
+        assert f.satake_parameters(61) is None    # p | N
+        assert f.satake_parameters(11) is None    # no T(p^2) stored
+
+    def test_embedded_newform_bad_labels(self):
+        """
+        Embedding labels that do not exist give 404
+        """
+        self.need_cc("2.K.61.3.0.a.a")
+        for url in ["2/K/61/3.0/a/a/1/2/", "2/K/61/3.0/a/a/2/1/", "2/K/61/3.0/a/a/0/1/",
+                    "2/K/61/3.0/a/a/1.x/", "2/K/61/3.0/a/zz/1/1/"]:
+            r = self.tc.get("/ModularForm/GSp/Q/" + url, follow_redirects=True)
+            assert r.status_code == 404, url
+
     def need_sato_tate(self):
         if 'sato_tate_group' not in db.smf_newforms.search_cols:
             self.skipTest("smf_newforms.sato_tate_group not on this database yet")

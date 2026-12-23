@@ -474,10 +474,10 @@ def render_embedded_newform_webpage(newform_label, embedding_label):
     except ValueError as err:
         return abort(404, err.args)
     info['CC_m'] = [m]
-    info['CC_n'] = [0, 1000]
-    # errs.extend(parse_prec(info))
     errs = parse_prec(info)
     newform.setup_cc_data(info)
+    if not newform.has_complex_qexp:
+        return abort(404, "No complex embedding data for %s" % label)
     if errs:
         flash_error("%s", "<br>".join(errs))
     return render_template("smf_embedded_newform.html",
@@ -682,24 +682,27 @@ def by_url_newform_label(degree, family, level, weight, char_orbit_label, hecke_
     label = ".".join(map(str, [degree, family, level, weight, char_orbit_label, hecke_orbit]))
     return render_newform_webpage(label)
 
-# Utility redirect for bread and links from embedding table
-@smf_page.route("/<int:degree>/<family>/<int:level>/<int:weight>/<char_orbit_label>/<hecke_orbit>/<embedding_label>/")
+# Utility redirect for bread and links from embedding table: .../<hecke_orbit>/<n>.<i>/
+@smf_page.route("/<int:degree>/<family>/<int:level>/<weight>/<char_orbit_label>/<hecke_orbit>/<embedding_label>/")
 def by_url_newform_conrey5(degree, family, level, weight, char_orbit_label, hecke_orbit, embedding_label):
-    # print("routed to by_url_newform_conrey5")
     if embedding_label.count('.') != 1:
         return abort(404, "Invalid embedding label: periods")
     conrey_index, embedding = embedding_label.split('.')
     if not (conrey_index.isdigit() and embedding.isdigit()):
         return abort(404, "Invalid embedding label: not integers")
-    return redirect(url_for("smf.by_url_embedded_newform_label", level=level, weight=weight, char_orbit_label=char_orbit_label, hecke_orbit=hecke_orbit, conrey_index=conrey_index, embedding=embedding), code=301)
+    return redirect(url_for("smf.by_url_embedded_newform_label", degree=degree, family=family, level=level, weight=weight,
+                            char_orbit_label=char_orbit_label, hecke_orbit=hecke_orbit,
+                            conrey_index=conrey_index, embedding=embedding), code=301)
 
-# Embedded modular form
-@smf_page.route("/<int:level>/<int:weight>/<char_orbit_label>/<hecke_orbit>/<int:conrey_index>/<int:embedding>/")
-def by_url_embedded_newform_label(level, weight, char_orbit_label, hecke_orbit, conrey_index, embedding):
-    # print("routed to by_url_embedded_newform_label")
+# Embedded modular form: label degree.family.level.k.j.char_orbit.hecke_orbit.conrey_index.embedding
+@smf_page.route("/<int:degree>/<family>/<int:level>/<weight>/<char_orbit_label>/<hecke_orbit>/<int:conrey_index>/<int:embedding>/")
+def by_url_embedded_newform_label(degree, family, level, weight, char_orbit_label, hecke_orbit, conrey_index, embedding):
     if conrey_index <= 0 or embedding <= 0:
         return abort(404, "Invalid embedding label: negative values")
-    newform_label = ".".join(map(str, [level, weight, char_orbit_label, hecke_orbit]))
+    valid_weight = check_valid_weight(weight, degree)
+    if not valid_weight[0]:
+        return abort(404, valid_weight[1])
+    newform_label = ".".join(map(str, [degree, family, level, weight, char_orbit_label, hecke_orbit]))
     embedding_label = ".".join(map(str, [conrey_index, embedding]))
     return render_embedded_newform_webpage(newform_label, embedding_label)
 
