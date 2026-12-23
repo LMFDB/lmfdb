@@ -1589,3 +1589,24 @@ class SmfTest(LmfdbTest):
         form = crumbs + ['href="/ModularForm/GSp/Q/2/K/87/4.2/a/a/"', "Newform orbit a"]
         self.check("2/K/87/4.2/a/a/", form)
         self.check("2/K/87/4.2/a/a/1/1/", form + ["Embedding 1.1"])
+
+    def test_browse_weight_links(self):
+        """
+        Every weight link on the browse page returns results: the last vector
+        range (17,2)-(k,2) keeps j fixed, whatever the largest stored weight is
+        """
+        self.need_forms()
+        data = self.check("", "Browse newforms")
+        links = set(re.findall(r'href="\?weight=([^"]+)"', data))
+        assert "(17,2)-(%d,2)" % max([17] + [w[0] for w in db.smf_newforms.search({}, "weight") if len(w) == 2 and w[1] == 2]) in links
+        for w in links:
+            page = self.check("?weight=" + w.replace("(", "%28").replace(")", "%29").replace(",", "%2C"), [])
+            assert "is not a valid input" not in page, w
+            assert "No matches" not in page, w
+
+    def test_jump_family_label(self):
+        """
+        A label degree.family in the jump box goes to the family page
+        """
+        self.need_forms("2.K.87.4.2.a.a")
+        self.check("?jump=2.K", "2.K.")

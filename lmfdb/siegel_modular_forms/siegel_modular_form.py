@@ -74,6 +74,16 @@ def weight_bound(wt_len=2, nontriv=None):
     return max([w for w in wts if len(w) == wt_len])
 
 @cached_function
+def vector_weight_k_bound(j=2):
+    """
+    The largest k of a stored weight (k, j), and at least 17: the upper end of the
+    browse range (17,j)-(k,j), which must keep j fixed.  (weight_bound(2) is the
+    lexicographic maximum, whose j need not be this j.)
+    """
+    wts = db.smf_newforms.search({}, 'weight')
+    return max([17] + [w[0] for w in wts if len(w) == 2 and w[1] == j])
+
+@cached_function
 def level_bound(nontriv=None):
     if nontriv:
         return db.smf_newforms.max('level',{'char_order':{'$ne':1}})
@@ -302,7 +312,7 @@ def index():
     # info["degree_list"] = ('2')
     info["degree"] = 2
     info["weight_list"] = ('2', '3', '4', '5-8', '9-16', '17-%d' % weight_bound()[0] )
-    info["vector_weight_list"] = ('(3,2)', '(4,2)', '(5,2)-(8,2)', '(9,2)-(16,2)', '(17,2)-(%d,%d)' % (weight_bound(2)[0], weight_bound(2)[1]) )
+    info["vector_weight_list"] = ('(3,2)', '(4,2)', '(5,2)-(8,2)', '(9,2)-(16,2)', '(17,2)-(%d,2)' % vector_weight_k_bound(2) )
     info["level_list"] = ('1', '2-10', '11-100', '101-%d' % level_bound() )
     return render_template("smf_browse.html",
                            info=info,
@@ -734,7 +744,7 @@ def url_for_label(label):
     elif len(slabel) == 3:
         func = "smf.by_url_level"
     elif len(slabel) == 2:
-        func = "smf.by_url_family"
+        func = "smf.by_url_family_label"
     elif len(slabel) == 1:
         func = "smf.by_url_degree"
     else:
@@ -744,6 +754,11 @@ def url_for_label(label):
         raise ValueError("Invalid label")
     keytypes_start = [POSINT_RE, ALPHACAP_RE, POSINT_RE]
     keytypes_end = [ALPHA_RE, ALPHA_RE, POSINT_RE, POSINT_RE]
+    if len(slabel) <= len(keytypes_start):
+        # degree, degree.family or degree.family.level
+        if not all(keytypes_start[i].match(x) for i, x in enumerate(slabel)):
+            raise ValueError("Invalid label")
+        return url_for(func, **{keys[i]: x for i, x in enumerate(slabel)})
     if len(keytypes_start)+len(keytypes_end)+int(slabel[0]) < len(slabel):
         raise ValueError("Invalid label")
     for i in range (len(keytypes_start)):
@@ -1788,7 +1803,7 @@ class SMF_stats(StatsDisplay):
     # we stick to what we have
     buckets = {'level':['1-100','101-300','301-600', '601-%d'%level_bound()],
                'degree':['2', '3-%d'%degree_bound()],
-               'weight' : ['(3,2)', '(4,2)', '(5,2)-(8,2)', '(9,2)-(16,2)', '(17,2)-(%d,%d)' % (weight_bound(2)[0], weight_bound(2)[1])],
+               'weight' : ['(3,2)', '(4,2)', '(5,2)-(8,2)', '(9,2)-(16,2)', '(17,2)-(%d,2)' % vector_weight_k_bound(2)],
                'dim':['1','2','3','4','5','6-10','11-20','21-100','101-1000'],
                 'char_order':['1','2','3','4','5','6-10','11-20','21-100','101-1000'],
                'char_degree':['1','2','3','4','5','6-10','11-20','21-100','101-1000']
