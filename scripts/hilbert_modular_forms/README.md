@@ -29,7 +29,7 @@ Later PRs are not in that tree. Of these, #613 (cached projection), #617 (indefi
 method with a character) and #619 (projection in the indefinite method) change how a
 space is computed but should not change the data; rebuilding with them is a useful check.
 The q-expansions of forms whose character has order 6, 8 or 9 need the fix on
-`fix/qexp-character-field`, which is not yet in a PR. Without it the export skips their
+#620 (`fix/qexp-character-field`, which includes #614); the loaded data used it for those forms. Without it the export skips their
 a_n.
 
 **L-function calculator.** [edgarcosta/lfunctions](https://github.com/edgarcosta/lfunctions),
