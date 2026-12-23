@@ -109,10 +109,12 @@ class HMFSpacesTest(LmfdbTest):
         t = self.text(BASE + "2.2.12.1/")
         assert "Dimensions of new cusp forms" in t
         assert "Narrow class number" in t
-        # level 16.1 in weight (2,2): new cusp dimension 6, summed over the characters
+        # level 16.1 in weight (2,2): new cusp dimension 3, summed over the characters (each
+        # form counted once: before hilbertmodularforms#612 the spaces of chi and chi*eta,
+        # eta the narrow class character, both held the forms of both)
         row = re.search(r'<td><a href="[^"]*/2\.2\.12\.1/16\.1/">16\.1</a></td>(.*?)</tr>', t, re.S).group(1)
         cells = re.findall(r'<td class="center">\s*(?:<a[^>]*>)?(?:<span[^>]*>)?([0-9]+|<small)', row)
-        assert cells[0] == "6", cells
+        assert cells[0] == "3", cells
         t = self.text(BASE + "2.2.12.1/?type=eis&char=trivial")
         assert "Dimensions of new Eisenstein series" in t
         self.text(BASE + "2.2.5.2/", status=404)
@@ -274,7 +276,7 @@ class HMFSpacesTest(LmfdbTest):
         assert "of 226 matches" in self.text(Q5 + "coefficient_field=Q")
         assert "(10 matches)" in self.text(Q5 + "dim=3-4&weight=3,3")
         assert "of 147 matches" in self.text(Q5 + "weight=2,4")
-        assert "of 146 matches" in self.text(BASE + "newforms/?field_label=2.2.12.1&coefficient_field=Q&weight=2,2")
+        assert "of 73 matches" in self.text(BASE + "newforms/?field_label=2.2.12.1&coefficient_field=Q&weight=2,2")
         assert "2.2.5.1-49.1-3.3-b-c" in self.text(BASE + "newforms/?coefficient_field=2.0.40.1")
         t = self.text(BASE + "newforms/?char_order=2&search_type=List&sort_order=dim")
         assert "Results" in t
