@@ -11,12 +11,21 @@
 // The orbits are matched to the LMFDB labels afterwards by level, weight, character and
 // the traces at the first NP primes (in Magma's order of the real places, see places).
 //
-//   magma -b out:=<file.jsonl> maxnorm:=<B> [minnorm:=<b>] weights:="2,2;4,4" <out.m>
+// It also writes a_P at the primes above every rational p < 114 (LPRIMES), which the
+// stored Euler factors need: an inert p has norm p^2, which can be beyond M.
+//
+//   magma -b out:=<file.jsonl> maxnorm:=<B> [minnorm:=<b>] weights:="2,2;4,4" [euleronly:=1] <out.m>
+//
+// euleronly writes a_P only at the primes the stored Euler factors and the labels need: those
+// of LPRIMES and every prime of norm <= 250 (the Hecke primes that order the embeddings).
+// lfunctions.py --euler-only then rebuilds the Euler factors of existing rows without the
+// calculator.
 maxnorm := StringToInteger(maxnorm);
 minnorm := assigned minnorm select StringToInteger(minnorm) else 0;
 WTS := [[StringToInteger(c) : c in Split(s, ",")] : s in Split(weights, ";")];
 minorder := assigned minorder select StringToInteger(minorder) else 1;
 maxorder := assigned maxorder select StringToInteger(maxorder) else 2;
+euleronly := assigned euleronly and euleronly ne "0";
 NP := 50;
 LFC := 138.84;
 DF := Abs(Discriminant(ZF));
@@ -42,8 +51,9 @@ for L in LEVELS do
   lab, nrm, N := Explode(L);
   if nrm gt maxnorm or nrm lt minnorm then continue; end if;
   M := Ceiling(LFC * Sqrt(DF^2 * nrm));
-  LP := [p : p in LFPRIMES | Norm(p[2]) le M];
-  error if #LP eq #LFPRIMES and Norm(LFPRIMES[#LFPRIMES][2]) lt M, "LFPRIMES does not reach norm", M;
+  LP := [p : p in LFPRIMES | Norm(p[2]) le (euleronly select 250 else M)];
+  error if not euleronly and #LP eq #LFPRIMES and Norm(LFPRIMES[#LFPRIMES][2]) lt M, "LFPRIMES does not reach norm", M;
+  LP cat:= [p : p in LPRIMES | p[1] notin [q[1] : q in LP]];
   H := HeckeCharacterGroup(N, [1..Degree(F)]);
   for k in WTS do
     seen := [];

@@ -3,7 +3,10 @@ L-functions of Hilbert newforms, computed with the certified L-function calculat
 Platt and Costa (github.com/edgarcosta/lfunctions), through the driver hmf_lfunc.cpp.
 
     sage -python scripts/hilbert_modular_forms/lfunctions.py <field> <rows dir> <driver> \
-        <export .jsonl> ... [--out file.jsonl]
+        <export .jsonl> ... [--out file.jsonl] [--euler-only]
+
+With --euler-only (on exports made with euleronly:=1) the calculator is not run: each output
+row has only the label, prelabel and stored Euler factors, for merge_euler_factors.py.
 
 The export files come from make_export.py --lfunc (export_lfunc_body.m): for each newform
 orbit, a_P at every prime P of norm <= M, M the number of Euler factors the calculator asks
@@ -174,7 +177,7 @@ def run_driver(driver, header, factors, workdir):
     return out
 
 
-def main(field, rows_dir, driver, export_files, outpath):
+def main(field, rows_dir, driver, export_files, outpath, euler_only=False):
     K = NumberField(PolynomialRing(QQ, "w")(db.nf_fields.lookup(field, projection="coeffs")), "w")
     dF = abs(K.discriminant())
     by_key = match_forms(K, field, rows_dir)
@@ -243,13 +246,12 @@ def main(field, rows_dir, driver, export_files, outpath):
                        for P, r in zip(primes, chi_exps)}
                 aP = dict(zip(primes, aps))
                 selfdual = all(abs(a.imag()) < TOL for a in aps) and d <= 2
-                factors = euler_factors(K, primes_by_p, chi, aP, level, k0, rec["nmax"] + 1)
+                factors = euler_factors(K, primes_by_p, chi, aP, level, k0, max(rec["nmax"] + 1, EULER_BOUND))
                 mus = []
                 for k in sorted(weight):
                     mus += [(k - k0) / 2, (k - k0) / 2 + 1]
                 header = "%d %d %s %d %d %s" % (2 * K.degree(), cond, (k0 - 1) / 2, 1 if selfdual else 0, len(mus),
                                                " ".join(str(m) for m in mus))
-                res = run_driver(driver, header, factors, workdir)
                 stored = [(p, [[float(z.real()), float(z.imag())] for z in c]) for p, c in factors.items()
                           if p < EULER_BOUND and complete_primes(K, aP, p)]
                 bad = [p for p in prime_range(EULER_BOUND) if (dF * rec["level_norm"]) % p == 0]
@@ -259,6 +261,14 @@ def main(field, rows_dir, driver, export_files, outpath):
                     cc_cache[ckey] = central_character(K, primes_by_p, dict(zip(primes, chi_exps)), u,
                                                        dF * rec["level_norm"])
                 prelabel = "%d-%s-%s-%s" % (2 * K.degree(), power_label(cond), cc_cache[ckey], spectral_label(weight))
+                if euler_only:
+                    # only the stored Euler factors, for merge_euler_factors (no calculator run)
+                    out.write(json.dumps({"label": elabel, "prelabel": prelabel,
+                                          "euler_factors": [c for _, c in sorted(stored)],
+                                          "euler_primes": [int(p) for p, _ in sorted(stored)]}) + "\n")
+                    nrows += 1
+                    continue
+                res = run_driver(driver, header, {p: c for p, c in factors.items() if p <= rec["nmax"]}, workdir)
                 row = {"label": elabel, "hecke_orbit_label": g["label"], "field_label": field, "prelabel": prelabel,
                        "degree": int(2 * K.degree()), "conductor": int(cond), "motivic_weight": int(k0 - 1),
                        "analytic_normalization": float(k0 - 1) / 2, "self_dual": bool(selfdual),
@@ -294,5 +304,8 @@ if __name__ == "__main__":
         i = args.index("--out")
         outpath = args[i + 1]
         del args[i:i + 2]
+    euler_only = "--euler-only" in args
+    if euler_only:
+        args.remove("--euler-only")
     hecke_cc.SUFFIX = "_test"
-    main(args[0], args[1], args[2], args[3:], outpath)
+    main(args[0], args[1], args[2], args[3:], outpath, euler_only)
