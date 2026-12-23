@@ -148,7 +148,7 @@ def rows_for_field(field):
             # non-parallel weight: keep the embeddings restricting to the given place of F
             wv = places[h["base_field_place"] - 1]
             g = L([QQ(c) for c in h["base_field_gen"]]) if poly.degree() > 1 else QQ(h["base_field_gen"][0])
-            assert g.minpoly() == K.defining_polynomial().change_ring(QQ).monic(), f["label"]
+            assert g.minpoly().list() == K.defining_polynomial().change_ring(QQ).monic().list(), f["label"]
             if poly.degree() > 1:
                 phis = [phi for phi in L.complex_embeddings(PREC) if abs(phi(g) - wv) < TOL]
                 embs = [(phi(L.gen()), [phi(L(e)) for e in evs]) for phi in phis]
