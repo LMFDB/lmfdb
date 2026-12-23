@@ -954,7 +954,12 @@ def lfunction_info(L):
     else:
         sign = complex_tex(eps, digits=10)
     k0 = L["motivic_weight"] + 1
+    # the central character, the Conrey label in the prelabel degree-conductor-character-...
+    cc = L["prelabel"].split("-")[2] if L.get("prelabel") else None
+    q, n = map(int, cc.split(".")) if cc else (None, None)
     return {"label": L.get("lmfdb_label"),
+            "central_character": cc,
+            "central_character_url": url_for("characters.render_Dirichletwebpage", modulus=q, number=n) if cc else None,
             "url": url_for("l_functions.by_full_label", label=L["lmfdb_label"]) if L.get("lmfdb_label") else None,
             "degree": L["degree"], "conductor": L["conductor"], "motivic_weight": L["motivic_weight"],
             "gamma": r"\cdot".join(r"\Gamma_\mathbb{C}(s + %s)" % (str(n // 2) if n % 2 == 0 else r"\tfrac{%d}{2}" % n)

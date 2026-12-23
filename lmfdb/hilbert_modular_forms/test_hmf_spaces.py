@@ -79,6 +79,7 @@ class HMFSpacesTest(LmfdbTest):
         assert "L-function" in t and "/L/4-775-1.1-c1e2-0-0" in t
         assert "3.6789914757923" in t and "0.359928959498039" in t and "<svg" in t
         assert "Turing" in t
+        assert "Central character" in t and "/Character/Dirichlet/1/1" in t
         # no row: no section
         t = self.text(BASE + "2.2.5.1/64.1/2.2/d/a/1/1/")
         assert "Analytic rank" not in t
