@@ -152,9 +152,11 @@ def central_character(K, primes_by_p, chi_exps, u, modulus):
     raise ValueError("no Dirichlet character of modulus %d with these values" % modulus)
 
 
-def complete_primes(primes_by_p, aP, p):
-    """Whether a_P is known at every prime above p."""
-    return all(P in aP for P in primes_by_p.get(p, []))
+def complete_primes(K, aP, p):
+    """Whether a_P is known at every prime of K above p.  (primes_by_p only lists the
+    primes the export has, so it cannot tell: an inert p whose norm p^2 is beyond the
+    calculator's bound has no prime there, and its factor would read as 1.)"""
+    return all(P in aP for P, _ in K.ideal(p).factor())
 
 
 def run_driver(driver, header, factors, workdir):
@@ -249,7 +251,7 @@ def main(field, rows_dir, driver, export_files, outpath):
                                                " ".join(str(m) for m in mus))
                 res = run_driver(driver, header, factors, workdir)
                 stored = [(p, [[float(z.real()), float(z.imag())] for z in c]) for p, c in factors.items()
-                          if p < EULER_BOUND and complete_primes(primes_by_p, aP, p)]
+                          if p < EULER_BOUND and complete_primes(K, aP, p)]
                 bad = [p for p in prime_range(EULER_BOUND) if (dF * rec["level_norm"]) % p == 0]
                 elabel = "%s-%d.%d" % (g["label"], c, j)
                 ckey = (g["char_orbit_label"], rec["level_label"], u)
