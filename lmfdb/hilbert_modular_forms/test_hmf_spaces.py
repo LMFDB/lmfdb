@@ -234,9 +234,9 @@ class HMFSpacesTest(LmfdbTest):
 
     def test_eisenstein_search(self):
         Q5 = BASE + "newforms/?field_label=2.2.5.1"
-        assert "of 829 matches" in self.text(Q5)  # cusp forms by default
-        assert "of 143 matches" in self.text(Q5 + "&is_cuspidal=no")
-        assert "of 972 matches" in self.text(Q5 + "&is_cuspidal=any")
+        assert "of 880 matches" in self.text(Q5)  # cusp forms by default
+        assert "of 237 matches" in self.text(Q5 + "&is_cuspidal=no")
+        assert "at least 1000" in self.text(Q5 + "&is_cuspidal=any")  # 880 + 237: past 1000 the count is lazy
         assert "of 350 matches" in self.text(BASE + "spaces/?field_label=2.2.12.1&is_cuspidal=no")
 
     def test_base_change(self):
