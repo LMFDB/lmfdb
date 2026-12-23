@@ -84,7 +84,7 @@ class HMFSpacesTest(LmfdbTest):
         t = self.text(BASE + "2.2.5.1/20.1/3.3/b/a/1/1/")
         assert "/Character/Dirichlet/5/4" in t
         # no row (level beyond the L-functions computed): no section
-        t = self.text(BASE + "2.2.5.1/76.1/2.2/a/a/1/1/")
+        t = self.text(BASE + "2.2.5.1/155.1/2.2/a/a/1/1/")
         assert "Analytic rank" not in t
 
     def test_newform_lfunction_links(self):
