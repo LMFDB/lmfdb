@@ -1006,39 +1006,123 @@ class WebNewform():
         """The primes p < 100 not dividing the level with a stored iota(lambda_p)"""
         return [p for p in sorted(self.cc_data) if self.level % p and self.cc_data[p][0] is not None]
 
-    def satake_parameters(self, p):
-        """The Satake parameters alpha_{p,1}, ..., alpha_{p,4} (complex numbers) at a prime p not
-        dividing the level, with iota(lambda_p) and iota(lambda_{p^2}) stored; None otherwise.
+    # The Satake parameters alpha_{p,1}, ..., alpha_{p,4} at a prime p not dividing the level are
+    # the inverse roots of the spin Euler factor normalized to be unitary,
+    #   Q_p(p^(-w/2) T) = prod_i (1 - alpha_{p,i} T),
+    # where, in the arithmetic normalization, with a_p = lambda_p and a_{p^2} = lambda_{p^2} + p^(w-1)
+    # (lambda_{p^2} the eigenvalue of T(p^2), as in sage_functions.py and the L-function rows),
+    #   Q_p(T) = 1 - a_p T + (a_p^2 - a_{p^2}) T^2 - p^w a_p T^3 + p^(2w) T^4.
+    # For the forms that are not tempered (Eisenstein series, lifts) a parameter can have size
+    # p^(w/2): the T^2 coefficient is then far below the rounding error of the doubles of
+    # smf_hecke_cc, so the parameters are computed from the exact eigenvalues (smf_hecke_nf)
+    # wherever they are stored, at a precision covering the cancellation; from the doubles only
+    # when there are no exact eigenvalues and the doubles are well conditioned.
+    @lazy_attribute
+    def _satake_exact(self):
+        """{p: [alpha_{p,i}] as Python complex numbers} at the good primes p < 100 where a_p and
+        a_{p^2} are known exactly, under the embedding of the coefficient field of this row of
+        smf_hecke_cc; {} if there are no exact eigenvalues or no embedding matches the row"""
+        from sage.all import ComplexField, log
+        if not self.cc_data or self._std_data is None:
+            return {}
+        K, _, data = self._std_data
+        data = {p: v for p, v in data.items() if p < 100}
+        if not data:
+            return {}
+        w = 2 * self.weight[0] + self.weight[1] - 3
+        # 2 w log2(p) bits are lost to the cancellation, as many again to a double root
+        bits = int(4 * w * log(max(data), 2)) + 128
+        CF = ComplexField(bits)
+        if K is QQ:
+            sigmas = [CF]
+        else:
+            sigmas = list(K.embeddings(CF))
+        # the embedding of this row: its normalized lambda_p agree with the stored doubles
+        def dist(sigma):
+            d = 0.0
+            for p, (ap, _) in data.items():
+                a = self.cc_data.get(p, (None, None))[0]
+                if a is None:
+                    continue
+                z = sigma(ap) / CF(p) ** (QQ(w) / 2)
+                d = max(d, abs(complex(z) - a) / max(1.0, abs(a)))
+            return d
+        ds = sorted((dist(s), i) for i, s in enumerate(sigmas))
+        if ds[0][0] > 1e-6:
+            return {}
+        sigma = sigmas[ds[0][1]]
+        R = PolynomialRing(CF, 'x')
+        x = R.gen()
+        out = {}
+        for p, (ap, ap2) in data.items():
+            A, A2 = sigma(ap), sigma(ap2)
+            W = CF(p) ** w
+            # T^4 Q_p(1/T), whose roots are the alpha_{p,i} p^(w/2)
+            f = x**4 - A * x**3 + (A**2 - A2) * x**2 - W * A * x + W**2
+            roots = [CF(r) for r in pari(f).polroots(precision=bits)]
+            s = CF(p) ** (QQ(w) / 2)
+            out[p] = [complex(r / s) for r in roots]
+        return out
 
-        They are the inverse roots of the spin Euler factor normalized to be unitary,
-        Q_p(p^(-w/2) T) = prod_i (1 - alpha_{p,i} T), where (arithmetic normalization)
-          Q_p(T) = 1 - lambda_p T + (lambda_p^2 - lambda_{p^2} - p^(w-1)) T^2 - p^w lambda_p T^3 + p^(2w) T^4,
-        so that, with a = lambda_p/p^(w/2) and b = lambda_{p^2}/p^w,
-          Q_p(p^(-w/2) T) = 1 - a T + (a^2 - b - 1/p) T^2 - a T^3 + T^4.
-        This polynomial is palindromic: alpha + 1/alpha = u for the two roots u of
-        u^2 - a u + (c - 2), c = a^2 - b - 1/p.  Ordered by argument in (-pi, pi], then absolute value.
+    @staticmethod
+    def _satake_sort(roots):
+        import cmath
+        roots = [complex(z.real, 0.0) if abs(z.imag) < 1e-12 * max(1.0, abs(z)) else z for z in roots]
+        roots.sort(key=lambda z: (round(cmath.phase(z), 10), abs(z)))
+        return roots
+
+    def satake_parameters(self, p):
+        """The Satake parameters alpha_{p,1}, ..., alpha_{p,4} (Python complex numbers) at a
+        prime p not dividing the level, ordered by argument in (-pi, pi], then absolute value;
+        None if they are not known or cannot be computed reliably.
+
+        From the exact eigenvalues where they are stored (_satake_exact).  Otherwise from the
+        doubles a = iota(lambda_p)/p^(w/2) and b = iota(lambda_{p^2})/p^w of smf_hecke_cc:
+          Q_p(p^(-w/2) T) = 1 - a T + (a^2 - b - 1/p) T^2 - a T^3 + T^4,
+        palindromic, so alpha + 1/alpha = u for the two roots u of u^2 - a u + (c - 2),
+        c = a^2 - b - 1/p; only if the rounding error of c, about 2^-52 (|a|^2 + |b|), is
+        negligible and the roots reproduce a and have product 1.
         """
         import cmath
         if self.level % p == 0 or p not in self.cc_data:
             return None
+        if p in self._satake_exact:
+            return self._satake_sort(self._satake_exact[p])
+        if self._std_data is not None and p in self._std_data[2]:
+            return None      # exact data, but no embedding matched the row
         a, b = self.cc_data[p]
         if a is None or b is None:
             return None
+        if abs(a)**2 + abs(b) > 1e6:
+            return None      # ill conditioned in double precision
         c = a * a - b - 1.0 / p
         d = cmath.sqrt(a * a - 4 * (c - 2))
         roots = []
         for u in ((a + d) / 2, (a - d) / 2):
             e = cmath.sqrt(u * u - 4)
             roots += [(u + e) / 2, (u - e) / 2]
-        # clean the imaginary parts of real roots and the real parts of the rounding
-        roots = [complex(z.real, 0.0) if abs(z.imag) < 1e-12 else z for z in roots]
-        roots.sort(key=lambda z: (round(cmath.phase(z), 10), abs(z)))
-        return roots
+        prod = roots[0] * roots[1] * roots[2] * roots[3]
+        if abs(prod - 1) > 1e-8 or abs(sum(roots) - a) > 1e-8 * max(1.0, abs(a)):
+            return None
+        return self._satake_sort(roots)
 
-    def satake_polynomial_coefficients(self, p):
-        """[1, -a, a^2 - b - 1/p, -a, 1]: the coefficients of the normalized spin Euler factor at p"""
-        a, b = self.cc_data[p]
-        return [1, -a, a * a - b - 1.0 / p, -a, 1]
+    @property
+    def ramanujan_proved(self):
+        """Whether the Ramanujan conjecture is known for this form: type G of weight k >= 3
+        (Weissauer)"""
+        return self.aut_rep_type == 'G' and self.weight[0] >= 3
+
+    @lazy_attribute
+    def satake_unitary(self):
+        """Whether all the displayed Satake parameters have absolute value 1 numerically"""
+        primes = [p for p in self.cc_good_primes() if self.satake_parameters(p) is not None]
+        return bool(primes) and all(abs(abs(z) - 1) < 1e-9 for p in primes for z in self.satake_parameters(p))
+
+    @property
+    def show_satake_angles(self):
+        """Satake angles for the forms of general type: of weight k >= 3 (Ramanujan, Weissauer),
+        or of weight 2 when the parameters are numerically on the unit circle"""
+        return self.aut_rep_type == 'G' and (self.ramanujan_proved or self.satake_unitary)
 
     @staticmethod
     def _cplx_tex(z, prec):
@@ -1073,12 +1157,12 @@ class WebNewform():
     def display_satake_parameters(self, prec=6):
         """HTML table of the Satake parameters alpha_{p,i} at the good primes where they are known,
         with the Satake angles theta_{p,i} (alpha_{p,i} = e^{2 pi i theta_{p,i}}) for the forms of
-        general type, whose Satake parameters lie on the unit circle (Ramanujan)"""
+        general type when they lie on the unit circle (show_satake_angles)"""
         import cmath
         primes = [p for p in self.cc_good_primes() if self.satake_parameters(p) is not None]
         if not primes:
             return None
-        angles = self.aut_rep_type == 'G'
+        angles = self.show_satake_angles
         t = ['<table class="ntdata">', '<thead><tr><th>\\(p\\)</th>']
         t += ['<th>\\(\\alpha_{p,%d}\\)</th>' % i for i in range(1, 5)]
         if angles:

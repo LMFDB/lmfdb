@@ -1129,6 +1129,109 @@ class SmfTest(LmfdbTest):
         assert f.satake_parameters(61) is None    # p | N
         assert f.satake_parameters(11) is None    # no T(p^2) stored
 
+    def _satake_form(self, label):
+        self.need_cc(label)
+        from lmfdb.siegel_modular_forms.web_newform import WebNewform
+        f = WebNewform.by_label(label, embedding_label="1.1")
+        f.setup_cc_data({"CC_m": [1]})
+        assert f.has_complex_qexp
+        return f
+
+    @staticmethod
+    def _same_parameters(computed, expected, tol=1e-12):
+        from lmfdb.siegel_modular_forms.web_newform import WebNewform
+        expected = WebNewform._satake_sort([complex(z) for z in expected])
+        assert len(computed) == 4
+        for a, b in zip(computed, expected):
+            assert abs(a - b) <= tol * max(1.0, abs(b)), (computed, expected)
+        prod = computed[0] * computed[1] * computed[2] * computed[3]
+        assert abs(prod - 1) < tol, prod
+
+    def test_satake_siegel_eisenstein(self):
+        """
+        Siegel Eisenstein series of level 1 and weight k: L_spin = zeta(s) zeta(s-k+1)
+        zeta(s-k+2) zeta(s-2k+3), so the normalized Satake parameters are p^(+-(k-3/2)) and
+        p^(+-1/2).  They have size up to 7^24.5 for k = 26, far beyond what the doubles of
+        smf_hecke_cc resolve, so they come from the exact eigenvalues
+        """
+        f = self._satake_form("2.K.1.26.0.a.a")
+        assert f.aut_rep_type == "F"
+        k = 26
+        for p in [2, 3, 5, 7]:
+            self._same_parameters(f.satake_parameters(p), [p**(k - 1.5), p**(1.5 - k), p**0.5, p**-0.5])
+        # without exact eigenvalues the doubles are refused, not printed
+        f._satake_exact = {}
+        f._std_data = None
+        assert f.satake_parameters(5) is None
+        data = self.check("2/K/1/26.0/a/a/1/1/", ["Satake parameters", "need not lie on the unit circle"])
+        assert r"\theta_{p,1}" not in data
+
+    def test_satake_klingen_eisenstein(self):
+        """
+        Klingen Eisenstein series of level 1 and weight (k, j) attached to an elliptic cusp
+        form g of weight k + j: L_spin(s) = L(g, s) L(g, s-k+2), so with a_g(p) =
+        lambda_p/(1 + p^(k-2)) and m = k + j - 1,
+            Q_p(T) = (1 - a_g T + p^m T^2) (1 - p^(k-2) a_g T + p^(2k-4+m) T^2),
+        checked exactly on the stored eigenvalues; the Satake parameters are the inverse roots
+        divided by p^(w/2), w = 2k + j - 3
+        """
+        import cmath
+        from sage.all import PolynomialRing, QQ
+        R = PolynomialRing(QQ, "T")
+        T = R.gen()
+        for label in ["2.K.1.20.0.a.b", "2.K.1.20.6.a.a"]:
+            f = self._satake_form(label)
+            assert f.aut_rep_type == "Q"
+            k, j = f.weight
+            w, m = 2 * k + j - 3, k + j - 1
+            for p in [2, 3, 5, 7]:
+                ap, ap2 = f._std_data[2][p]
+                Q = 1 - ap * T + (ap**2 - ap2) * T**2 - p**w * ap * T**3 + p**(2 * w) * T**4
+                ag = QQ(ap) / (1 + p**(k - 2))
+                assert Q == (1 - ag * T + p**m * T**2) * (1 - p**(k - 2) * ag * T + p**(2 * k - 4 + m) * T**2)
+                d = cmath.sqrt(float(ag)**2 - 4 * float(p)**m)
+                betas = [(float(ag) + d) / 2, (float(ag) - d) / 2]
+                expected = [b / p**(w / 2) for b in betas] + [b * p**(k - 2) / p**(w / 2) for b in betas]
+                self._same_parameters(f.satake_parameters(p), expected)
+
+    def test_satake_saito_kurokawa(self):
+        """
+        Saito-Kurokawa lift of level 1 and weight k of g of weight 2k - 2:
+        L_spin(s) = L(g, s) zeta(s-k+1) zeta(s-k+2), so a_g(p) = lambda_p - p^(k-1) - p^(k-2),
+        Q_p(T) = (1 - a_g T + p^(2k-3) T^2)(1 - p^(k-1) T)(1 - p^(k-2) T) exactly, and the
+        normalized Satake parameters are those of g (on the unit circle) and p^(+-1/2)
+        """
+        import cmath
+        from sage.all import PolynomialRing, QQ
+        R = PolynomialRing(QQ, "T")
+        T = R.gen()
+        f = self._satake_form("2.K.1.10.0.a.b")
+        assert f.aut_rep_type == "P"
+        k = 10
+        w = 2 * k - 3
+        for p in [2, 3, 5, 7]:
+            ap, ap2 = f._std_data[2][p]
+            Q = 1 - ap * T + (ap**2 - ap2) * T**2 - p**w * ap * T**3 + p**(2 * w) * T**4
+            ag = QQ(ap) - p**(k - 1) - p**(k - 2)
+            assert Q == (1 - ag * T + p**w * T**2) * (1 - p**(k - 1) * T) * (1 - p**(k - 2) * T)
+            d = cmath.sqrt(float(ag)**2 - 4 * float(p)**w)
+            expected = [(float(ag) + d) / 2 / p**(w / 2), (float(ag) - d) / 2 / p**(w / 2), p**0.5, p**-0.5]
+            self._same_parameters(f.satake_parameters(p), expected)
+
+    def test_satake_weight_two_general_type(self):
+        """
+        In weight k = 2 the Ramanujan conjecture is not known for the forms of general type:
+        the pages say it is expected, not proved; angles only if numerically unitary
+        """
+        f = self._satake_form("2.K.249.2.0.a.a")
+        assert f.aut_rep_type == "G" and not f.ramanujan_proved
+        data = self.check("2/K/249/2.0/a/a/1/1/", ["Satake parameters", "not proved in general"])
+        assert "a theorem of Weissauer" not in data
+        if f.show_satake_angles:
+            assert "Here they do so numerically" in data
+        data = self.check("2/K/61/3.0/a/a/1/1/", ["a theorem of Weissauer"])
+        self.check("2/K/249/2.0/a/a/", ["in weight \\( k = 2 \\) this is not proved in general"])
+
     def test_embedded_newform_bad_labels(self):
         """
         Embedding labels that do not exist give 404
