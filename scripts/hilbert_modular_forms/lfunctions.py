@@ -194,7 +194,7 @@ def main(field, rows_dir, driver, export_files, outpath):
                 bad = [p for p in prime_range(EULER_BOUND) if (dF * rec["level_norm"]) % p == 0]
                 elabel = "%s-1.%d" % (g["label"], j)
                 prelabel = "%d-%s-1.1-%s" % (2 * K.degree(), power_label(cond), spectral_label(weight))
-                row = {"origin_label": elabel, "hecke_orbit_label": g["label"], "prelabel": prelabel,
+                row = {"label": elabel, "hecke_orbit_label": g["label"], "field_label": field, "prelabel": prelabel,
                        "degree": int(2 * K.degree()), "conductor": int(cond), "motivic_weight": int(k0 - 1),
                        "analytic_normalization": float(k0 - 1) / 2, "self_dual": bool(selfdual),
                        "nu_real_doubled": sorted(int(k - 1) for k in weight),

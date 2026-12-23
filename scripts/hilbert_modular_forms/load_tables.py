@@ -102,6 +102,33 @@ CC_COLS = [
     ("dual_label", "text", "label of the complex conjugate embedding"),
 ]
 
+LFUNC_COLS = [
+    ("label", "text", "label of the embedding of the newform whose L-function this is (as hmf_hecke_cc)"),
+    ("hecke_orbit_label", "text", "label of the newform orbit"),
+    ("field_label", "text", "LMFDB label of the totally real field"),
+    ("prelabel", "text", "the LMFDB L-function label without its index: degree-conductor-central character-spectral label"),
+    ("degree", "smallint", "degree of the L-function, twice the degree of the field"),
+    ("conductor", "bigint", "conductor of the L-function, d_F^2 N(level)"),
+    ("motivic_weight", "smallint", "motivic weight, k0 - 1 for k0 the largest weight"),
+    ("analytic_normalization", "double precision", "(k0 - 1)/2: L(s) here is the arithmetic L-function at s + analytic_normalization"),
+    ("self_dual", "boolean", "whether the Dirichlet coefficients are real"),
+    ("nu_real_doubled", "smallint[]", "the k_i - 1, sorted: Gamma factors Gamma_C(s + (k_i - 1)/2)"),
+    ("euler_factors", "jsonb", "for each prime p in euler_primes, the coefficients [re, im] of the Euler factor at p, in arithmetic normalization"),
+    ("euler_primes", "integer[]", "the primes p < 114 at which the Euler factor is stored (those where a_P is known for every P over p)"),
+    ("bad_primes", "integer[]", "the primes below 114 dividing the conductor"),
+    ("nmax", "integer", "the number of Dirichlet coefficients the calculator used"),
+    ("rank", "smallint", "analytic rank: order of vanishing at the centre"),
+    ("root_number", "text[]", "real and imaginary parts of the root number, as decimal strings"),
+    ("leading_term", "text", "leading Taylor coefficient at the centre, as a decimal string"),
+    ("positive_zeros", "text[]", "the first zeros on the critical line with positive imaginary part, as decimal strings"),
+    ("dual_zeros", "text[]", "the first zeros of the dual L-function, when not self-dual"),
+    ("plot_delta", "double precision", "step in t of plot_values"),
+    ("plot_values", "double precision[]", "Z(t) at t = 0, plot_delta, 2 plot_delta, ..."),
+    ("errors", "bigint", "error flags of the calculator (2^34: it could not confirm by Turing's method that no zero is missing)"),
+    ("warnings", "text", "warnings printed by the calculator"),
+    ("lmfdb_label", "text", "label of the L-function in lfunc_lfunctions with the same prelabel and first zero, if any"),
+]
+
 QEXP_COLS = [
     ("label", "text", "label of the field"),
     ("field_label", "text", "label of the field"),
@@ -136,7 +163,9 @@ def load(suffix, datadir, stems=None):
              ("hmf_hecke_nf", HECKE_COLS, "Hecke eigenvalues of Hilbert newforms (proof of concept)", None),
              ("hmf_qexp_fields", QEXP_COLS, "Indexing of Hilbert modular form q-expansions by field (proof of concept)", ["field_label"]),
              ("hmf_hecke_cc", CC_COLS, "Complex embeddings of Hilbert newforms (proof of concept)",
-              ["hecke_orbit_label", "embedding_m"])]
+              ["hecke_orbit_label", "embedding_m"]),
+             ("hmf_lfunc", LFUNC_COLS, "L-functions of complex embeddings of Hilbert newforms (proof of concept)",
+              ["hecke_orbit_label", "label"])]
     for stem, cols, desc, sort in specs:
         if stems and stem not in stems:
             continue

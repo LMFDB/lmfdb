@@ -41,6 +41,8 @@ CHAR_GROUP_TABLE = "char_hecke_groups_test"
 QEXP_TABLE = "hmf_qexp_fields_test"
 ORBIT_TABLE = "char_hecke_orbits_test"
 CC_TABLE = "hmf_hecke_cc_test"
+LFUNC_TABLE = "hmf_lfunc_test"
+ERR_RH = 1 << 34   # lfunctions flag: Turing's method did not confirm that no zero is missing
 NEMB = 20    # embeddings listed on a newform page
 
 NSHOW = 12   # number of a_p shown in tables
@@ -854,6 +856,8 @@ def hmf_embedding(field, level, weight, char, orbit, c, j):
             "char_url": url_char_orbit(f["char_orbit_label"]),
             "root": complex_tex([e["embedding_root_real"], e["embedding_root_imag"]], digits=12),
             "dual_url": url_embedding(e["dual_label"]) if e.get("dual_label") else None}
+    L = db[LFUNC_TABLE].lookup(label) if LFUNC_TABLE in db.tablenames else None
+    info["L"] = lfunction_info(L) if L else None
     properties = [("Label", label), ("Field", field_pretty(field)), ("Level", level),
                   ("Weight", weight_tex(f["weight"])), ("Character", e["char_label"]),
                   ("Newform orbit", flabel), ("Dual embedding", e.get("dual_label") or "")]
@@ -861,6 +865,8 @@ def hmf_embedding(field, level, weight, char, orbit, c, j):
                ("Character %s" % f["char_orbit_label"], url_char_orbit(f["char_orbit_label"]))]
     if e.get("dual_label") and e["dual_label"] != label:
         friends.append(("Dual embedding %s" % e["dual_label"], info["dual_url"]))
+    if info["L"] and info["L"]["url"]:
+        friends.append(("L-function %s" % info["L"]["label"], info["L"]["url"]))
     return render_template("hmf_embedding_page.html", info=info, title="Hilbert cusp form %s" % label,
                            properties=properties, friends=friends,
                            bread=bread_field(field, [
@@ -914,6 +920,53 @@ def angle_str(t, digits=6):
         return ""
     s = "%.*f" % (digits, t)
     return s.lstrip("-") if s.lstrip("-0.") == "" else s
+
+
+def zplot_svg(delta, values, width=640, height=200):
+    """An inline SVG of Z(t) for t = 0, delta, 2 delta, ..., with axes, ticks at the integers."""
+    if not delta or not values:
+        return None
+    tmax = delta * (len(values) - 1)
+    ymax = max(abs(v) for v in values) or 1
+    pad = 30
+    X = lambda t: pad + (width - 2 * pad) * t / tmax
+    Y = lambda y: height / 2 - (height / 2 - 10) * y / ymax
+    pts = " ".join("%.1f,%.1f" % (X(i * delta), Y(v)) for i, v in enumerate(values))
+    ticks = "".join('<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="#888"/>'
+                    '<text x="%.1f" y="%.1f" font-size="10" text-anchor="middle">%d</text>'
+                    % (X(t), height / 2 - 3, X(t), height / 2 + 3, X(t), height / 2 + 14, t)
+                    for t in range(0, int(tmax) + 1, max(1, int(tmax) // 10)))
+    return ('<svg width="%d" height="%d" viewBox="0 0 %d %d" role="img" aria-label="Z(t)">'
+            '<line x1="%d" y1="%.1f" x2="%d" y2="%.1f" stroke="#888"/>%s'
+            '<polyline fill="none" stroke="#1f4e8c" stroke-width="1.2" points="%s"/>'
+            '<text x="%d" y="12" font-size="11">Z(t)</text><text x="%d" y="%.1f" font-size="11">t</text></svg>'
+            % (width, height, width, height, pad, height / 2, width - pad, height / 2, ticks, pts,
+               pad + 4, width - pad + 6, height / 2 + 4))
+
+
+def lfunction_info(L):
+    """Display data for a row of LFUNC_TABLE."""
+    eps = [float(x) for x in L["root_number"]] if L.get("root_number") else None
+    if eps is None:
+        sign = None
+    elif abs(eps[1]) < 1e-20 and abs(abs(eps[0]) - 1) < 1e-20:
+        sign = "%+d" % round(eps[0])
+    else:
+        sign = complex_tex(eps, digits=10)
+    k0 = L["motivic_weight"] + 1
+    return {"label": L.get("lmfdb_label"),
+            "url": url_for("l_functions.by_full_label", label=L["lmfdb_label"]) if L.get("lmfdb_label") else None,
+            "degree": L["degree"], "conductor": L["conductor"], "motivic_weight": L["motivic_weight"],
+            "gamma": r"\cdot".join(r"\Gamma_\mathbb{C}(s + %s)" % (str(n // 2) if n % 2 == 0 else r"\tfrac{%d}{2}" % n)
+                                   for n in L["nu_real_doubled"]),
+            "k0": k0, "sign": sign, "rank": L.get("rank"),
+            "leading": ("%.20s" % L["leading_term"]) if L.get("leading_term") else None,
+            "zeros": [("%.15s" % z) for z in (L.get("positive_zeros") or [])],
+            "dual_zeros": [("%.15s" % z) for z in (L.get("dual_zeros") or [])],
+            "self_dual": L["self_dual"], "nmax": L.get("nmax"),
+            "rh_unconfirmed": bool((L.get("errors") or 0) & ERR_RH),
+            "other_errors": (L.get("errors") or 0) & ~ERR_RH,
+            "plot": zplot_svg(L.get("plot_delta"), L.get("plot_values"))}
 
 
 def url_embedding(label):

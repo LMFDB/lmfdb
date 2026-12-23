@@ -33,4 +33,28 @@ for the smaller angle \(\theta_\mathfrak{p} \in (-1/2, 1/2]\).</p>
   </tbody>
 </table>
 
+{% if info.L %}{% set L = info.L %}
+<h2> L-function </h2>
+<p>The {{ KNOWL('lfunction.normalization', 'analytically normalized') }} L-function of this embedding,
+\(L(s) = \sum a_\mathfrak{n}\, \mathrm{N}(\mathfrak{n})^{-s - {{ L.motivic_weight }}/2}\), with \(\Lambda(s) = {{ L.conductor }}^{s/2}\, {{ L.gamma }}\, L(s)\).
+{% if L.url %}It is the L-function <a href="{{ L.url }}">{{ L.label }}</a> of the LMFDB.{% else %}It is not yet in the LMFDB's L-function database.{% endif %}</p>
+<table>
+  <tr><td>{{ KNOWL('lfunction.degree', 'Degree') }}:</td><td>\({{ L.degree }}\)</td></tr>
+  <tr><td>{{ KNOWL('lfunction.conductor', 'Conductor') }}:</td><td>\({{ L.conductor }}\)</td></tr>
+  <tr><td>{{ KNOWL('lfunction.motivic_weight', 'Motivic weight') }}:</td><td>\({{ L.motivic_weight }}\)</td></tr>
+  <tr><td>{{ KNOWL('lfunction.sign', 'Sign') }}:</td><td>{% if L.sign %}\({{ L.sign }}\){% else %}not determined{% endif %}</td></tr>
+  <tr><td>{{ KNOWL('lfunction.analytic_rank', 'Analytic rank') }}:</td><td>{% if L.rank is not none %}\({{ L.rank }}\){% else %}not determined{% endif %}</td></tr>
+  {% if L.leading %}<tr><td>{% if L.rank == 0 %}\(L(1/2)\){% else %}\(L^{({{ L.rank }})}(1/2)/{{ L.rank }}!\){% endif %}:</td><td>\({{ L.leading }}\ldots\)</td></tr>{% endif %}
+  <tr><td>First {{ KNOWL('lfunction.zeros', 'zeros') }}:</td><td>{{ L.zeros | join(', ') }}</td></tr>
+  {% if L.dual_zeros %}<tr><td>First zeros of the dual:</td><td>{{ L.dual_zeros | join(', ') }}</td></tr>{% endif %}
+</table>
+{% if L.plot %}<p>{{ KNOWL('lfunction.zfunction', 'Z-function') }} on the critical line:</p>
+<div>{{ L.plot | safe }}</div>{% endif %}
+<p>Computed with the certified L-function calculator of Platt and Costa from {{ L.nmax }} Dirichlet
+coefficients. Each zero is certified to the digits shown.
+{% if L.rh_unconfirmed %}Turing's method did not confirm that no zero is missing in the range computed: the
+calculator reports this for every L-function of degree at least 3 at present.{% endif %}
+{% if L.other_errors %}The calculator reported other errors (flags {{ L.other_errors }}).{% endif %}</p>
+{% endif %}
+
 {% endblock %}
