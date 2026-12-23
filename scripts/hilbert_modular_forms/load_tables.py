@@ -2,7 +2,9 @@
 Create and fill the proof-of-concept HMF tables from the files written by
 poc_rows.py.  Needs a config.ini with write access.
 
-    sage -python scripts/hilbert_modular_forms/load_tables.py _test datadir
+    sage -python scripts/hilbert_modular_forms/load_tables.py _test datadir [table stem ...]
+
+With table stems (e.g. hmf_hecke_cc), only those tables are created or changed.
 
 If a table already exists, its rows for the fields present in the data files
 are replaced.
@@ -21,7 +23,7 @@ SPACE_COLS = [
     ("field_label", "text", "LMFDB label of the totally real field"),
     ("level_label", "text", "LMFDB ideal label of the level"),
     ("level_norm", "integer", "norm of the level"),
-    ("weight", "smallint[]", "weight vector, in the order of the real embeddings"),
+    ("weight", "smallint[]", "weight vector, in the order of the real embeddings of the LMFDB field page"),
     ("is_parallel", "boolean", "whether the weight is parallel"),
     ("char_orbit_label", "text", "label of the Galois orbit of the nebentypus, a Hecke character of modulus the level"),
     ("char_orbit_letters", "text", "the orbit letters of the nebentypus label"),
@@ -78,6 +80,24 @@ HECKE_COLS = [
     ("al_eigenvalues", "jsonb", "for trivial character: pairs [prime label, eigenvalue of the normalized Atkin-Lehner operator W_q] for the primes dividing the level, in the same form as eigenvalues; null otherwise"),
     ("an", "jsonb", "a_n at the ideals of hmf_qexp_fields (label order), in the same form as eigenvalues; null if not computed"),
     ("eis_constant_terms", "jsonb", "for an Eisenstein newform: pairs [component label bb, constant term at infinity c_bb(0)] for the components of hmf_qexp_fields, in the same form as eigenvalues; c_bb(0) = 2^-n eta(m) L(psi eta^-1, 1-k) for any ideal m on component bb when cond eta = 1, and 0 otherwise; null for cusp forms"),
+    ("base_field_gen", "jsonb", "in non-parallel weight, where the coefficient field contains F: the generator of F (the root of its LMFDB polynomial) as rational coefficients (strings) on the power basis of a root of field_poly; null in parallel weight"),
+    ("base_field_place", "smallint", "in non-parallel weight: the real place of F (1-based, in the order of the LMFDB field page) to which the complex embeddings of the newform restrict on F, F embedded by base_field_gen; null in parallel weight"),
+]
+
+CC_COLS = [
+    ("label", "text", "label of the embedding: newform orbit label - c.j"),
+    ("hecke_orbit_label", "text", "label of the newform orbit"),
+    ("field_label", "text", "LMFDB label of the totally real field"),
+    ("char_label", "text", "label of the Hecke character of the embedding, a member of the nebentypus orbit"),
+    ("char_index", "integer", "c: the index of the character in its Galois orbit"),
+    ("embedding_index", "integer", "j: the index of the embedding among those with character c, ordered by the vector of ι(a_p) at the primes in label order, real parts first, then imaginary parts"),
+    ("embedding_m", "integer", "position of the embedding among all embeddings of the orbit, ordered by (c, j)"),
+    ("embedding_root_real", "double precision", "real part of the image of the root of field_poly of hmf_hecke_nf"),
+    ("embedding_root_imag", "double precision", "imaginary part of the image of the root of field_poly of hmf_hecke_nf"),
+    ("ap_normalized", "jsonb", "pairs [re, im] of ι(a_p)/N(p)^((k0-1)/2) at the primes of hmf_hecke_nf, k0 the largest weight"),
+    ("angles", "jsonb", "Satake angles at hecke_primes: the Satake parameters are the roots of x^2 - a x + χ(p), a the normalized eigenvalue, and the angle is the smaller of their arguments divided by 2π, in (-1/2, 1/2] (as mf_hecke_cc); null at primes dividing the level"),
+    ("dual_embedding_m", "integer", "embedding_m of the complex conjugate embedding"),
+    ("dual_label", "text", "label of the complex conjugate embedding"),
 ]
 
 QEXP_COLS = [
@@ -106,14 +126,18 @@ def make_table(name, cols, description, sort):
     return db[name]
 
 
-def load(suffix, datadir):
+def load(suffix, datadir, stems=None):
     specs = [("hmf_newspaces", SPACE_COLS, "Spaces of Hilbert cusp forms (proof of concept)",
               ["field_label", "level_norm", "level_label", "weight", "char_orbit_letters"]),
              ("hmf_newforms", FORM_COLS, "Galois orbits of Hilbert newforms (proof of concept)",
               ["field_label", "level_norm", "level_label", "weight", "char_orbit_label", "orbit_index"]),
              ("hmf_hecke_nf", HECKE_COLS, "Hecke eigenvalues of Hilbert newforms (proof of concept)", None),
-             ("hmf_qexp_fields", QEXP_COLS, "Indexing of Hilbert modular form q-expansions by field (proof of concept)", ["field_label"])]
+             ("hmf_qexp_fields", QEXP_COLS, "Indexing of Hilbert modular form q-expansions by field (proof of concept)", ["field_label"]),
+             ("hmf_hecke_cc", CC_COLS, "Complex embeddings of Hilbert newforms (proof of concept)",
+              ["hecke_orbit_label", "embedding_m"])]
     for stem, cols, desc, sort in specs:
+        if stems and stem not in stems:
+            continue
         table = make_table(stem + suffix, cols, desc, sort)
         for path in sorted(glob.glob(os.path.join(datadir, stem + "_*.jsonl"))):
             rows = [json.loads(line) for line in open(path)]
@@ -125,4 +149,4 @@ def load(suffix, datadir):
 
 
 if __name__ == "__main__":
-    load(sys.argv[1], sys.argv[2])
+    load(sys.argv[1], sys.argv[2], sys.argv[3:])

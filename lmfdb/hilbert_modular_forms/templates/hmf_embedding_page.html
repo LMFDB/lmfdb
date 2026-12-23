@@ -1,0 +1,36 @@
+{% extends 'homepage.html' %}
+
+{% block content %}
+
+<h2> {{ KNOWL('mf.hilbert.embedding', 'Embedding') }} of a Hilbert newform </h2>
+<table>
+  <tr><td>Newform orbit:</td><td><a href="{{ info.newform_url }}">{{ info.f.label }}</a></td></tr>
+  <tr><td>Field:</td><td>{{ info.field | safe }}</td></tr>
+  <tr><td>Level:</td><td>{{ info.level | safe }}</td></tr>
+  <tr><td>Weight:</td><td>{{ info.weight | safe }}</td></tr>
+  <tr><td>Character:</td><td><a href="{{ info.char_url }}">{{ info.e.char_label }}</a></td></tr>
+  <tr><td>Root:</td><td>\(\iota(\beta) = {{ info.root }}\), for the root \(\beta\) of the polynomial defining the
+    {{ KNOWL('mf.hilbert.coefficient_field', 'coefficient field') }} on the newform page</td></tr>
+  {% if info.dual_url %}<tr><td>{{ KNOWL('mf.hilbert.embedding', 'Dual embedding') }}:</td><td><a href="{{ info.dual_url }}">{{ info.e.dual_label }}</a></td></tr>{% endif %}
+</table>
+
+<h2> {{ KNOWL('mf.hilbert.eigenvalue', 'Hecke eigenvalues') }} and {{ KNOWL('mf.hilbert.satake_parameters', 'Satake parameters') }} </h2>
+<p>With \(k_0 = {{ info.f.weight | max }}\) the largest weight, the normalized eigenvalue is
+\(a_\mathfrak{p} / \mathrm{N}(\mathfrak{p})^{(k_0-1)/2}\), and at the primes not dividing the level the
+Satake parameters \(\alpha_\mathfrak{p}, \beta_\mathfrak{p}\) are the roots of
+\(x^2 - \bigl(a_\mathfrak{p}/\mathrm{N}(\mathfrak{p})^{(k_0-1)/2}\bigr) x + \chi(\mathfrak{p})\), with \(\alpha_\mathfrak{p} = e^{2\pi i \theta_\mathfrak{p}}\)
+for the smaller angle \(\theta_\mathfrak{p} \in (-1/2, 1/2]\).</p>
+<table class="ntdata">
+  <thead><tr><th>\(\mathfrak{p}\)</th><th>\(\mathrm{N}(\mathfrak{p})\)</th><th>\(\iota(a_\mathfrak{p})\)</th>
+    <th>normalized</th><th>\(\alpha_\mathfrak{p}\)</th><th>\(\theta_\mathfrak{p}\)</th></tr></thead>
+  <tbody>
+  {% for r in info.rows %}
+    <tr><td>{{ r.p }}</td><td class="right">\({{ r.norm }}\)</td><td class="right">\({{ r.ap }}\)</td>
+      <td class="right">\({{ r.apn }}\)</td>
+      {% if r.angle %}<td class="right">\({{ r.alpha }}\)</td><td class="right">\({{ r.angle }}\)</td>
+      {% else %}<td colspan="2" class="center">\(\mathfrak{p} \mid \mathfrak{N}\)</td>{% endif %}</tr>
+  {% endfor %}
+  </tbody>
+</table>
+
+{% endblock %}

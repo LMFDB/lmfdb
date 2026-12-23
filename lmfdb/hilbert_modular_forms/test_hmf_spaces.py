@@ -73,6 +73,23 @@ class HMFSpacesTest(LmfdbTest):
             assert r.status_code == 302 and r.headers["Location"].endswith(target), label
         assert 'name="jump"' in self.text(BASE)
 
+    def test_embeddings(self):
+        # 2.2.5.1-64.1-2.2-d-a: coefficient field Q(sqrt-3), beta^2 = -12, quadratic character
+        t = self.text(BASE + "2.2.5.1/64.1/2.2/d/a/")
+        assert "Embeddings" in t and r"\iota(\beta)" in t and "Satake angles" in t
+        assert "3.4641i" in t and "-3.4641i" in t
+        assert BASE + "2.2.5.1/64.1/2.2/d/a/1/2/" in t
+        assert "-0.000000" not in t and "0.000000" in t   # a_P = 0 at 29.1: angle 0, no sign
+        t = self.text(BASE + "2.2.5.1/64.1/2.2/d/a/1/1/")
+        assert "Embedding of a Hilbert newform" in t and "2.2.5.1-64.1-d.1" in t
+        assert "3.46410161514i" in t                # iota(beta)
+        assert "0.14102355" in t                    # theta at 5.1
+        assert "2.2.5.1-64.1-2.2-d-a-1.2" in t      # dual embedding
+        # real coefficient field: the embedding is its own dual
+        t = self.text(BASE + "2.2.5.1/31.1/2.2/a/a/1/1/")
+        assert "2.2.5.1-31.1-2.2-a-a-1.1" in t and "-0.375" not in t
+        assert self.tc.get(BASE + "2.2.5.1/64.1/2.2/d/a/1/9/").status_code == 404
+
     def test_random(self):
         for r in ["random_newform/", "random_space/"]:
             assert self.tc.get(BASE + r).status_code == 307

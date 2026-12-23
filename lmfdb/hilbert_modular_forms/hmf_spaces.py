@@ -40,8 +40,11 @@ HECKE_TABLE = "hmf_hecke_nf_test"
 CHAR_GROUP_TABLE = "char_hecke_groups_test"
 QEXP_TABLE = "hmf_qexp_fields_test"
 ORBIT_TABLE = "char_hecke_orbits_test"
+CC_TABLE = "hmf_hecke_cc_test"
+NEMB = 20    # embeddings listed on a newform page
 
 NSHOW = 12   # number of a_p shown in tables
+NSHOW_EMB = 8   # number of primes in the embedding tables of a newform page
 NQEXP = 20   # number of terms of each component of the q-expansion shown
 NQLINE = 6   # number of terms written out in the q-expansion formula
 
@@ -827,6 +830,46 @@ def hmf_space(field, level, weight, char):
                            learnmore=learnmore_list())
 
 
+@hmf_page.route("/<field>/<level>/<weight>/<char>/<orbit>/<int:c>/<int:j>/")
+def hmf_embedding(field, level, weight, char, orbit, c, j):
+    flabel = "%s-%s-%s-%s-%s" % (field, level, weight, char, orbit)
+    label = "%s-%d.%d" % (flabel, c, j)
+    e = db[CC_TABLE].lookup(label) if CC_TABLE in db.tablenames else None
+    f = db[FORM_TABLE].lookup(flabel)
+    if e is None or f is None:
+        abort(404, "No embedding with label %s in the database" % label)
+    from math import cos, sin, pi as PI
+    k0 = max(f["weight"])
+    rows = []
+    for p, a, t in zip(f["hecke_primes"], e["ap_normalized"], e["angles"]):
+        n = int(p.split(".")[0])
+        row = {"p": p, "norm": n, "ap": complex_tex([x * n**((k0 - 1) / 2) for x in a]),
+               "apn": complex_tex(a), "angle": None}
+        if t is not None:
+            row["angle"] = angle_str(t, 8)
+            row["alpha"] = complex_tex([cos(2 * PI * t), sin(2 * PI * t)])
+        rows.append(row)
+    info = {"e": e, "f": f, "rows": rows, "field": field_knowl(field), "level": level_tex(field, level),
+            "weight": weight_tex(f["weight"]), "newform_url": url_space(flabel),
+            "char_url": url_char_orbit(f["char_orbit_label"]),
+            "root": complex_tex([e["embedding_root_real"], e["embedding_root_imag"]], digits=12),
+            "dual_url": url_embedding(e["dual_label"]) if e.get("dual_label") else None}
+    properties = [("Label", label), ("Field", field_pretty(field)), ("Level", level),
+                  ("Weight", weight_tex(f["weight"])), ("Character", e["char_label"]),
+                  ("Newform orbit", flabel), ("Dual embedding", e.get("dual_label") or "")]
+    friends = [("Newform orbit %s" % flabel, url_space(flabel)),
+               ("Character %s" % f["char_orbit_label"], url_char_orbit(f["char_orbit_label"]))]
+    if e.get("dual_label") and e["dual_label"] != label:
+        friends.append(("Dual embedding %s" % e["dual_label"], info["dual_url"]))
+    return render_template("hmf_embedding_page.html", info=info, title="Hilbert cusp form %s" % label,
+                           properties=properties, friends=friends,
+                           bread=bread_field(field, [
+                               (level, url_for("hmf.hmf_level", field=field, level=level)),
+                               (weight, " "), (char, url_space(flabel.rsplit("-", 1)[0])),
+                               (orbit, url_space(flabel)), ("%d.%d" % (c, j), " ")]),
+                           learnmore=learnmore_list())
+
+
 @hmf_page.route("/<field>/<level>/<weight>/<char>/<orbit>/download/<download_type>")
 def hmf_newform_download(field, level, weight, char, orbit, download_type):
     label = "%s-%s-%s-%s-%s" % (field, level, weight, char, orbit)
@@ -848,6 +891,51 @@ def hmf_newform_data(label):
     return datapage([label, label, slabel], [FORM_TABLE, HECKE_TABLE, SPACE_TABLE],
                     title="Hilbert newform data - %s" % label,
                     bread=bread([(label, url_space(label)), ("Data", " ")]))
+
+
+def complex_tex(z, digits=6):
+    """TeX of a complex number [re, im] to the given number of significant digits."""
+    re_, im_ = z
+    def fmt(x):
+        if abs(x) < 10**-(digits + 2):
+            return "0"
+        return ("%%.%dg" % digits) % x
+    if abs(im_) < 10**-(digits + 2):
+        return fmt(re_)
+    if abs(re_) < 10**-(digits + 2):
+        return "%si" % fmt(im_)
+    return "%s %s %si" % (fmt(re_), "-" if im_ < 0 else "+", fmt(abs(im_)))
+
+
+def angle_str(t, digits=6):
+    """Satake angle to the given number of places, without a sign on 0; empty at bad
+    primes (t is None)."""
+    if t is None:
+        return ""
+    s = "%.*f" % (digits, t)
+    return s.lstrip("-") if s.lstrip("-0.") == "" else s
+
+
+def url_embedding(label):
+    """URL of an embedding label <newform label>-<c>.<j>."""
+    flabel, cj = label.rsplit("-", 1)
+    c, j = cj.split(".")
+    field, level, weight, char, orbit = SPACE_RE.match(flabel).groups()
+    return url_for("hmf.hmf_embedding", field=field, level=level, weight=weight, char=char, orbit=orbit, c=c, j=j)
+
+
+def embedding_rows(f, cc, nprimes):
+    """For each embedding: label, url, root (TeX), iota(a_P) at the first nprimes primes (TeX),
+    from the normalized values a_P / N(P)^((k0-1)/2)."""
+    k0 = max(f["weight"])
+    norms = [int(p.split(".")[0]) for p in f["hecke_primes"][:nprimes]]
+    out = []
+    for e in cc:
+        aps = [complex_tex([x * n**((k0 - 1) / 2) for x in a]) for a, n in zip(e["ap_normalized"], norms)]
+        out.append({"label": e["label"], "url": url_embedding(e["label"]), "char": e["char_label"],
+                    "root": complex_tex([e["embedding_root_real"], e["embedding_root_imag"]]),
+                    "aps": aps, "angles": [angle_str(t) for t in e["angles"][:nprimes]]})
+    return out
 
 
 @hmf_page.route("/<field>/<level>/<weight>/<char>/<orbit>/")
@@ -883,6 +971,11 @@ def hmf_newform(field, level, weight, char, orbit):
             info["const_cusp"] = {"kappa": kappa_tex(f["eis_cusp_constant"]),
                                   "signs": r"\,".join(t for t in (sign_tex("-\\gamma", qe), sign_tex("\\alpha", qp)) if t),
                                   "psi_cond": psi_cond}
+    if not eis:
+        cc = list(db[CC_TABLE].search({"hecke_orbit_label": label}, sort=["embedding_m"], limit=NEMB)) \
+            if CC_TABLE in db.tablenames else []
+        info["embeddings"] = embedding_rows(f, cc, min(NSHOW_EMB, len(f["hecke_primes"])))
+        info["nembeddings"] = dim
     info["self_twists"] = [(c, url_char_orbit(c)) for c in f.get("self_twists") or []]
     bcs = f.get("base_change") or []
     if any(t is None for _, t in bcs):

@@ -168,3 +168,21 @@
     * A {{ KNOWL('mf.hilbert.newform', 'newform') }} orbit adds letters to the label of its space, as in 2.2.5.1-31.1-2.2-a-a.  The orbits of a space are lettered a, b, ..., z, ba, bb, ... in increasing order of dimension, then of the vector of {{ KNOWL('mf.hilbert.trace', 'traces') }} of the Hecke eigenvalues at the primes in label order.
 
     The {{ KNOWL('mf.hilbert.label', 'labels of the previous data') }}, such as 2.2.5.1-31.1-a, number the levels in another way and do not record the weight or the character.
+
+- id: mf.hilbert.embedding
+  title: Embedding of a Hilbert newform
+  content: |
+    The {{ KNOWL('mf.hilbert.eigenvalue', 'Hecke eigenvalues') }} $a_\mathfrak{p}$ of a {{ KNOWL('mf.hilbert.newform', 'Hilbert newform') }} $f$ generate its {{ KNOWL('mf.hilbert.coefficient_field', 'coefficient field') }} $\Q(f)$.  Each complex newform in the {{ KNOWL('mf.hilbert.hecke_orbit', 'Galois orbit') }} of $f$ is $\iota(f)$, with eigenvalues $\iota(a_\mathfrak{p})$, for an embedding $\iota\colon \Q(f) \to \C$, and these are the **embeddings** of $f$.  Distinct embeddings have distinct $L$-functions.
+
+    In parallel weight every embedding of $\Q(f)$ is an embedding of $f$.  In non-parallel weight $\Q(f)$ contains $F$, and the conjugates $\iota(f)$ where $\iota$ restricts to another real place of $F$ are newforms of another weight, with the entries of $k$ permuted; the embeddings of $f$ are the $\iota$ that restrict to one real place of $F$, recorded with the eigenvalues.
+
+    The label of an embedding is the label of $f$ followed by $c.j$, as in 2.2.5.1-31.1-2.2-a-a-1.1: the character of $\iota(f)$ is the {{ KNOWL('character.hecke', 'Hecke character') }} with label (character orbit label).$c$, and $j = 1, 2, \dots$ orders the embeddings with the same character by the vector $(\iota(a_\mathfrak{p}))$ over the primes in label order, comparing real parts, then imaginary parts.  The **dual** embedding is the one with the complex conjugate eigenvalues: $\overline{\iota(f)}$ is the twist of $\iota(f)$ by $\chi^{-1}$.
+
+- id: mf.hilbert.satake_parameters
+  title: Satake parameters of a Hilbert newform
+  content: |
+    Let $\iota(f)$ be an {{ KNOWL('mf.hilbert.embedding', 'embedding') }} of a Hilbert newform of level $\mathfrak{N}$, weight $k$ and character $\chi$, with $k_0 = \max_v k_v$, and let $\mathfrak{p} \nmid \mathfrak{N}$ be a prime of $F$.  The **Satake parameters** of $\iota(f)$ at $\mathfrak{p}$ are the roots $\alpha_\mathfrak{p}, \beta_\mathfrak{p}$ of
+    $$ x^2 - \frac{\iota(a_\mathfrak{p})}{\mathrm{N}(\mathfrak{p})^{(k_0-1)/2}}\, x + \chi(\mathfrak{p}), $$
+    so that the Euler factor of $L(\iota(f), s)$ at $\mathfrak{p}$, in the analytic normalization, is $(1 - \alpha_\mathfrak{p}\mathrm{N}(\mathfrak{p})^{-s})^{-1}(1 - \beta_\mathfrak{p}\mathrm{N}(\mathfrak{p})^{-s})^{-1}$.  By the Ramanujan conjecture for Hilbert modular forms, proved by Blasius, $|\alpha_\mathfrak{p}| = |\beta_\mathfrak{p}| = 1$, and the LMFDB checks this for every stored value.
+
+    The **Satake angle** is the smaller $\theta_\mathfrak{p} \in (-1/2, 1/2]$ of the two with $\alpha_\mathfrak{p}$ or $\beta_\mathfrak{p}$ equal to $e^{2\pi i\theta_\mathfrak{p}}$, as for {{ KNOWL('cmf.satake_parameters', 'classical modular forms') }}.

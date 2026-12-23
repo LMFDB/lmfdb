@@ -102,6 +102,34 @@ Coefficients are stored for the ideals of norm up to \({{ info.qexp.bound }}\).<
 {% endfor %}
 {% endif %}
 
+{% if info.embeddings %}
+<h2> {{ KNOWL('mf.hilbert.embedding', 'Embeddings') }} </h2>
+<p>For each embedding \(\iota\) of the coefficient field{% if info.f.weight|unique|list|length > 1 %} restricting to the
+{{ KNOWL('mf.hilbert.embedding', 'right real place') }} of \(F\){% endif %}, the values \(\iota(a_\mathfrak{p})\) at the first primes.
+{% if info.nembeddings > info.embeddings|length %}The first {{ info.embeddings|length }} of the {{ info.nembeddings }} embeddings are shown.{% endif %}</p>
+<table class="ntdata">
+  <thead><tr><th>Label</th><th>\(\iota(\beta)\)</th>
+    {% for p in info.evs[:info.embeddings[0].aps|length] %}<th>\(\iota(a_{ {{p[0]}} })\)</th>{% endfor %}</tr></thead>
+  <tbody>
+  {% for e in info.embeddings %}
+    <tr><td><a href="{{ e.url }}">{{ e.label.rsplit('-', 1)[1] }}</a></td><td class="right">\({{ e.root }}\)</td>
+      {% for a in e.aps %}<td class="right">\({{ a }}\)</td>{% endfor %}</tr>
+  {% endfor %}
+  </tbody>
+</table>
+
+<h3> {{ KNOWL('mf.hilbert.satake_parameters', 'Satake angles') }} \(\theta_\mathfrak{p}\) </h3>
+<table class="ntdata">
+  <thead><tr><th>Label</th>{% for p in info.evs[:info.embeddings[0].angles|length] %}<th>{{p[0]}}</th>{% endfor %}</tr></thead>
+  <tbody>
+  {% for e in info.embeddings %}
+    <tr><td><a href="{{ e.url }}">{{ e.label.rsplit('-', 1)[1] }}</a></td>
+      {% for t in e.angles %}<td class="right">{% if t %}\({{ t }}\){% endif %}</td>{% endfor %}</tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+
 <h2> {{ KNOWL('mf.hilbert.eigenvalue', 'Hecke eigenvalues') }} </h2>
 <table class="ntdata">
   <thead><tr><th>Prime</th><th>\(a_\mathfrak{p}\)</th>{% if info.f.field_poly|length > 2 %}<th>Trace</th>{% endif %}</tr></thead>
