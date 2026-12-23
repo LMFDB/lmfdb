@@ -18,6 +18,8 @@
     $$\text{field label} - \text{level label} - \text{weight} - \text{character orbit letters},$$
     for instance 2.2.5.1-31.1-2.2-a, the weight being written with dots.  Spaces of Eisenstein series have the letter E before the character orbit, as in 2.2.5.1-9.1-2.2-E-a.
 
+    Dimensions are over $\Q$, as for {{ KNOWL('cmf.newspace', 'classical newspaces') }}: the space of an orbit $[\chi]$ is the direct sum of the spaces $S_k(\mathfrak{N}, \chi')$ for the $[\Q(\chi):\Q]$ characters $\chi'$ in the orbit, so its dimension is $[\Q(\chi):\Q] \cdot \dim_{\Q(\chi)} S_k(\mathfrak{N}, \chi)$, and the {{ KNOWL('mf.hilbert.dimension', 'dimensions') }} of its newform orbits add up to the dimension of its new subspace.
+
 - id: mf.hilbert.newform
   title: Hilbert newform
   content: |

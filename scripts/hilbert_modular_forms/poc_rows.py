@@ -222,17 +222,25 @@ def main(field_label, char_file, outdir, export_files):
             newdim[key] = cusp[key] - old
         return newdim[key]
 
+    # Dimensions of spaces are over Q, as for classical modular forms: the package gives the
+    # dimension of S(N, chi) over Q(chi) for one character chi, and the space of the orbit
+    # [chi] is the sum of the S(N, chi') for the deg = [Q(chi):Q] conjugates chi'. A newform
+    # orbit's dimension is the degree of its coefficient field, which contains Q(chi), so the
+    # newform dimensions add up to deg times the package's new dimension. The inversion above
+    # is done per character.
     spaces, forms, hecke = [], [], []
     nchecked = 0
     for r in records:
         co = r["co"]
+        deg = co["degree"]
         nd = new_dim(r["level_label"], tuple(r["weight"]), co["primitive_orbit_label"])
         forms_computed = r["new_dim"] >= 0
         if forms_computed:
             if r["new_dim"] != nd:
                 raise ValueError("new dimension %s from the package, %s by inversion, at %s" % (r["new_dim"], nd, r["level_label"]))
             nchecked += 1
-        r["new_dim"] = nd
+        r["new_dim"] = nd * deg
+        r["cusp_dim"] *= deg
         letters = co["label"].rsplit("-", 1)[1]
         weight = r["weight"]
         slabel = "%s-%s-%s-%s" % (field_label, r["level_label"], ".".join(map(str, weight)), letters)
@@ -246,9 +254,9 @@ def main(field_label, char_file, outdir, export_files):
             # definition of the weight), and an orbit of the given weight has
             # [K:F] forms; traces are still taken from K to Q.
             f["dim"] = len(f["poly"]) - 1 if parallel else (len(f["poly"]) - 1) // int(K.degree())
-        if forms_computed and sum(f["dim"] for f in nf) != nd:
+        if forms_computed and sum(f["dim"] for f in nf) != nd * deg:
             raise ValueError("newform dimensions %s do not add up to %s at %s %s"
-                             % ([f["dim"] for f in nf], nd, r["level_label"], weight))
+                             % ([f["dim"] for f in nf], nd * deg, r["level_label"], weight))
         nf.sort(key=lambda f: (f["dim"], f["itraces"]))
         space_traces = [sum(f["itraces"][i] for f in nf) for i in range(np_)]
         spaces.append({
@@ -368,9 +376,12 @@ def main(field_label, char_file, outdir, export_files):
     for line in (l for path in eis_files for l in open(path)):
         r = json.loads(line)
         co = char_orbit_label(orbits_by_group, field_label, r["level_label"], r["char_order"], r["char_exps"])
+        # dimensions over Q, as for cusp forms above (eis_dim_cusps is per character)
         if r["eis_dim_cusps"] >= 0 and r["eis_dim_cusps"] != r["eis_dim"]:
             raise ValueError("Eisenstein dimension %s from characters, %s from cusps, at %s %s"
                              % (r["eis_dim"], r["eis_dim_cusps"], r["level_label"], r["weight"]))
+        r["eis_dim"] *= co["degree"]
+        r["eis_new_dim"] *= co["degree"]
         nf = r["forms"]
         for f in nf:
             f["itraces"] = [int(QQ(t)) for t in f["traces"]]
