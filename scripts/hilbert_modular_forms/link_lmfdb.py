@@ -60,6 +60,14 @@ def main(FIELD, rowsdir):
     path = os.path.join(rowsdir, "hmf_newforms_%s.jsonl" % FIELD)
     rows = [json.loads(l) for l in open(path)]
     cand = [r for r in rows if r["weight"] == [2, 2] and r["char_order"] == 1 and r.get("is_cuspidal", True)]
+    if not cand:
+        # e.g. rows of nontrivial character only: nothing the LMFDB data can match
+        with open(path, "w") as fh:
+            for r in rows:
+                r["lmfdb_label"] = None
+                fh.write(json.dumps(r) + "\n")
+        print("%s: no weight (2, 2) cusp form orbits of trivial character to match" % FIELD)
+        return
     maxnorm = max(r["level_norm"] for r in cand)
     theirs = lmfdb_orbits(FIELD, maxnorm)
 
