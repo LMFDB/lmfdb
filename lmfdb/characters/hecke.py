@@ -24,6 +24,9 @@ from lmfdb.characters import characters_page
 GROUP_TABLE = "char_hecke_groups_test"
 ORBIT_TABLE = "char_hecke_orbits_test"
 
+# Proof-of-concept Hilbert modular form spaces, whose nebentypus is a character of Cl(N oo)
+HMF_SPACE_TABLE = "hmf_newspaces_test"
+
 # Number of display primes shown in tables
 NSHOW = 12
 
@@ -247,10 +250,30 @@ def hecke_group(field, modulus):
             "field": field_knowl(G["field_label"]), "modulus": modulus_tex(G),
             "gens": list(zip(G["gens"], G["gen_orders"]))}
     return render_template("hecke_group.html", info=info, title="Ray class group %s" % G["label"],
-                           properties=properties, friends=[("Number field %s" % field, url_for("number_fields.by_label", label=field))],
+                           properties=properties,
+                           friends=[("Number field %s" % field, url_for("number_fields.by_label", label=field))]
+                           + hmf_friends(field, modulus),
                            bread=bread([(field, url_for(".hecke_index", field_label=field)),
                                         (modulus, " ")]),
                            learnmore=[])
+
+
+def hmf_friends(field, modulus, orbit_label=None):
+    """Links to the Hilbert modular form spaces of level the modulus, with this character
+    orbit if one is given; empty when there are none (F not totally real, or no data)."""
+    if HMF_SPACE_TABLE not in db.tablenames:
+        return []
+    spaces = db[HMF_SPACE_TABLE]
+    query = {"field_label": field, "level_label": modulus}
+    if orbit_label is not None:
+        query["char_orbit_label"] = orbit_label
+    if not spaces.exists(query):
+        return []
+    if orbit_label is None:
+        return [("Hilbert modular forms of level %s" % modulus,
+                 url_for("hmf.hmf_level", field=field, level=modulus))]
+    return [("Hilbert modular forms with this character",
+             url_for("hmf.hmf_spaces_index", char_orbit_label=orbit_label, is_cuspidal="any"))]
 
 
 def orbit_properties(o):
@@ -276,7 +299,8 @@ def hecke_orbit(field, modulus, orbit):
             "primitive_url": url_hecke(o["primitive_orbit_label"])}
     return render_template("hecke_orbit.html", info=info, title="Hecke character orbit %s" % o["label"],
                            properties=orbit_properties(o),
-                           friends=[("Ray class group %s" % G["label"], url_hecke(G["label"]))],
+                           friends=[("Ray class group %s" % G["label"], url_hecke(G["label"]))]
+                           + hmf_friends(field, modulus, o["label"]),
                            bread=bread([(field, url_for(".hecke_index", field_label=field)),
                                         (modulus, url_hecke(G["label"])), (orbit, " ")]),
                            learnmore=[])
@@ -315,7 +339,8 @@ def hecke_character(field, modulus, orbit, index):
     return render_template("hecke_character.html", info=info, title="Hecke character %s" % label,
                            properties=properties,
                            friends=[("Galois orbit %s" % o["label"], url_hecke(o["label"])),
-                                    ("Ray class group %s" % G["label"], url_hecke(G["label"]))],
+                                    ("Ray class group %s" % G["label"], url_hecke(G["label"]))]
+                           + hmf_friends(field, modulus, o["label"]),
                            bread=bread([(field, url_for(".hecke_index", field_label=field)),
                                         (modulus, url_hecke(G["label"])),
                                         (orbit, url_hecke(o["label"])), (str(index), " ")]),

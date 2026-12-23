@@ -47,6 +47,23 @@ class HeckeCharacterTest(LmfdbTest):
         t = self.text(BASE + "2.2.5.1/45.1/c/1")
         assert 'href="/Character/Hecke/2.2.5.1/5.1/b/1">2.2.5.1-5.1-b.1' in t
 
+    def test_hmf_links(self):
+        # the group links to the HMF level page, an orbit and its characters to the spaces
+        # with that nebentypus (cusp forms and Eisenstein series)
+        t = self.text(BASE + "2.2.5.1/20.1/")
+        assert 'href="/ModularForm/GL2/TotallyReal/2.2.5.1/20.1/"' in t
+        url = "/ModularForm/GL2/TotallyReal/spaces/?char_orbit_label=2.2.5.1-20.1-b&amp;is_cuspidal=any"
+        for path in ["2.2.5.1/20.1/b", "2.2.5.1/20.1/b/1"]:
+            assert url in self.text(BASE + path)
+        t = self.text(url.replace("&amp;", "&"))
+        assert "displaying both matches" in t
+        assert "2.2.5.1-20.1-3.3-b" in t and "2.2.5.1-20.1-3.3-E-b" in t
+        # no link where there are no spaces: an orbit of signature (+, -), which needs a
+        # weight (k1, k2) with k1 - k2 odd (none in the data), and a modulus beyond the
+        # levels computed
+        assert "with this character" not in self.text(BASE + "2.2.5.1/31.1/b")
+        assert "Hilbert modular forms" not in self.text(BASE + "2.2.5.1/304.1/")
+
     def values(self, path):
         # the table of values at the first primes, as {prime label: value}
         t = self.text(BASE + path)

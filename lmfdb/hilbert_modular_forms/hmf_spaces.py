@@ -339,6 +339,9 @@ def parse_common(info, query):
             raise SearchParsingError("%s is not a valid weight; use e.g. 2,2" % info["weight"])
     parse_ints(info, query, "level_norm")
     parse_ints(info, query, "char_order")
+    # exact character orbit, as linked from the Hecke character pages
+    if info.get("char_orbit_label"):
+        query["char_orbit_label"] = info["char_orbit_label"].strip()
     # cusp forms unless Eisenstein series are asked for, as in the classical searches
     cusp = info.get("is_cuspidal", "yes")
     if cusp in ("yes", "no"):
