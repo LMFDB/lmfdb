@@ -1025,7 +1025,10 @@ def st4_arthur_note(label):
     return (r"This group does not contain $-I_4$, so it does not satisfy the Hodge condition "
             r"and is not the Sato-Tate group of a pure motive of weight %s. "
             r"It describes the Satake parameters of an automorphic representation of "
-            r"$\mathrm{GSp}(4)$ that is not tempered, once the Arthur $\mathrm{SL}(2)$ is forgotten. " % m[1]
+            r"$\mathrm{GSp}(4)$ that is not tempered, once the Arthur $\mathrm{SL}(2)$ is forgotten. "
+            r"Equivalently, it is the Sato-Tate group of the Galois representation of such a form, a sum of pure "
+            r"pieces of different weights, with each piece normalized by its own weight. The Hodge condition holds "
+            r"for each piece; the pieces of even weight are Tate twists, on which the Hodge circle is trivial. " % m[1]
             + specific +
             r" Here $a_1$ is the trace, as for the groups $\mu(n)$. "
             r"The labels with identity component G, H or I are not part of the classification of "
