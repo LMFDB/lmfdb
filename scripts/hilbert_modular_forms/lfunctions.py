@@ -23,12 +23,16 @@ factor at a rational prime p is the product of those at the primes above p.
 Each output row has the fields of lfunc_lfunctions that the calculator determines (rank,
 root number, leading Taylor coefficient, zeros, plot) and those fixed by f (degree,
 conductor, gamma factors, Euler factors at p < 114 as far as the eigenvalues go), with the
-LMFDB label prefix (prelabel). If the LMFDB already has an L-function with this prelabel
+LMFDB label prefix (prelabel), whose central character is the primitive Dirichlet character
+psi with psi(p) = iota(chi)(p Z_F): the determinant of the representation induced from F to Q
+is iota(chi) composed with the transfer, as the sign character of F appears to an even power.
+If the LMFDB already has an L-function with this prelabel
 and the same first zero (for example the L-function of an elliptic curve over F, or of the
 classical forms a base change comes from), its label is recorded in "lmfdb_label".
 """
 
 import json
+from math import gcd
 import os
 import subprocess
 import sys
@@ -113,6 +117,41 @@ def euler_factors(K, primes_by_p, chi, aP, level, k0, bound):
     return out
 
 
+def central_character(K, primes_by_p, chi_exps, u, modulus):
+    """The Conrey label q.n of the primitive Dirichlet character psi with
+    psi(p) = chi^u(p Z_F) = prod_{P | p} chi^u(P)^e(P), from the values chi_exps (in QQ/ZZ,
+    None at the primes dividing the level) of chi at the primes of primes_by_p, using the
+    rational primes p not dividing modulus (a multiple of the conductor of psi) all of whose
+    primes are there."""
+    psi = {}
+    for p, Ps in primes_by_p.items():
+        if modulus % p == 0 or any(chi_exps.get(P) is None for P in Ps):
+            continue
+        fac = K.ideal(p).factor()
+        if len(fac) != len(Ps) or any(P not in chi_exps for P, _ in fac):
+            continue
+        r = sum(u * e * chi_exps[P] for P, e in fac)
+        psi[p] = r - r.floor()
+    if all(v == 0 for v in psi.values()):
+        return "1.1"
+    from lmfdb.characters.TinyConrey import ConreyCharacter
+    for q in sorted(ZZ(modulus).divisors()):
+        if q == 1:
+            continue
+        found = []
+        for n in range(1, q):
+            if gcd(n, q) != 1:
+                continue
+            c = ConreyCharacter(q, n)
+            # (x - floor(x): in Sage, x % 1 for a rational x is not the fractional part)
+            if c.is_primitive() and all(c.conreyangle(p) - c.conreyangle(p).floor() == v for p, v in psi.items()):
+                found.append(n)
+        if found:
+            assert len(found) == 1, ("central character not determined", q, found)
+            return "%d.%d" % (q, found[0])
+    raise ValueError("no Dirichlet character of modulus %d with these values" % modulus)
+
+
 def complete_primes(primes_by_p, aP, p):
     """Whether a_P is known at every prime above p."""
     return all(P in aP for P in primes_by_p.get(p, []))
@@ -140,6 +179,7 @@ def main(field, rows_dir, driver, export_files, outpath):
     hecke = {r["label"]: r for r in map(json.loads, open(os.path.join(rows_dir, "hmf_hecke_nf_%s.jsonl" % field)))}
     workdir = os.path.dirname(os.path.abspath(outpath))
     prime_cache = {}
+    cc_cache = {}
     out = open(outpath, "w")
     nrows = nexisting = 0
     for rec in (json.loads(l) for path in export_files for l in open(path)):
@@ -212,7 +252,11 @@ def main(field, rows_dir, driver, export_files, outpath):
                           if p < EULER_BOUND and complete_primes(primes_by_p, aP, p)]
                 bad = [p for p in prime_range(EULER_BOUND) if (dF * rec["level_norm"]) % p == 0]
                 elabel = "%s-%d.%d" % (g["label"], c, j)
-                prelabel = "%d-%s-1.1-%s" % (2 * K.degree(), power_label(cond), spectral_label(weight))
+                ckey = (g["char_orbit_label"], rec["level_label"], u)
+                if ckey not in cc_cache:
+                    cc_cache[ckey] = central_character(K, primes_by_p, dict(zip(primes, chi_exps)), u,
+                                                       dF * rec["level_norm"])
+                prelabel = "%d-%s-%s-%s" % (2 * K.degree(), power_label(cond), cc_cache[ckey], spectral_label(weight))
                 row = {"label": elabel, "hecke_orbit_label": g["label"], "field_label": field, "prelabel": prelabel,
                        "degree": int(2 * K.degree()), "conductor": int(cond), "motivic_weight": int(k0 - 1),
                        "analytic_normalization": float(k0 - 1) / 2, "self_dual": bool(selfdual),
