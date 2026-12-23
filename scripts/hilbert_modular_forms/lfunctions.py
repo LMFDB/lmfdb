@@ -269,7 +269,7 @@ def main(field, rows_dir, driver, export_files, outpath):
                        "root_number": res.get("sign"), "leading_term": res.get("leading_term"),
                        "positive_zeros": res.get("zeros", [])[:NZEROS],
                        "dual_zeros": (res.get("dual_zeros") or [])[:NZEROS] or None,
-                       "plot_delta": res.get("plot_delta"), "plot_values": res.get("plot_values"),
+                       "plot_delta": res.get("plot_delta"), "plot_values": [float(v) for v in res["plot_values"]] if res.get("plot_values") else None,
                        "errors": res.get("errors"), "warnings": res.get("warnings")}
                 z1 = row["positive_zeros"][0] if row["positive_zeros"] else None
                 row["lmfdb_label"] = None
