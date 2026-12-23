@@ -1546,3 +1546,67 @@ class SmfTest(LmfdbTest):
             data = self.check("/".join(p[:3] + [p[3] + "." + p[4]] + p[5:]) + "/", want + ["so the table gives those of"])
             if typ == "Q":
                 assert "p^2 T_{" not in data
+
+    def test_weight_range_search(self):
+        """
+        A range (k1,j)-(k2,j) in the newform search is the weights (k,j) with
+        k1 <= k <= k2, the rows of the dimension table, not an interval in the
+        lexicographic order of the arrays, which took in (4,0) and (3,4)
+        """
+        self.need_forms("2.K.87.4.2.a.a")
+        self.need_forms("2.K.87.4.0.a.a")
+        data = self.check("?search_type=List&degree=2&family=K&weight=%283%2C2%29-%284%2C2%29&level=87",
+                          ["2.K.87.3.2.a.a", "2.K.87.4.2.a.a"])
+        assert "2.K.87.4.0." not in data
+        assert "2.K.87.3.4." not in data
+        self.check("?search_type=List&degree=2&family=K&weight=%283%2C2%29-%285%2C4%29&level=87",
+                   "must keep j fixed")
+
+    def test_url_search_pages(self):
+        """
+        The pages /degree/family/ and /degree/family/level/k.j/ list the forms
+        of that family, and of that level and weight
+        """
+        self.need_forms("2.K.87.4.2.a.a")
+        data = self.check("2/K/87/4.2/", "2.K.87.4.2.a.a")
+        assert "2.K.87.3.2." not in data
+        assert "2.K.87.4.0." not in data
+        self.need_forms("2.P.2.2.12.a.a")
+        data = self.check("2/P/", "2.P.")
+        assert not re.search(r"2\.[KS]\.\d+\.\d+\.\d+\.[a-z]+\.[a-z]+", data)
+
+    def test_breadcrumbs(self):
+        """
+        Space, newform and embedded newform pages have the breadcrumbs
+        degree, family, level, weight, character orbit, newform orbit and embedding
+        """
+        self.need_forms("2.K.87.4.2.a.a")
+        crumbs = ['href="/ModularForm/GSp/Q/2/"', 'href="/ModularForm/GSp/Q/2/K/"',
+                  'href="/ModularForm/GSp/Q/2/K/87/"', 'href="/ModularForm/GSp/Q/2/K/87/4.2/"',
+                  'href="/ModularForm/GSp/Q/2/K/87/4.2/a/"',
+                  "Degree 2", "Family K", "Level 87", "Weight (4,2)", "Character orbit a"]
+        self.check("2/K/87/4.2/a/", crumbs)
+        form = crumbs + ['href="/ModularForm/GSp/Q/2/K/87/4.2/a/a/"', "Newform orbit a"]
+        self.check("2/K/87/4.2/a/a/", form)
+        self.check("2/K/87/4.2/a/a/1/1/", form + ["Embedding 1.1"])
+
+    def test_browse_weight_links(self):
+        """
+        Every weight link on the browse page returns results: the last vector
+        range (17,2)-(k,2) keeps j fixed, whatever the largest stored weight is
+        """
+        self.need_forms()
+        data = self.check("", "Browse newforms")
+        links = set(re.findall(r'href="\?weight=([^"]+)"', data))
+        assert "(17,2)-(%d,2)" % max([17] + [w[0] for w in db.smf_newforms.search({}, "weight") if len(w) == 2 and w[1] == 2]) in links
+        for w in links:
+            page = self.check("?weight=" + w.replace("(", "%28").replace(")", "%29").replace(",", "%2C"), [])
+            assert "is not a valid input" not in page, w
+            assert "No matches" not in page, w
+
+    def test_jump_family_label(self):
+        """
+        A label degree.family in the jump box goes to the family page
+        """
+        self.need_forms("2.K.87.4.2.a.a")
+        self.check("?jump=2.K", "2.K.")
