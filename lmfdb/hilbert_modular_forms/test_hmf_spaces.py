@@ -73,6 +73,16 @@ class HMFSpacesTest(LmfdbTest):
             assert r.status_code == 302 and r.headers["Location"].endswith(target), label
         assert 'name="jump"' in self.text(BASE)
 
+    def test_embedding_lfunction(self):
+        # 2.2.5.1-31.1-2.2-a-a is the newform of the elliptic curve 2.2.5.1-31.1-a, L-function 4-775-1.1-c1e2-0-0
+        t = self.text(BASE + "2.2.5.1/31.1/2.2/a/a/1/1/")
+        assert "L-function" in t and "/L/4-775-1.1-c1e2-0-0" in t
+        assert "3.6789914757923" in t and "0.359928959498039" in t and "<svg" in t
+        assert "Turing" in t
+        # no row: no section
+        t = self.text(BASE + "2.2.5.1/64.1/2.2/d/a/1/1/")
+        assert "Analytic rank" not in t
+
     def test_embeddings(self):
         # 2.2.5.1-64.1-2.2-d-a: coefficient field Q(sqrt-3), beta^2 = -12, quadratic character
         t = self.text(BASE + "2.2.5.1/64.1/2.2/d/a/")
