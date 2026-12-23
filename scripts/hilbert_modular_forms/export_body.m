@@ -129,8 +129,12 @@ for L in LEVELS do
         end for;
       end if;
       forms := [];
-      if Order(chi) eq 1 or oldfree then
-        Mn := dimS eq 0 select M else HeckeCharacterSubspace(NewSubspace(M), chi);
+      if dimS eq 0 then
+        // the new space lies in the cusp space; M itself can be nonzero here, holding
+        // only the forms of chi * eta, so it must not be decomposed
+        dimN := 0;
+      elif Order(chi) eq 1 or oldfree then
+        Mn := HeckeCharacterSubspace(NewSubspace(M), chi);
         dimN := Dimension(Mn);
       else
         dimN := -1;   // not computed here: filled in by poc_rows.py
