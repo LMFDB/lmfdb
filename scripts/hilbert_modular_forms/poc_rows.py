@@ -123,12 +123,42 @@ def main(field_label, char_file, outdir, export_files):
             r["co"] = char_orbit_label(orbits_by_group, field_label, r["level_label"], r["char_order"], r["char_exps"])
             records.append(r)
 
+    # The package writes weight vectors in the order of Magma's InfinitePlaces(F); the LMFDB
+    # orders the real places as its field pages do (Pari's polroots).  perm[i] is the LMFDB
+    # index of Magma's i-th place, from the values of the field generator that the export
+    # records at Magma's places.  Weights are put in LMFDB order as they are read.
+    lmfdb_roots = [float(x.real()) for x in pari(K.defining_polynomial()).polroots()]
+    places = {tuple(r["places"]) for r in records if "places" in r}
+    if len(places) > 1:
+        raise ValueError("the exports disagree on the order of the real places")
+    perm = None
+    if places:
+        magma_roots = places.pop()
+        perm = [min(range(len(lmfdb_roots)), key=lambda j: abs(lmfdb_roots[j] - x)) for x in magma_roots]
+        if sorted(perm) != list(range(len(perm))) or max(abs(lmfdb_roots[j] - x) for j, x in zip(perm, magma_roots)) > 1e-8:
+            raise ValueError("cannot match Magma's real places %s with %s" % (magma_roots, lmfdb_roots))
+
+    def lmfdb_weight(wt):
+        if len(set(wt)) == 1:
+            return list(wt)
+        if perm is None:
+            raise ValueError("non-parallel weight %s, but no export records the order of the real places" % (wt,))
+        out = [None] * len(wt)
+        for i, k in enumerate(wt):
+            out[perm[i]] = k
+        return out
+
+    for r in records:
+        r["weight"] = lmfdb_weight(r["weight"])
+        if len(set(r["weight"])) > 1 and any(f.get("fgen") is None for f in r["forms"]):
+            raise ValueError("no base field generator for the forms at %s %s" % (r["level_label"], r["weight"]))
+
     # Atkin-Lehner signs, by (level, weight) and then by the traces of the orbit
     al = {}
     for path in al_files:
         for line in open(path):
             r = json.loads(line)
-            key = (r["level_label"], tuple(r["weight"]))
+            key = (r["level_label"], tuple(lmfdb_weight(r["weight"])))
             if key in al:
                 raise ValueError("space %s %s twice in the Atkin-Lehner files" % key)
             al[key] = {tuple(int(QQ(t)) for t in f["traces"]): f for f in r["forms"]}
@@ -305,7 +335,22 @@ def main(field_label, char_file, outdir, export_files):
                 "eigenvalues": f["ev"],
                 "al_eigenvalues": aleig,
                 "eis_constant_terms": None,
+                # in non-parallel weight: F inside the coefficient field (the coordinates of the
+                # generator of F), and the real place of F (1-based, in LMFDB order) to which the
+                # complex embeddings of the newform restrict on F
+                "base_field_gen": None if parallel else f["fgen"],
+                "base_field_place": None if parallel else perm[0] + 1,
+                # a_p at all the primes above the rational primes p < 100, for the Euler factors
+                "lfunc_primes": r.get("lprimes") or None,
+                "lfunc_eigenvalues": f.get("lev") or None,
             }
+            if hrow["lfunc_eigenvalues"]:
+                if len(hrow["lfunc_eigenvalues"]) != len(hrow["lfunc_primes"]):
+                    raise ValueError("%d L-function eigenvalues for %d primes at %s"
+                                     % (len(hrow["lfunc_eigenvalues"]), len(hrow["lfunc_primes"]), flabel))
+                for p, e in zip(hrow["lfunc_primes"], hrow["lfunc_eigenvalues"]):
+                    if p in hp and f["ev"][hp.index(p)] != e:
+                        raise ValueError("L-function eigenvalue differs from a_p at %s %s" % (flabel, p))
             if qorder is not None:
                 an = f.get("an") or []
                 if an and len(an) != len(qorder):
@@ -375,7 +420,9 @@ def main(field_label, char_file, outdir, export_files):
             if "c0" in f and f["c0_err"] > 1e-12:
                 raise ValueError("constant term at infinity of %s is off by %s numerically" % (flabel, f["c0_err"]))
             hrow = {"label": flabel, "field_poly": poly, "hecke_primes": hp, "eigenvalues": f["ev"],
-                    "al_eigenvalues": None, "eis_constant_terms": f.get("c0")}
+                    "al_eigenvalues": None, "eis_constant_terms": f.get("c0"),
+                    "base_field_gen": None, "base_field_place": None,
+                    "lfunc_primes": None, "lfunc_eigenvalues": None}
             if qorder is not None:
                 an = f.get("an") or []
                 if an and len(an) != len(qorder):
