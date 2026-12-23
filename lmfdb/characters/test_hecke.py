@@ -57,6 +57,8 @@ class HeckeCharacterTest(LmfdbTest):
             assert url in self.text(BASE + path)
         t = self.text(url.replace("&amp;", "&"))
         assert "displaying both matches" in t
+        # the refine form keeps the character, so "Search again" does too
+        assert 'name="char_orbit_label"' in t and 'value="2.2.5.1-20.1-b"' in t
         assert "2.2.5.1-20.1-3.3-b" in t and "2.2.5.1-20.1-3.3-E-b" in t
         # no link where there are no spaces: an orbit of signature (+, -), which needs a
         # weight (k1, k2) with k1 - k2 odd (none in the data), and a modulus beyond the

@@ -87,6 +87,16 @@ class HMFSpacesTest(LmfdbTest):
         t = self.text(BASE + "2.2.5.1/155.1/2.2/a/a/1/1/")
         assert "Analytic rank" not in t
 
+    def test_character_search(self):
+        # the cusp newforms with nebentypus the cubic character 2.2.5.1-49.1-c: one orbit, in
+        # weight (2,2) (the Eisenstein series need is_cuspidal); a malformed label is refused
+        t = self.text(BASE + "newforms/?char_orbit_label=2.2.5.1-49.1-c")
+        assert "2.2.5.1-49.1-2.2-c-a" in t and "2.2.5.1-49.1-3.3-b" not in t and "-E-c-" not in t
+        t = self.text(BASE + "newforms/?char_orbit_label=2.2.5.1-49.1-c&is_cuspidal=any")
+        assert "2.2.5.1-49.1-4.4-E-c-b" in t
+        t = self.text(BASE + "spaces/?char_orbit_label=49.1-b")
+        assert "is not a Hecke character orbit label" in t
+
     def test_newform_lfunction_links(self):
         # the embedding table links each embedding's L-function, when there is one
         t = self.text(BASE + "2.2.5.1/31.1/2.2/a/a/")

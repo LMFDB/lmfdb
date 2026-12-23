@@ -286,10 +286,12 @@ class SpaceSearchArray(SearchArray):
                         example="2", example_span="1 or 1-2")
         dim = TextBox(name="new_dim", label="New dimension", knowl="mf.hilbert.dimension",
                       example="1", example_span="1 or 1-4")
+        char = TextBox(name="char_orbit_label", label="Character", knowl="character.hecke",
+                       example="2.2.5.1-20.1-b", example_span="a Hecke character orbit label, e.g. 2.2.5.1-20.1-b")
         cusp = cuspidal_box()
         count = CountBox()
-        self.browse_array = [[field, level], [weight, order], [dim, cusp], [count]]
-        self.refine_array = [[field, level, weight], [order, dim, cusp]]
+        self.browse_array = [[field, level], [weight, order], [dim, cusp], [char], [count]]
+        self.refine_array = [[field, level, weight], [order, dim, cusp], [char]]
 
 
 FIELD_RE = re.compile(r"^\d+\.\d+\.\d+\.\d+$")
@@ -341,7 +343,11 @@ def parse_common(info, query):
     parse_ints(info, query, "char_order")
     # exact character orbit, as linked from the Hecke character pages
     if info.get("char_orbit_label"):
-        query["char_orbit_label"] = info["char_orbit_label"].strip()
+        lab = info["char_orbit_label"].strip()
+        if not re.match(r"^\d+\.\d+\.\d+\.\d+-\d+\.\d+-[a-z]+$", lab):
+            flash_error("%s is not a Hecke character orbit label; use e.g. 2.2.5.1-20.1-b", lab)
+            raise SearchParsingError("%s is not a Hecke character orbit label" % lab)
+        query["char_orbit_label"] = lab
     # cusp forms unless Eisenstein series are asked for, as in the classical searches
     cusp = info.get("is_cuspidal", "yes")
     if cusp in ("yes", "no"):
@@ -432,10 +438,12 @@ class NewformSearchArray(SearchArray):
                            options=[("", ""), ("1", "+1"), ("-1", "-1")])
         cm = YesNoBox(name="is_cm", label="CM", knowl="mf.cm")
         bc = YesNoBox(name="is_base_change", label="Base change", knowl="mf.hilbert.base_change_test")
+        char = TextBox(name="char_orbit_label", label="Character", knowl="character.hecke",
+                       example="2.2.5.1-20.1-b", example_span="a Hecke character orbit label, e.g. 2.2.5.1-20.1-b")
         count = CountBox()
         cusp = cuspidal_box()
-        self.browse_array = [[field, level], [weight, order], [dim, cfield], [galinv, fricke], [cm, bc], [cusp], [count]]
-        self.refine_array = [[field, level, weight, order, cusp], [dim, cfield, galinv, fricke], [cm, bc]]
+        self.browse_array = [[field, level], [weight, order], [dim, cfield], [galinv, fricke], [cm, bc], [cusp, char], [count]]
+        self.refine_array = [[field, level, weight, order, cusp], [dim, cfield, galinv, fricke], [cm, bc, char]]
 
 
 @search_wrap(
