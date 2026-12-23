@@ -155,7 +155,10 @@ def main(field, rows_dir, driver, export_files, outpath):
         for P in primes:
             primes_by_p[P.smallest_integer()].append(P)
         for f in rec["forms"]:
-            cands = [g for g in by_key[(rec["level_label"], weight, f["dim"])]
+            # the dimension as in poc_rows.py: the degree of the coefficient field, over F in
+            # non-parallel weight (the export's dim is Magma's relative degree)
+            fdim = (len(f["poly"]) - 1) // (1 if len(set(weight)) == 1 else int(K.degree()))
+            cands = [g for g in by_key[(rec["level_label"], weight, fdim)]
                      if [int(t) for t in g["traces"][:50]] == [int(QQ(t)) for t in f["traces"][:50]]]
             if len(cands) != 1:
                 raise ValueError("%d matches for a form at %s %s" % (len(cands), rec["level_label"], weight))
@@ -175,10 +178,13 @@ def main(field, rows_dir, driver, export_files, outpath):
                 if f["fgen"] is not None:
                     # non-parallel weight: the embeddings restricting to Magma's first real place
                     gF = L([QQ(c) for c in f["fgen"]])
-                    phis = [phi for phi in phis if abs(phi(gF) - RF(rec["places"][0])) < TOL]
+                    # (the places are stored to double precision)
+                    phis = [phi for phi in phis if abs(phi(gF) - RF(rec["places"][0])) < 1e-10]
                 embs = [[phi(L(e)) for e in evs] for phi in phis]
             else:
                 embs = [[CF(e[0]) for e in evs]]
+            if len(embs) != g["dim"]:
+                raise ValueError("%d embeddings for %s of dimension %d" % (len(embs), g["label"], g["dim"]))
             hp = h["hecke_primes"]
             idx = [rec["lprimes"].index(p) for p in hp]
             # the character iota(chi) = chi^u of each embedding, as its index c in the orbit of chi
