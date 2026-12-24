@@ -2,22 +2,20 @@
 # See templates/newform.html for how functions are called
 from collections import defaultdict
 from ast import literal_eval
-import bisect
 import re
 
 from flask import request, url_for
 from functools import reduce
-from lmfdb.characters.TinyConrey import ConreyCharacter
 from sage.all import (prime_range, latex, QQ, PolynomialRing, prime_pi, gcd,
-                      CDF, ZZ, CBF, cached_method, vector, lcm, RR, lazy_attribute, Matrix, NumberField, pari)
+                      CDF, ZZ, cached_method, vector, lcm, lazy_attribute, Matrix, NumberField, pari)
 from sage.databases.cremona import cremona_letter_code, class_to_int
 
 from lmfdb import db
 from lmfdb.utils import (
     coeff_to_power_series,
-    display_float, display_complex, round_CBF_to_half_int, polyquo_knowl,
+    display_float, display_complex, polyquo_knowl,
     display_knowl, factor_base_factorization_latex,
-    integer_options, names_and_urls, web_latex_factored_integer, prop_int_pretty,
+    names_and_urls, web_latex_factored_integer, prop_int_pretty,
     integer_squarefree_part,
     raw_typeset_poly, raw_typeset_poly_factor, raw_typeset
 )
@@ -294,9 +292,6 @@ def raw_typeset_qexp(coeffs_dict,
     
     return raw_typeset(raw, rf'\( {tset} \)', compressed=r'\cdots' in tset, **kwargs)
 
-# we may store alpha_p with p <= 3000
-primes_for_angles = prime_range(3000)
-
 
 def valid_label(label):
     return bool(LABEL_RE.match(label))
@@ -530,19 +525,23 @@ class WebNewform():
                 else:
                     self.show_hecke_ring_basis = self.dim > 2 and m == 0 and not self.hecke_ring_power_basis
         else:
+            # embedding labels are n.i: the Conrey index n of the character (1, the characters
+            # being trivial) and the index 1 <= i <= rel_dim of the embedding
+            self.embedding_from_embedding_label(self.embedding_label)   # ValueError if invalid
             hecke_cols = ['hecke_ring_cyclotomic_generator', 'hecke_ring_power_basis']
             hecke_data = db.smf_hecke_nf.lucky({'hecke_orbit_code': self.hecke_orbit_code}, hecke_cols)
             if hecke_data:
                 for attr in hecke_cols:
                     setattr(self, attr, hecke_data.get(attr))
                 self.single_generator = self.hecke_ring_power_basis or (self.dim == 2)
-            # get data from char_dir_values
+            # the Siegel newforms have trivial character (Conrey index 1, checked above): there is
+            # no table char_dir_values to read its values from
             self.char_conrey = self.embedding_label.split('.')[0]
-            char_values = db.char_dir_values.lucky({'label': '%s.%s' % (self.level, self.char_conrey)}, ['order', 'values_gens'])
-            if char_values is None:
-                raise ValueError("Invalid Conrey label")
-            self.hecke_ring_character_values = char_values['values_gens']  # [[i,[[1, m]]] for i, m in char_values['values_gens']]
-            self.hecke_ring_cyclotomic_generator = m = char_values['order']
+            self.hecke_ring_character_values = []
+            self.hecke_ring_cyclotomic_generator = m = 1
+            # the Hecke eigenvalues of a Siegel newform with trivial character are real: every
+            # embedded newform is its own dual
+            self.dual_label = self.embedding_label
             self.show_hecke_ring_basis = self.dim > 2 and m == 0 and not self.hecke_ring_power_basis
         # sort by the generators
         if self.hecke_ring_character_values:
@@ -622,7 +621,8 @@ class WebNewform():
     # Breadcrumbs
     @property
     def bread(self):
-        kwds = dict(level=self.level, weight=self.weight, char_orbit_label=self.char_orbit_label,
+        kwds = dict(degree=self.degree, family=self.family, level=self.level, weight=self.weight,
+                    char_orbit_label=self.char_orbit_label,
                     hecke_orbit=cremona_letter_code(self.hecke_orbit - 1))
         if self.embedding_label is not None:
             kwds['embedding_label'] = self.embedding_label
@@ -923,111 +923,300 @@ class WebNewform():
     def primes_cc_bound(self):
         return prime_pi(self.an_cc_bound)
 
+    # ------------------------------------------------------------------ embedded newforms (smf_hecke_cc)
+    # One row of smf_hecke_cc per embedding iota of the coefficient field, labelled
+    # g.C.N.k.j.c.x.1.i (Conrey index 1: the character is trivial), the embeddings ordered as in
+    # _embeddings.  With w = 2k + j - 3:
+    #   lambda_p_normalized        = pairs [re, im] of iota(lambda_p)/p^(w/2), p < 100 (index of p
+    #                                among the primes), lambda_p the eigenvalue of T(p) = a_p;
+    #   lambda_p_square_normalized = pairs [re, im] of iota(lambda_{p^2})/p^w, p^2 < 100,
+    #                                lambda_{p^2} the eigenvalue of T(p^2);
+    # both [NULL, NULL] where p divides the level or the value is not known.
+    CC_COLS = ['label', 'embedding_index', 'embedding_m', 'embedding_root_real', 'embedding_root_imag',
+               'lambda_p_normalized', 'lambda_p_square_normalized', 'exact', 'error_bound']
+
+    def embedding_from_embedding_label(self, elabel):
+        """The index m (a string) of the embedding with label n.i among the embeddings of the
+        orbit; ValueError if there is no such embedding"""
+        if not isinstance(elabel, str):  # match object
+            elabel = elabel.group(0)
+        try:
+            c, e = map(int, elabel.split('.'))
+        except ValueError:
+            raise ValueError("Invalid embedding label %s" % elabel)
+        conrey = list(self.conrey_indexes or [1])
+        if c not in conrey or e <= 0 or e > self.rel_dim:
+            raise ValueError("Invalid embedding label %s" % elabel)
+        return str(self.rel_dim * conrey.index(c) + e)
+
+    def embedded_title(self, m):
+        return "Embedded newform %s.%s" % (self.label, self.embedding_label)
+
     @lazy_attribute
-    def one_column_display(self):
-        if self.embedding_m:
-            an = self.cc_data[self.embedding_m]['an_normalized'].values()
-            return all(x == 0 or y == 0 for x, y in an)
+    def has_cc_rows(self):
+        """Whether smf_hecke_cc has the embeddings of this orbit"""
+        return 'smf_hecke_cc' in db.tablenames and db.smf_hecke_cc.exists({'hecke_orbit_code': self.hecke_orbit_code})
+
+    def embedded_url(self, elabel):
+        """The url of the embedded newform with embedding label n.i"""
+        c, e = elabel.split('.')
+        return url_for('smf.by_url_embedded_newform_label', degree=self.degree, family=self.family,
+                       level=self.level, weight='.'.join(str(x) for x in self.weight),
+                       char_orbit_label=self.char_orbit_label, hecke_orbit=self.hecke_orbit_label,
+                       conrey_index=c, embedding=e)
 
     def setup_cc_data(self, info):
         """
-        INPUT:
-
-        - ``info`` -- a dictionary with keys
-          - ``m`` -- a string describing the embedding indexes desired
-          - ``n`` -- a string describing the a_n desired
-          - ``CC_m`` -- a list of embedding indexes
-          - ``CC_n`` -- a list of desired a_n
-          - ``format`` -- one of 'embed', 'analytic_embed', 'satake', or 'satake_angle'
+        On the page of an embedded newform, read its row of smf_hecke_cc into self.cc_data (keys
+        the primes p < 100, values (iota(lambda_p)/p^(w/2), iota(lambda_{p^2})/p^w) as complex
+        numbers or None) and set has_complex_qexp, embedding_m and embedding_root.  On the page of
+        a newform orbit nothing is read: its Embeddings section reads the eigenvalues itself.
         """
-        an_formats = ['embed','analytic_embed', None]
-        angles_formats = ['satake','satake_angle', None]
-        analytic_shift_formats = ['embed', None]
-        cc_proj = ['conrey_index','embedding_index','embedding_m','embedding_root_real','embedding_root_imag']
-        format = info.get('format')
-        query = {'hecke_orbit_code':self.hecke_orbit_code}
-
-
-        # deal with m
+        self.cc_data = {}
+        self.cc_row = None
         if self.embedding_label is None:
-            m = info.get('m','1-%s'%(min(self.dim,20)))
-            if '.' in m:
-                m = re.sub(r'\d+\.\d+', self.embedding_from_embedding_label, m)
-            CC_m = info['CC_m'] if 'CC_m' in info else integer_options(m)
-            CC_m = sorted(set(CC_m))
-            # if it is a range
-            if len(CC_m) - 1 == CC_m[-1] - CC_m[0]:
-                query['embedding_m'] = {'$gte':CC_m[0], '$lte':CC_m[-1]}
-            else:
-                query['embedding_m'] = {'$in': CC_m}
             self.embedding_m = None
-        else:
-            self.embedding_m = int(info['CC_m'][0])
-            cc_proj.extend(['dual_conrey_index', 'dual_embedding_index'])
-            query = {'label': self.label + '.' + self.embedding_label}
-
-        if format is None and 'CC_n' not in info:
-            # for download
-            CC_n = (1, self.an_cc_bound)
-        else:
-            n = info.get('n','1-10')
-            CC_n = info['CC_n'] if 'CC_n' in info else integer_options(n)
-            # convert CC_n to an interval in [1,an_bound]
-            CC_n = ( max(1, min(CC_n)), min(self.an_cc_bound, max(CC_n)) )
-        an_keys = (CC_n[0]-1, CC_n[1])
-        # extra 5 primes in case we hit too many bad primes
-        angles_keys = (
-                bisect.bisect_left(primes_for_angles, CC_n[0]),
-                min(bisect.bisect_right(primes_for_angles, CC_n[1]) + 5,
-                    self.primes_cc_bound)
-                )
-        an_projection = 'an_normalized[%d:%d]' % an_keys
-        angles_projection = 'angles[%d:%d]' % angles_keys
-        if format in an_formats:
-            cc_proj.append(an_projection)
-        if format in angles_formats:
-            cc_proj.append(angles_projection)
-
-        cc_data= list(db.mf_hecke_cc.search(query, projection = cc_proj))
-        if not cc_data:
             self.has_complex_qexp = False
-        else:
-            self.has_complex_qexp = True
-            self.cc_data = {}
-            for embedded_mf in cc_data:
-                if format in an_formats:
-                    an_normalized = embedded_mf.pop(an_projection)
-                    # we don't store a_0, thus the +1
-                    embedded_mf['an_normalized'] = {i: [float(x), float(y)] for i, (x, y) in enumerate(an_normalized, an_keys[0] + 1)}
-                if format in angles_formats:
-                    embedded_mf['angles'] = {primes_for_angles[i]: theta for i, theta in enumerate(embedded_mf.pop(angles_projection), angles_keys[0])}
-                self.cc_data[embedded_mf.pop('embedding_m')] = embedded_mf
-            if format in analytic_shift_formats:
-                self.analytic_shift = {i: RR(i)**((ZZ(self.weight)-1)/2) for i in list(self.cc_data.values())[0]['an_normalized']}
-            if format in angles_formats:
-                self.character_values = defaultdict(list)
-                chars = [ConreyCharacter(self.level, char) for char in self.conrey_indexes]
-                for p in list(self.cc_data.values())[0]['angles']:
-                    if p.divides(self.level):
-                        self.character_values[p] = None
-                        continue
-                    for chi in chars:
-                        c = chi.conreyangle(p) * self.char_order
-                        angle = float(c / self.char_order)
-                        value = CDF(0,2*CDF.pi()*angle).exp()
-                        self.character_values[p].append((angle, value))
+            return
+        self.embedding_m = int(info['CC_m'][0])
+        row = None
+        if 'smf_hecke_cc' in db.tablenames:
+            row = db.smf_hecke_cc.lucky({'label': self.label + '.' + self.embedding_label}, self.CC_COLS)
+        self.has_complex_qexp = row is not None
+        self.embedding_root = None
+        if row is None:
+            return
+        self.cc_row = row
 
-        if self.embedding_m is not None:
-            m = self.embedding_m
-            dci = self.cc_data[m].get('dual_conrey_index')
-            dei = self.cc_data[m].get('dual_embedding_index')
-            self.dual_label = "%s.%s" % (dci, dei)
-            x = self.cc_data[m].get('embedding_root_real')
-            y = self.cc_data[m].get('embedding_root_imag')
-            if x is None or y is None:
-                self.embedding_root = None
-            else:
-                self.embedding_root = display_complex(x, y, 6, method='round', try_halfinteger=False)
+        def cplx(pair):
+            if pair is None or pair[0] is None or pair[1] is None:
+                return None
+            return complex(float(pair[0]), float(pair[1]))
+        lp = row.get('lambda_p_normalized') or []
+        lp2 = row.get('lambda_p_square_normalized') or []
+        for i, p in enumerate(prime_range(100)):
+            a = cplx(lp[i]) if i < len(lp) else None
+            b = cplx(lp2[i]) if i < len(lp2) else None
+            self.cc_data[p] = (a, b)
+        x, y = row.get('embedding_root_real'), row.get('embedding_root_imag')
+        if x is not None and y is not None:
+            self.embedding_root = display_complex(x, y, 6, method='round', try_halfinteger=False)
+
+    @property
+    def cc_values_note(self):
+        """How the values of the embedded newform were computed"""
+        row = self.cc_row or {}
+        if row.get('exact'):
+            return 'images of the exact eigenvalues, computed to 100 bits and rounded to double precision'
+        bound = row.get('error_bound')
+        s = 'midpoints of certified balls (Hecke fields of degree above 20), rounded to double precision'
+        if bound is not None:
+            mant, ex = ('%.1e' % bound).split('e')
+            s += r', with absolute error at most \(%s \cdot 10^{%d}\)' % (mant, int(ex))
+        return s
+
+    def cc_good_primes(self):
+        """The primes p < 100 not dividing the level with a stored iota(lambda_p)"""
+        return [p for p in sorted(self.cc_data) if self.level % p and self.cc_data[p][0] is not None]
+
+    # The Satake parameters alpha_{p,1}, ..., alpha_{p,4} at a prime p not dividing the level are
+    # the inverse roots of the spin Euler factor normalized to be unitary,
+    #   Q_p(p^(-w/2) T) = prod_i (1 - alpha_{p,i} T),
+    # where, in the arithmetic normalization, with a_p = lambda_p and a_{p^2} = lambda_{p^2} + p^(w-1)
+    # (lambda_{p^2} the eigenvalue of T(p^2), as in sage_functions.py and the L-function rows),
+    #   Q_p(T) = 1 - a_p T + (a_p^2 - a_{p^2}) T^2 - p^w a_p T^3 + p^(2w) T^4.
+    # For the forms that are not tempered (Eisenstein series, lifts) a parameter can have size
+    # p^(w/2): the T^2 coefficient is then far below the rounding error of the doubles of
+    # smf_hecke_cc, so the parameters are computed from the exact eigenvalues (smf_hecke_nf)
+    # wherever they are stored, at a precision covering the cancellation; from the doubles only
+    # when there are no exact eigenvalues and the doubles are well conditioned.
+    @lazy_attribute
+    def _satake_exact(self):
+        """{p: [alpha_{p,i}] as Python complex numbers} at the good primes p < 100 where a_p and
+        a_{p^2} are known exactly, under the embedding of the coefficient field of this row of
+        smf_hecke_cc; {} if there are no exact eigenvalues or no embedding matches the row"""
+        from sage.all import ComplexField, log
+        if not self.cc_data or self._std_data is None:
+            return {}
+        K, _, data = self._std_data
+        data = {p: v for p, v in data.items() if p < 100}
+        if not data:
+            return {}
+        w = 2 * self.weight[0] + self.weight[1] - 3
+        # 2 w log2(p) bits are lost to the cancellation, as many again to a double root
+        bits = int(4 * w * log(max(data), 2)) + 128
+        CF = ComplexField(bits)
+        if K is QQ:
+            sigmas = [CF]
+        else:
+            sigmas = list(K.embeddings(CF))
+        # the embedding of this row: its normalized lambda_p agree with the stored doubles
+        def dist(sigma):
+            d = 0.0
+            for p, (ap, _) in data.items():
+                a = self.cc_data.get(p, (None, None))[0]
+                if a is None:
+                    continue
+                z = sigma(ap) / CF(p) ** (QQ(w) / 2)
+                d = max(d, abs(complex(z) - a) / max(1.0, abs(a)))
+            return d
+        ds = sorted((dist(s), i) for i, s in enumerate(sigmas))
+        if ds[0][0] > 1e-6:
+            return {}
+        sigma = sigmas[ds[0][1]]
+        R = PolynomialRing(CF, 'x')
+        x = R.gen()
+        out = {}
+        for p, (ap, ap2) in data.items():
+            A, A2 = sigma(ap), sigma(ap2)
+            W = CF(p) ** w
+            # T^4 Q_p(1/T), whose roots are the alpha_{p,i} p^(w/2)
+            f = x**4 - A * x**3 + (A**2 - A2) * x**2 - W * A * x + W**2
+            roots = [CF(r) for r in pari(f).polroots(precision=bits)]
+            s = CF(p) ** (QQ(w) / 2)
+            out[p] = [complex(r / s) for r in roots]
+        return out
+
+    @staticmethod
+    def _satake_sort(roots):
+        import cmath
+        roots = [complex(z.real, 0.0) if abs(z.imag) < 1e-12 * max(1.0, abs(z)) else z for z in roots]
+        roots.sort(key=lambda z: (round(cmath.phase(z), 10), abs(z)))
+        return roots
+
+    def satake_parameters(self, p, prec=6):
+        """The Satake parameters alpha_{p,1}, ..., alpha_{p,4} (Python complex numbers) at a
+        prime p not dividing the level, ordered by argument in (-pi, pi], then absolute value;
+        None if they are not known or the stored values do not determine them to prec digits.
+
+        From the exact eigenvalues where they are stored (_satake_exact, computed at a precision
+        covering the cancellation).  Otherwise from the doubles a = iota(lambda_p)/p^(w/2) and
+        b = iota(lambda_{p^2})/p^w of smf_hecke_cc (Hecke fields of degree > 20), see
+        _satake_from_doubles, with input error the error_bound of the row (or, for an exact row
+        without one, 10^-15 relative): the prime is dropped unless the propagated error of every
+        alpha_{p,i} is at most 10^-prec / 2 times max(1, |alpha_{p,i}|).
+        """
+        if self.level % p == 0 or p not in self.cc_data:
+            return None
+        if p in self._satake_exact:
+            return self._satake_sort(self._satake_exact[p])
+        if self._std_data is not None and p in self._std_data[2]:
+            return None      # exact data, but no embedding matched the row
+        a, b = self.cc_data[p]
+        if a is None or b is None:
+            return None
+        bound = (self.cc_row or {}).get('error_bound')
+        eps = bound if bound is not None else 1e-15 * max(1.0, abs(a), abs(b))
+        roots = self._satake_from_doubles(a, b, p, eps, 0.5 * 10.0**(-prec))
+        return None if roots is None else self._satake_sort(roots)
+
+    @staticmethod
+    def _satake_from_doubles(a, b, p, eps, tol):
+        """The roots alpha of 1 - a T + (a^2 - b - 1/p) T^2 - a T^3 + T^4 (palindromic:
+        alpha + 1/alpha = u for the two roots u of u^2 - a u + (c - 2), c = a^2 - b - 1/p),
+        given a and b with absolute error at most eps; None if the propagated error bound of
+        some root exceeds tol * max(1, |alpha|).
+
+        The error is carried through c, the discriminants D1 = a^2 - 4(c - 2) and
+        D2 = u^2 - 4, and their square roots: an error delta of D gives an error of sqrt(D) of
+        at most about min(delta/sqrt|D|, sqrt(delta)), large near a double root (Satake angle
+        near 0 or 1/2), plus the rounding of the double arithmetic (10^-15 relative)."""
+        import cmath
+
+        def dsqrt(D, dD):
+            return dD / max(abs(D) ** 0.5, dD ** 0.5) if dD > 0 else 0.0
+        r = 1e-15 * max(1.0, abs(a) ** 2, abs(b))
+        c = a * a - b - 1.0 / p
+        dc = 2 * abs(a) * eps + eps * eps + eps + r
+        D1 = a * a - 4 * (c - 2)
+        dD1 = 2 * abs(a) * eps + eps * eps + 4 * dc + r
+        d, dd = cmath.sqrt(D1), dsqrt(D1, dD1)
+        roots, errs = [], []
+        for u in ((a + d) / 2, (a - d) / 2):
+            du = (eps + dd) / 2 + 1e-15 * max(1.0, abs(u))
+            D2 = u * u - 4
+            dD2 = 2 * abs(u) * du + du * du + 1e-15 * max(1.0, abs(u) ** 2)
+            e, de = cmath.sqrt(D2), dsqrt(D2, dD2)
+            for z in ((u + e) / 2, (u - e) / 2):
+                roots.append(z)
+                errs.append((du + de) / 2)
+        if any(err > tol * max(1.0, abs(z)) for z, err in zip(roots, errs)):
+            return None
+        return roots
+
+    @property
+    def ramanujan_proved(self):
+        """Whether the Ramanujan conjecture is known for this form: type G of weight k >= 3
+        (Weissauer), or a Yoshida lift (Deligne, for the two classical newforms)"""
+        return (self.aut_rep_type == 'G' and self.weight[0] >= 3) or self.aut_rep_type == 'Y'
+
+    @lazy_attribute
+    def satake_unitary(self):
+        """Whether all the displayed Satake parameters have absolute value 1 numerically"""
+        primes = [p for p in self.cc_good_primes() if self.satake_parameters(p) is not None]
+        return bool(primes) and all(abs(abs(z) - 1) < 1e-9 for p in primes for z in self.satake_parameters(p))
+
+    @property
+    def show_satake_angles(self):
+        """Satake angles for the tempered forms: general type of weight k >= 3 (Weissauer) and
+        Yoshida lifts (Deligne), and general type of weight 2 when the parameters are
+        numerically on the unit circle"""
+        return self.ramanujan_proved or (self.aut_rep_type == 'G' and self.satake_unitary)
+
+    @staticmethod
+    def _cplx_tex(z, prec):
+        return display_complex(z.real, z.imag, prec, method='round', try_halfinteger=False)
+
+    def display_embedded_eigenvalues(self, prec=6):
+        """HTML table of iota(lambda_p)/p^(w/2) and iota(lambda_{p^2})/p^w at the primes p < 100
+        not dividing the level with a stored value"""
+        w = 2 * self.weight[0] + self.weight[1] - 3
+        primes = self.cc_good_primes()
+        if not primes:
+            return None
+        has_sq = any(self.cc_data[p][1] is not None for p in primes)
+        t = ['<table class="ntdata">', '<thead><tr><th>\\(p\\)</th>',
+             '<th>\\(\\iota(\\lambda_p)/p^{%s/2}\\)</th>' % w]
+        if has_sq:
+            t.append('<th>\\(\\iota(\\lambda_{p^2})/p^{%s}\\)</th>' % w)
+        t.append('</tr></thead><tbody>')
+        for i, p in enumerate(primes):
+            a, b = self.cc_data[p]
+            cls = ' class="ccmore nodisplay"' if i >= 10 else ''
+            row = '<tr%s><td>\\(%s\\)</td><td align="right">\\(%s\\)</td>' % (cls, p, self._cplx_tex(a, prec))
+            if has_sq:
+                row += '<td align="right">%s</td>' % ('' if b is None else '\\(%s\\)' % self._cplx_tex(b, prec))
+            t.append(row + '</tr>')
+        t.append('</tbody></table>')
+        if len(primes) > 10:
+            t.append('<p><a class="ccless" href="#" onclick="$(\'.ccmore\').show(); $(\'.ccless\').hide(); return false;">show all %d primes</a>'
+                     '<a class="ccmore nodisplay" href="#" onclick="$(\'.ccmore\').hide(); $(\'.ccless\').show(); return false;">show the first 10 primes</a></p>' % len(primes))
+        return '\n'.join(t)
+
+    def display_satake_parameters(self, prec=6):
+        """HTML table of the Satake parameters alpha_{p,i} at the good primes where they are known,
+        with the Satake angles theta_{p,i} (alpha_{p,i} = e^{2 pi i theta_{p,i}}) for the forms of
+        general type when they lie on the unit circle (show_satake_angles)"""
+        import cmath
+        primes = [p for p in self.cc_good_primes() if self.satake_parameters(p, prec) is not None]
+        if not primes:
+            return None
+        angles = self.show_satake_angles
+        t = ['<table class="ntdata">', '<thead><tr><th>\\(p\\)</th>']
+        t += ['<th>\\(\\alpha_{p,%d}\\)</th>' % i for i in range(1, 5)]
+        if angles:
+            t += ['<th>\\(\\theta_{p,%d}\\)</th>' % i for i in range(1, 5)]
+        t.append('</tr></thead><tbody>')
+        for p in primes:
+            al = self.satake_parameters(p, prec)
+            row = '<tr><td>\\(%s\\)</td>' % p
+            row += ''.join('<td align="right">\\(%s\\)</td>' % self._cplx_tex(z, prec) for z in al)
+            if angles:
+                row += ''.join('<td align="right">\\(%s\\)</td>' % display_float(cmath.phase(z) / (2 * cmath.pi), prec, method='round', try_halfinteger=False)
+                               for z in al)
+            t.append(row + '</tr>')
+        t.append('</tbody></table>')
+        return '\n'.join(t)
 
     @staticmethod
     def by_label(label, embedding_label = None):
@@ -1588,10 +1777,11 @@ function switch_basis(btype) {
         field, ordered by the vector of the iota(lambda_p) (real part, then imaginary part), from the
         eigenvalues stored in smf_hecke_nf; None if there are none"""
         from sage.all import ComplexField
+        self._embeddings_normalized = False
         h = db.smf_hecke_nf.lucky({'hecke_orbit_code': self.hecke_orbit_code},
                                   ['field_poly', 'hecke_ring_numerators', 'hecke_ring_denominators', 'lambda_p'])
         if not h or not h.get('lambda_p'):
-            return None
+            return self._cc_embeddings()
         lam = self._own_lambda_p      # the same elements as the Hecke tables, computed once
         if not lam:
             return None
@@ -1607,6 +1797,28 @@ function switch_basis(btype) {
         key = lambda e: [(float(e[1][p].real()), float(e[1][p].imag())) for p in sorted(e[1])]
         embs.sort(key=key)
         return [('%s.1.%d' % (self.label, i + 1), root, vals) for i, (root, vals) in enumerate(embs)]
+
+    def _cc_embeddings(self):
+        """[(label, root or None, {p: iota(lambda_p)/p^(w/2)})] from smf_hecke_cc, for the orbits
+        without exact eigenvalues (Hecke fields of degree > 20); the values are the normalized
+        ones (sets _embeddings_normalized); None if the table has no rows for the orbit"""
+        if not self.has_cc_rows:
+            return None
+        rows = list(db.smf_hecke_cc.search({'hecke_orbit_code': self.hecke_orbit_code},
+                                           ['label', 'embedding_root_real', 'embedding_root_imag', 'lambda_p_normalized'],
+                                           sort=['embedding_index']))
+        primes = prime_range(100)
+        embs = []
+        for r in rows:
+            x, y = r.get('embedding_root_real'), r.get('embedding_root_imag')
+            root = CDF(x, y) if x is not None and y is not None else None
+            vals = {p: CDF(v[0], v[1]) for p, v in zip(primes, r.get('lambda_p_normalized') or [])
+                    if v is not None and v[0] is not None and v[1] is not None}
+            embs.append((r['label'], root, vals))
+        if not embs or not embs[0][2]:
+            return None
+        self._embeddings_normalized = True
+        return embs
 
     @staticmethod
     def _display_cc(z, digits=6):
@@ -1631,9 +1843,11 @@ function switch_basis(btype) {
         # no_hecke_at); the order of the embeddings, and so their labels, is left as it is
         primes = [p for p in sorted(embs[0][2]) if not self.no_hecke_at(p)]
         more = lambda i: ' class="emmore nodisplay"' if i >= num_cols else ''
+        # smf_hecke_cc has only the normalized values, to double precision
+        only_norm = self._embeddings_normalized
         tables = []
-        for norm in (False, True):
-            t = ['<div class="table-scroll-wrapper %s">' % ('emnorm nodisplay' if norm else 'emval'),
+        for norm in ((True,) if only_norm else (False, True)):
+            t = ['<div class="table-scroll-wrapper %s">' % ('' if only_norm else 'emnorm nodisplay' if norm else 'emval'),
                  '<table class="ntdata">', '<thead><tr>',
                  '<th>%s</th>' % display_knowl('mf.siegel.embedding_label', title='Label')]
             if self.dim > 1:
@@ -1642,20 +1856,26 @@ function switch_basis(btype) {
                   for i, p in enumerate(primes)]
             t += ['</tr></thead>', '<tbody>']
             for label, root, vals in embs:
+                if self.has_cc_rows:
+                    label = '<a href="%s">%s</a>' % (self.embedded_url('.'.join(label.split('.')[-2:])), label)
                 row = '<tr><td>%s</td>' % label
                 if self.dim > 1:
-                    row += '<td>\\(%s\\)</td>' % self._display_cc(root)
+                    row += '<td>%s</td>' % ('' if root is None else '\\(%s\\)' % self._display_cc(root))
                 for i, p in enumerate(primes):
-                    z = vals[p] / (vals[p].parent()(p) ** (QQ(w) / 2)) if norm else vals[p]
+                    if p not in vals:
+                        row += '<td%s></td>' % more(i)
+                        continue
+                    z = vals[p] if only_norm or not norm else vals[p] / (vals[p].parent()(p) ** (QQ(w) / 2))
                     row += '<td align="right"%s>\\(%s\\)</td>' % (more(i), self._display_cc(z))
                 t.append(row + '</tr>')
             t += ['</tbody>', '</table>', '</div>']
             tables += t
-        links = ['<p>',
-                 '<span class="emval"><b>values</b> &middot; <a href="#" onclick="$(\'.emval\').hide(); $(\'.emnorm\').show(); return false;">normalized by \\(p^{%d/2}\\)</a></span>' % w,
+        links = ['<p>']
+        if not only_norm:
+            links += ['<span class="emval"><b>values</b> &middot; <a href="#" onclick="$(\'.emval\').hide(); $(\'.emnorm\').show(); return false;">normalized by \\(p^{%d/2}\\)</a></span>' % w,
                  '<span class="emnorm nodisplay"><a href="#" onclick="$(\'.emnorm\').hide(); $(\'.emval\').show(); return false;">values</a> &middot; <b>normalized by \\(p^{%d/2}\\)</b></span>' % w]
         if len(primes) > num_cols:
-            links += [' &middot; <a class="emless" href="#" onclick="$(\'.emmore\').show(); $(\'.emless\').hide(); return false;">all %d primes</a>' % len(primes),
+            links += [('' if only_norm else ' &middot; ') + '<a class="emless" href="#" onclick="$(\'.emmore\').show(); $(\'.emless\').hide(); return false;">all %d primes</a>' % len(primes),
                       '<a class="emmore nodisplay" href="#" onclick="$(\'.emmore\').hide(); $(\'.emless\').show(); return false;">first %d primes</a>' % num_cols]
         links.append('</p>')
         return '\n'.join(tables + links)
@@ -2313,184 +2533,3 @@ function switch_basis(btype) {
             return r'\alpha_{%s}' % n
         else:
             return r'\theta_{%s}' % n
-
-    def conrey_from_embedding(self, m):
-        # Given an embedding number, return the Conrey label for the restriction of that embedding to the cyclotomic field
-        return "{c}.{e}".format(c=self.cc_data[m]['conrey_index'], e=((m-1)%self.rel_dim)+1)
-    def embedded_mf_link(self, m):
-        # Given an embedding number, return the Conrey label for the restriction of that embedding to the cyclotomic field
-        return '/ModularForm/GL2/Q/holomorphic/' + self.label.replace('.','/') + "/{c}/{e}/".format(c=self.cc_data[m]['conrey_index'], e=((m-1)%self.rel_dim)+1)
-
-    def embedding_from_embedding_label(self, elabel):
-        if not isinstance(elabel, str):  # match object
-            elabel = elabel.group(0)
-        c, e = map(int, elabel.split('.'))
-        if e <= 0 or e > self.rel_dim:
-            raise ValueError("Invalid embedding")
-        return str(self.rel_dim * self.conrey_indexes.index(c) + e)
-
-    def embedded_title(self, m):
-        return "Embedded newform %s.%s"%(self.label, self.conrey_from_embedding(m))
-
-    def _display_re(self, x, prec, method='round', extra_truncation_digits=3):
-        res = display_float(x, prec,
-                method=method,
-                extra_truncation_digits=extra_truncation_digits,
-                try_halfinteger=False)
-        if res == "0":
-            return ""
-        else:
-            return res.replace('-','&minus;')
-
-    def _display_im(self, y, prec, method='round', extra_truncation_digits=3):
-        res = display_float(y, prec,
-                method=method,
-                extra_truncation_digits=extra_truncation_digits,
-                try_halfinteger=False)
-        if res == "0":
-            return ""
-        elif res == "1":
-            res = ""
-        return r"%s<em>i</em>"%(res)
-
-    def _display_op(self, x, y, prec, extra_truncation_digits=3):
-        xiszero = abs(x) < 10**(-prec + extra_truncation_digits)
-        yiszero = abs(y) < 10**(-prec + extra_truncation_digits)
-        if xiszero and yiszero:
-            return r"0"
-        elif yiszero or (xiszero and y > 0):
-            return ""
-        elif y > 0:
-            return r"+"
-        elif y < 0:
-            return r"&minus;"
-
-    #    Return the value of the ``m``th embedding on a specified input.
-    #    Should only be used when all of the entries in this column are either real
-    #    or imaginary.
-
-    #    INPUT:
-
-    #    - ``m`` -- an integer, specifying which embedding to use.
-    #    - ``n`` -- a positive integer, specifying which a_n.  If None, returns the image of
-    #        the generator of the field (i.e. the root corresponding to this embedding).
-    #    - ``prec`` -- the precision to display floating point values
-    #    - ``format`` -- either ``embed`` or ``analytic_embed``.  In the second case, divide by n^((k-1)/2).
-
-    def embedding_re(self, m, n=None, prec=6, format='embed'):
-        if n is None:
-            x = self.cc_data[m].get('embedding_root_real', None)
-            if x is None:
-                return '' # we should never see this if we have an exact qexp
-        else:
-            x, y = self.cc_data[m]['an_normalized'][n]
-            if format == 'embed':
-                x *= self.analytic_shift[n]
-        return self._display_re(x, prec, method='round')
-
-    def embedding_im(self, m, n=None, prec=6, format='embed'):
-        if n is None:
-            y = self.cc_data[m].get('embedding_root_imag', None)
-            if y is None:
-                return '' # we should never see this if we have an exact qexp
-        else:
-            x, y = self.cc_data[m]['an_normalized'][n]
-            if format == 'embed':
-                y *= self.analytic_shift[n]
-        return self._display_im(abs(y), prec, method='round') # sign is handled in embedding_op
-
-    def embedding_op(self, m, n=None, prec=6, format='embed'):
-        if n is None:
-            x = self.cc_data[m].get('embedding_root_real', None)
-            y = self.cc_data[m].get('embedding_root_imag', None)
-            if x is None or y is None:
-                return '?' # we should never see this if we have an exact qexp
-        else:
-            x, y = self.cc_data[m]['an_normalized'][n]
-            # we might decide to not display an operator if normalized value is too small
-            if format == 'embed':
-                x *= self.analytic_shift[n]
-                y *= self.analytic_shift[n]
-        return self._display_op(x, y, prec)
-
-    def embedding(self,  m, n=None, prec=6, format='embed'):
-        return " ".join(elt(m, n, prec, format)
-            for elt in [self.embedding_re, self.embedding_op, self.embedding_im]
-            )
-
-    def satake(self, m, p, i, prec=6, format='satake'):
-        """
-        Return a Satake parameter.
-
-        INPUT:
-
-        - ``m`` -- an integer, specifying which embedding to use.
-        - ``p`` -- a prime, specifying which a_p.
-        - ``i`` -- either 0 or 1, indicating which root of the quadratic.
-        - ``prec`` -- the precision to display floating point values
-        - ``format`` -- either ``satake`` or ``satake_angle``.  In the second case, give the argument of the Satake parameter
-        """
-        if format == 'satake':
-            return " ".join(elt(m, p, i, prec)
-                for elt in [self.satake_re, self.satake_op, self.satake_im]
-                )
-        return self.satake_angle(m, p, i, prec)
-
-    @cached_method
-    def satake_angle(self, m, p, i, prec=6):
-        if not self.character_values[p]:
-            # bad prime
-            return ''
-        theta = self._get_theta(m, p, i)
-        s = display_float(2*theta, prec, method='round')
-        if s == "1":
-            s =  r'\pi'
-        elif s== "-1":
-            s =  r'-\pi'
-        elif s != "0":
-            s += r'\pi'
-        return r'\(%s\)'%s
-
-    @cached_method
-    def _get_alpha(self, m, p, i):
-        theta = CBF(self.cc_data[m]['angles'][p])
-        unit = (2 * theta).exppii()
-        if i == 0:
-            res =  unit
-        else:
-            # it is very likely that the real or imag part are a half integer
-            # as it returns a CDF, we need to convert it to CBF again
-            chival = CBF(round_CBF_to_half_int(CBF(self.character_values[p][(m-1) // self.rel_dim][1])))
-            res =  chival / unit
-        return round_CBF_to_half_int(res)
-
-    @cached_method
-    def _get_theta(self, m, p, i):
-        theta = self.cc_data[m]['angles'][p]
-        chiang, chival = self.character_values[p][(m-1) // self.rel_dim]
-        if i == 1:
-            theta = chiang - theta
-            if theta > 0.5:
-                theta -= 1
-            elif theta <= -0.5:
-                theta += 1
-        return theta
-
-    def satake_re(self, m, p, i, prec=6):
-        if not self.character_values[p]:
-            # bad prime
-            return ''
-        return self._display_re(self._get_alpha(m, p, i).real(), prec)
-
-    def satake_im(self, m, p, i, prec=6):
-        if not self.character_values[p]:
-            # bad prime
-            return ''
-        return self._display_im(abs(self._get_alpha(m, p, i).imag()), prec)
-
-    def satake_op(self, m, p, i, prec=6):
-        if not self.character_values[p]:
-            # bad prime
-            return ''
-        alpha = self._get_alpha(m, p, i)
-        return self._display_op(alpha.real(), alpha.imag(), prec)

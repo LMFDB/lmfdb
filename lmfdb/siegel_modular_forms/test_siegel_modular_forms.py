@@ -1038,6 +1038,275 @@ class SmfTest(LmfdbTest):
             assert r"\iota(\lambda_{%d})" % p in data
         assert "so the table omits these primes" not in data
 
+    def need_cc(self, label):
+        self.need_forms(label)
+        if 'smf_hecke_cc' not in db.tablenames:
+            self.skipTest("smf_hecke_cc not on this database")
+        if not db.smf_hecke_cc.exists({'label': label + '.1.1'}):
+            self.skipTest("%s has no rows in smf_hecke_cc" % label)
+
+    def test_embedded_newform_dimension_one(self):
+        """
+        The embedded newform of a form of general type with coefficient field Q, from
+        smf_hecke_cc: normalized eigenvalues (lambda_2 = -7, so -7/2^(3/2)), Satake
+        parameters and angles; the n.i url redirects, url_for_label finds it
+        """
+        self.need_cc("2.K.61.3.0.a.a")
+        data = self.check("2/K/61/3.0/a/a/1/1/", [
+            "Embedded newform 2.K.61.3.0.a.a.1.1", "Embedding invariants", "Normalized",
+            "-2.47487", "Satake parameters", r"\theta_{p,1}", "they lie on the unit circle"])
+        assert "Dirichlet series" not in data and "Hecke characteristic polynomials" not in data
+        self.check("2/K/61/3.0/a/a/1.1/", ["Embedded newform 2.K.61.3.0.a.a.1.1"])
+        from lmfdb.siegel_modular_forms.siegel_modular_form import url_for_label
+        with self.app.test_request_context():
+            assert url_for_label("2.K.61.3.0.a.a.1.1") == "/ModularForm/GSp/Q/2/K/61/3.0/a/a/1/1/"
+        data = self.tc.get("/ModularForm/GSp/Q/download_embedded_newform/2.K.61.3.0.a.a.1.1").get_data(as_text=True)
+        assert "lambda_p_normalized" in data and "lambda_p_square_normalized" in data
+
+    def test_embedded_newform_large_degree(self):
+        """
+        A form with Hecke field of degree 21 has no smf_hecke_nf row: its embeddings come
+        from smf_hecke_cc only (certified balls), on the embedded page and in the
+        Embeddings section of the orbit page; p = 2 divides the level and is not shown
+        """
+        self.need_cc("2.K.964.3.0.a.g")
+        code = db.smf_newforms.lookup("2.K.964.3.0.a.g", "hecke_orbit_code")
+        assert not db.smf_hecke_nf.exists({"hecke_orbit_code": code})
+        data = self.check("2/K/964/3.0/a/g/1/3/", [
+            "Embedded newform 2.K.964.3.0.a.g.1.3", "midpoints of certified balls",
+            "of defining polynomial", "Satake parameters"])
+        assert r"<tr><td>\(2\)</td>" not in data
+        assert r"<tr><td>\(3\)</td>" in data
+        data = self.check("2/K/964/3.0/a/g/", ["Embeddings", "to double precision"])
+        assert "/ModularForm/GSp/Q/2/K/964/3.0/a/g/1/21/" in data
+        assert r"\iota(\lambda_{3})/3^{3/2}" in data
+
+    def test_embedded_newform_lifts(self):
+        """
+        A Saito-Kurokawa lift of level 1 and a lift on Gamma[2]: the Satake parameters are
+        not on the unit circle (p^(1/2) and p^(-1/2) for the lift), no Satake angles;
+        Gamma[2] has no T(2), so p = 2 is not shown
+        """
+        self.need_cc("2.K.1.10.0.a.b")
+        data = self.check("2/K/1/10.0/a/b/1/1/", [
+            "Embedded newform 2.K.1.10.0.a.b.1.1", "Saito-Kurokawa", "Satake parameters",
+            "need not lie on the unit circle", "1.41421", "0.707107"])
+        assert r"\theta_{p,1}" not in data
+        self.need_cc("2.P.2.12.0.a.d")
+        data = self.check("2/P/2/12.0/a/d/1/1/", ["Embedded newform 2.P.2.12.0.a.d.1.1", "Satake parameters"])
+        assert r"<tr><td>\(2\)</td>" not in data
+        assert r"<tr><td>\(3\)</td>" in data
+        # the orbit page links its embeddings
+        self.check("2/P/2/12.0/a/d/", ["/ModularForm/GSp/Q/2/P/2/12.0/a/d/1/1/"])
+
+    def test_satake_parameters(self):
+        """
+        The Satake parameters of a form of general type: on the unit circle, product 1,
+        sum a_p = lambda_p/p^(w/2), second elementary symmetric function a_p^2 - b_p - 1/p;
+        the stored normalized lambda_p agree with the exact eigenvalues
+        """
+        self.need_cc("2.K.61.3.0.a.a")
+        from lmfdb.siegel_modular_forms.web_newform import WebNewform
+        f = WebNewform.by_label("2.K.61.3.0.a.a", embedding_label="1.1")
+        f.setup_cc_data({"CC_m": [1]})
+        assert f.has_complex_qexp
+        exact = f._own_lambda_p
+        w = 3
+        checked = 0
+        for p in [2, 3, 5, 7]:
+            a, b = f.cc_data[p]
+            assert abs(a * p**(w / 2) - float(exact[p])) < 1e-9
+            al = f.satake_parameters(p)
+            assert len(al) == 4
+            prod = al[0] * al[1] * al[2] * al[3]
+            e2 = sum(al[i] * al[j] for i in range(4) for j in range(i + 1, 4))
+            assert abs(prod - 1) < 1e-9
+            assert abs(sum(al) - a) < 1e-9
+            assert abs(e2 - (a * a - b - 1 / p)) < 1e-9
+            assert all(abs(abs(z) - 1) < 1e-9 for z in al)
+            checked += 1
+        assert checked == 4
+        assert f.satake_parameters(61) is None    # p | N
+        assert f.satake_parameters(11) is None    # no T(p^2) stored
+
+    def _satake_form(self, label):
+        self.need_cc(label)
+        from lmfdb.siegel_modular_forms.web_newform import WebNewform
+        f = WebNewform.by_label(label, embedding_label="1.1")
+        f.setup_cc_data({"CC_m": [1]})
+        assert f.has_complex_qexp
+        return f
+
+    @staticmethod
+    def _same_parameters(computed, expected, tol=1e-12):
+        from lmfdb.siegel_modular_forms.web_newform import WebNewform
+        expected = WebNewform._satake_sort([complex(z) for z in expected])
+        assert len(computed) == 4
+        for a, b in zip(computed, expected):
+            assert abs(a - b) <= tol * max(1.0, abs(b)), (computed, expected)
+        prod = computed[0] * computed[1] * computed[2] * computed[3]
+        assert abs(prod - 1) < tol, prod
+
+    def test_satake_siegel_eisenstein(self):
+        """
+        Siegel Eisenstein series of level 1 and weight k: L_spin = zeta(s) zeta(s-k+1)
+        zeta(s-k+2) zeta(s-2k+3), so the normalized Satake parameters are p^(+-(k-3/2)) and
+        p^(+-1/2).  They have size up to 7^24.5 for k = 26, far beyond what the doubles of
+        smf_hecke_cc resolve, so they come from the exact eigenvalues
+        """
+        f = self._satake_form("2.K.1.26.0.a.a")
+        assert f.aut_rep_type == "F"
+        k = 26
+        for p in [2, 3, 5, 7]:
+            self._same_parameters(f.satake_parameters(p), [p**(k - 1.5), p**(1.5 - k), p**0.5, p**-0.5])
+        # without exact eigenvalues the doubles are refused, not printed
+        f._satake_exact = {}
+        f._std_data = None
+        assert f.satake_parameters(5) is None
+        data = self.check("2/K/1/26.0/a/a/1/1/", ["Satake parameters", "need not lie on the unit circle"])
+        assert r"\theta_{p,1}" not in data
+
+    def test_satake_klingen_eisenstein(self):
+        """
+        Klingen Eisenstein series of level 1 and weight (k, j) attached to an elliptic cusp
+        form g of weight k + j: L_spin(s) = L(g, s) L(g, s-k+2), so with a_g(p) =
+        lambda_p/(1 + p^(k-2)) and m = k + j - 1,
+            Q_p(T) = (1 - a_g T + p^m T^2) (1 - p^(k-2) a_g T + p^(2k-4+m) T^2),
+        checked exactly on the stored eigenvalues; the Satake parameters are the inverse roots
+        divided by p^(w/2), w = 2k + j - 3
+        """
+        import cmath
+        from sage.all import PolynomialRing, QQ
+        R = PolynomialRing(QQ, "T")
+        T = R.gen()
+        for label in ["2.K.1.20.0.a.b", "2.K.1.20.6.a.a"]:
+            f = self._satake_form(label)
+            assert f.aut_rep_type == "Q"
+            k, j = f.weight
+            w, m = 2 * k + j - 3, k + j - 1
+            for p in [2, 3, 5, 7]:
+                ap, ap2 = f._std_data[2][p]
+                Q = 1 - ap * T + (ap**2 - ap2) * T**2 - p**w * ap * T**3 + p**(2 * w) * T**4
+                ag = QQ(ap) / (1 + p**(k - 2))
+                assert Q == (1 - ag * T + p**m * T**2) * (1 - p**(k - 2) * ag * T + p**(2 * k - 4 + m) * T**2)
+                d = cmath.sqrt(float(ag)**2 - 4 * float(p)**m)
+                betas = [(float(ag) + d) / 2, (float(ag) - d) / 2]
+                expected = [b / p**(w / 2) for b in betas] + [b * p**(k - 2) / p**(w / 2) for b in betas]
+                self._same_parameters(f.satake_parameters(p), expected)
+
+    def test_satake_saito_kurokawa(self):
+        """
+        Saito-Kurokawa lift of level 1 and weight k of g of weight 2k - 2:
+        L_spin(s) = L(g, s) zeta(s-k+1) zeta(s-k+2), so a_g(p) = lambda_p - p^(k-1) - p^(k-2),
+        Q_p(T) = (1 - a_g T + p^(2k-3) T^2)(1 - p^(k-1) T)(1 - p^(k-2) T) exactly, and the
+        normalized Satake parameters are those of g (on the unit circle) and p^(+-1/2)
+        """
+        import cmath
+        from sage.all import PolynomialRing, QQ
+        R = PolynomialRing(QQ, "T")
+        T = R.gen()
+        f = self._satake_form("2.K.1.10.0.a.b")
+        assert f.aut_rep_type == "P"
+        k = 10
+        w = 2 * k - 3
+        for p in [2, 3, 5, 7]:
+            ap, ap2 = f._std_data[2][p]
+            Q = 1 - ap * T + (ap**2 - ap2) * T**2 - p**w * ap * T**3 + p**(2 * w) * T**4
+            ag = QQ(ap) - p**(k - 1) - p**(k - 2)
+            assert Q == (1 - ag * T + p**w * T**2) * (1 - p**(k - 1) * T) * (1 - p**(k - 2) * T)
+            d = cmath.sqrt(float(ag)**2 - 4 * float(p)**w)
+            expected = [(float(ag) + d) / 2 / p**(w / 2), (float(ag) - d) / 2 / p**(w / 2), p**0.5, p**-0.5]
+            self._same_parameters(f.satake_parameters(p), expected)
+
+    def test_satake_weight_two_general_type(self):
+        """
+        In weight k = 2 the Ramanujan conjecture is not known for the forms of general type:
+        the pages say it is expected, not proved; angles only if numerically unitary
+        """
+        f = self._satake_form("2.K.249.2.0.a.a")
+        assert f.aut_rep_type == "G" and not f.ramanujan_proved
+        data = self.check("2/K/249/2.0/a/a/1/1/", ["Satake parameters", "not proved in general"])
+        assert "a theorem of Weissauer" not in data
+        if f.show_satake_angles:
+            assert "Here they do so numerically" in data
+        data = self.check("2/K/61/3.0/a/a/1/1/", ["a theorem of Weissauer"])
+        self.check("2/K/249/2.0/a/a/", ["in weight \\( k = 2 \\) this is not proved in general"])
+
+    def test_satake_yoshida(self):
+        """
+        Yoshida lift of weight (k, j) of classical newforms g of weight 2k + j - 2 and h of
+        weight j + 2 (related_objects): L_spin(s) = L(g, s) L(h, s - k + 2), so
+            Q_p(T) = (1 - a_g(p) T + p^w T^2)(1 - p^(k-2) a_h(p) T + p^(2k-4+j+1) T^2),
+        checked exactly with the coefficients of g and h in mf_newforms; the normalized
+        Satake parameters are those of g and h, on the unit circle, and angles are shown
+        """
+        import cmath
+        from sage.all import PolynomialRing, QQ
+        R = PolynomialRing(QQ, "T")
+        T = R.gen()
+        for label in ["2.P.2.5.8.a.b", "2.P.2.2.12.a.a"]:
+            f = self._satake_form(label)
+            assert f.aut_rep_type == "Y" and f.ramanujan_proved and f.show_satake_angles
+            k, j = f.weight
+            w = 2 * k + j - 3
+            cmf = ['.'.join(url.split('/')[4:]) for url in f.related_objects if url.startswith('ModularForm/GL2/Q/holomorphic/')]
+            assert len(cmf) == 2
+            cmf.sort(key=lambda lab: -int(lab.split('.')[1]))
+            g, h = [db.mf_newforms.lookup(lab, ['weight', 'dim', 'traces']) for lab in cmf]
+            assert g['weight'] == 2 * k + j - 2 and h['weight'] == j + 2 and g['dim'] == h['dim'] == 1
+            for p in [3, 5, 7]:
+                ap, ap2 = f._std_data[2][p]
+                Q = 1 - ap * T + (ap**2 - ap2) * T**2 - p**w * ap * T**3 + p**(2 * w) * T**4
+                ag, ah = g['traces'][p - 1], h['traces'][p - 1]
+                assert Q == (1 - ag * T + p**w * T**2) * (1 - p**(k - 2) * ah * T + p**(2 * k - 4 + j + 1) * T**2)
+                expected = []
+                for x, m in [(ag, w), (p**(k - 2) * ah, w)]:
+                    d = cmath.sqrt(float(x)**2 - 4 * float(p)**m)
+                    expected += [(x + d) / 2 / p**(w / 2), (x - d) / 2 / p**(w / 2)]
+                al = f.satake_parameters(p)
+                self._same_parameters(al, expected)
+                assert all(abs(abs(z) - 1) < 1e-12 for z in al)
+        data = self.check("2/P/2/5.8/a/b/1/1/", ["Yoshida lift", "lie on the unit circle (Deligne", r"\theta_{p,1}"])
+        assert "need not lie on the unit circle" not in data
+
+    def test_satake_double_precision_conditioning(self):
+        """
+        Without exact eigenvalues the parameters come from the doubles of smf_hecke_cc, with
+        their error propagated: refused near a double root (angle 1e-6) when b is only known
+        to 1e-8, accepted when well conditioned; the degree-21 rows of 2.K.964.3.0.a.g, with
+        error bound about 2e-16, keep their parameters
+        """
+        import cmath
+        from lmfdb.siegel_modular_forms.web_newform import WebNewform
+        p = 5
+
+        def ab(t1, t2):
+            al = [cmath.exp(s * 2j * cmath.pi * t) for t in (t1, t2) for s in (1, -1)]
+            a = sum(al)
+            e2 = sum(al[i] * al[j] for i in range(4) for j in range(i + 1, 4))
+            return al, a, a * a - e2 - 1.0 / p
+        al, a, b = ab(1e-6, 0.3)
+        assert WebNewform._satake_from_doubles(a, b + 1e-8, p, 1e-8, 0.5e-6) is None
+        al, a, b = ab(0.1, 0.3)
+        roots = WebNewform._satake_from_doubles(a, b, p, 1e-12, 0.5e-6)
+        assert roots is not None
+        assert all(min(abs(z - x) for x in al) < 1e-9 for z in roots)
+        f = self._satake_form("2.K.964.3.0.a.g")
+        assert not f._satake_exact
+        for p in [3, 5, 7]:
+            al = f.satake_parameters(p)
+            assert al is not None and all(abs(abs(z) - 1) < 1e-6 for z in al)
+
+    def test_embedded_newform_bad_labels(self):
+        """
+        Embedding labels that do not exist give 404
+        """
+        self.need_cc("2.K.61.3.0.a.a")
+        for url in ["2/K/61/3.0/a/a/1/2/", "2/K/61/3.0/a/a/2/1/", "2/K/61/3.0/a/a/0/1/",
+                    "2/K/61/3.0/a/a/1.x/", "2/K/61/3.0/a/zz/1/1/"]:
+            r = self.tc.get("/ModularForm/GSp/Q/" + url, follow_redirects=True)
+            assert r.status_code == 404, url
+
     def need_sato_tate(self):
         if 'sato_tate_group' not in db.smf_newforms.search_cols:
             self.skipTest("smf_newforms.sato_tate_group not on this database yet")
@@ -1277,6 +1546,70 @@ class SmfTest(LmfdbTest):
             data = self.check("/".join(p[:3] + [p[3] + "." + p[4]] + p[5:]) + "/", want + ["so the table gives those of"])
             if typ == "Q":
                 assert "p^2 T_{" not in data
+
+    def test_weight_range_search(self):
+        """
+        A range (k1,j)-(k2,j) in the newform search is the weights (k,j) with
+        k1 <= k <= k2, the rows of the dimension table, not an interval in the
+        lexicographic order of the arrays, which took in (4,0) and (3,4)
+        """
+        self.need_forms("2.K.87.4.2.a.a")
+        self.need_forms("2.K.87.4.0.a.a")
+        data = self.check("?search_type=List&degree=2&family=K&weight=%283%2C2%29-%284%2C2%29&level=87",
+                          ["2.K.87.3.2.a.a", "2.K.87.4.2.a.a"])
+        assert "2.K.87.4.0." not in data
+        assert "2.K.87.3.4." not in data
+        self.check("?search_type=List&degree=2&family=K&weight=%283%2C2%29-%285%2C4%29&level=87",
+                   "must keep j fixed")
+
+    def test_url_search_pages(self):
+        """
+        The pages /degree/family/ and /degree/family/level/k.j/ list the forms
+        of that family, and of that level and weight
+        """
+        self.need_forms("2.K.87.4.2.a.a")
+        data = self.check("2/K/87/4.2/", "2.K.87.4.2.a.a")
+        assert "2.K.87.3.2." not in data
+        assert "2.K.87.4.0." not in data
+        self.need_forms("2.P.2.2.12.a.a")
+        data = self.check("2/P/", "2.P.")
+        assert not re.search(r"2\.[KS]\.\d+\.\d+\.\d+\.[a-z]+\.[a-z]+", data)
+
+    def test_breadcrumbs(self):
+        """
+        Space, newform and embedded newform pages have the breadcrumbs
+        degree, family, level, weight, character orbit, newform orbit and embedding
+        """
+        self.need_forms("2.K.87.4.2.a.a")
+        crumbs = ['href="/ModularForm/GSp/Q/2/"', 'href="/ModularForm/GSp/Q/2/K/"',
+                  'href="/ModularForm/GSp/Q/2/K/87/"', 'href="/ModularForm/GSp/Q/2/K/87/4.2/"',
+                  'href="/ModularForm/GSp/Q/2/K/87/4.2/a/"',
+                  "Degree 2", "Family K", "Level 87", "Weight (4,2)", "Character orbit a"]
+        self.check("2/K/87/4.2/a/", crumbs)
+        form = crumbs + ['href="/ModularForm/GSp/Q/2/K/87/4.2/a/a/"', "Newform orbit a"]
+        self.check("2/K/87/4.2/a/a/", form)
+        self.check("2/K/87/4.2/a/a/1/1/", form + ["Embedding 1.1"])
+
+    def test_browse_weight_links(self):
+        """
+        Every weight link on the browse page returns results: the last vector
+        range (17,2)-(k,2) keeps j fixed, whatever the largest stored weight is
+        """
+        self.need_forms()
+        data = self.check("", "Browse newforms")
+        links = set(re.findall(r'href="\?weight=([^"]+)"', data))
+        assert "(17,2)-(%d,2)" % max([17] + [w[0] for w in db.smf_newforms.search({}, "weight") if len(w) == 2 and w[1] == 2]) in links
+        for w in links:
+            page = self.check("?weight=" + w.replace("(", "%28").replace(")", "%29").replace(",", "%2C"), [])
+            assert "is not a valid input" not in page, w
+            assert "No matches" not in page, w
+
+    def test_jump_family_label(self):
+        """
+        A label degree.family in the jump box goes to the family page
+        """
+        self.need_forms("2.K.87.4.2.a.a")
+        self.check("?jump=2.K", "2.K.")
 
     def test_twists(self):
         """

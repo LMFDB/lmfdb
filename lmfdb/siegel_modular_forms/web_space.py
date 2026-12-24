@@ -73,9 +73,10 @@ def family_char_to_str(c):
     return FAMILY_DICT_STR.get(c)
 
 def get_bread(**kwds):
-    # Should be called with either search=True or an initial segment of the links below
+    # Called with other=..., or with an initial segment of the keys below.
+    # The weight is a list [k, j] (shown as (k,j), and k.j in the url) or a string k.j.
     links = [('degree', 'Degree %s', 'smf.by_url_degree'),
-             ('family', 'Family %s', 'smf.by_url_family'),
+             ('family', 'Family %s', 'smf.by_url_family_label'),
              ('level', 'Level %s', 'smf.by_url_level'),
              ('weight', 'Weight %s', 'smf.by_url_full_space_label'),
              ('char_orbit_label', 'Character orbit %s', 'smf.by_url_space_label'),
@@ -90,10 +91,16 @@ def get_bread(**kwds):
             return bread + kwds['other']
     url_kwds = {}
     for key, display, link in links:
-        if key not in kwds:
+        if kwds.get(key) is None:
             return bread
-        url_kwds[key] = kwds[key]
-        bread.append((display % kwds[key], url_for(link, **url_kwds)))
+        value = kwds[key]
+        if key == 'weight':
+            ws = value.split('.') if isinstance(value, str) else [str(w) for w in value]
+            url_kwds[key] = '.'.join(ws)
+            value = '(%s)' % ','.join(ws)
+        else:
+            url_kwds[key] = value
+        bread.append((display % value, url_for(link, **url_kwds)))
     return bread
 def get_search_bread():
     return get_bread(other='Search results')
@@ -363,8 +370,8 @@ class WebNewformSpace():
             self.num_forms = None
 
         # Breadcrumbs
-#        self.bread = get_bread(level=self.level, weight=self.weight, char_orbit_label=self.char_orbit_label)
-        self.bread = get_bread(level=self.level, weight=self.weight)
+        self.bread = get_bread(degree=self.degree, family=self.family, level=self.level, weight=self.weight,
+                               char_orbit_label=self.char_orbit_label)
 
         # Downloads
         self.downloads = [
