@@ -26,6 +26,14 @@ from lmfdb.groups.abstract.main import abstract_group_display_knowl
 from lmfdb.sato_tate_groups.main import st_display_knowl
 from .web_space import convert_spacelabel_from_conrey, get_bread, cyc_display, family_char_to_str, common_latex
 
+HAS_TWISTS = 'smf_twists_nf' in db.tablenames
+
+
+def smf_newform_url(label):
+    # 2.K.160.4.0.a.i -> /ModularForm/GSp/Q/2/K/160/4.0/a/i/
+    parts = label.split('.')
+    return '/ModularForm/GSp/Q/' + '/'.join(parts[:3] + ['.'.join(parts[3:5])] + parts[5:]) + '/'
+
 LABEL_RE = re.compile(r"^[0-9]+\.[A-Z]+\.[0-9]+(\.[0-9]+)+\.[a-z]+\.[a-z]+$")
 EMB_LABEL_RE = re.compile(r"^[0-9]+\.[A-Z]+\.[0-9]+(\.[0-9]+)+\.[a-z]+\.[a-z]+\.[0-9]+\.[0-9]+$")
 INTEGER_RANGE_RE = re.compile(r"^([0-9]+)-([0-9]+)$")
@@ -405,9 +413,11 @@ class WebNewform():
                 data[elt] = None
         self.__dict__.update(data)
         self.sato_tate_group = data.get('sato_tate_group')  # the column may not exist yet
+        for col in ['inner_twist_count', 'self_twist_discs', 'is_self_twist', 'is_twist_minimal', 'minimal_twist']:
+            setattr(self, col, data.get(col))  # nor the twist columns
         self._data = data
         self.embedding_label = embedding_label
-        self.embedded_minimal_twist = None  # stub filled in below when embedding_label is set
+        self.embedded_minimal_twist = None  # no twists of embedded newforms yet
 
         self.hecke_orbit_label = cremona_letter_code(self.hecke_orbit - 1)
 
@@ -540,10 +550,13 @@ class WebNewform():
         # CC_DATA
         self.has_complex_qexp = False  # stub, overwritten by setup_cc_data.
 
-        # There are no tables of twists of Siegel newforms (mf_twists_nf and mf_twists_cc are those
-        # of the classical newforms): no twists are shown
-        self.twists = []
-        self.embedded_twists = []
+        # lookup twists (of newform orbits or embedded newforms as appropriate)
+        # (there is no table of twists of embedded Siegel newforms)
+        self.embedded_twists = None
+        if self.embedding_label is None and HAS_TWISTS:
+            self.twists = list(db.smf_twists_nf.search({'source_label': self.label}))
+        else:
+            self.twists = None
 
 #        self.plot =  db.mf_newform_portraits.lookup(self.label, projection = "portrait")
 
@@ -686,9 +699,8 @@ class WebNewform():
                 except TypeError:
                     related_objects = self.related_objects
         else:
-#            if self.minimal_twist is not None and self.minimal_twist != self.label:
-#                minimal_twist_url = smf_base + self.minimal_twist.replace('.','/') +# '/'
-#                res.append(('Minimal twist ' + self.minimal_twist, minimal_twist_url#))
+            if self.minimal_twist is not None and self.minimal_twist != self.label:
+                res.append(('Minimal twist ' + self.minimal_twist, smf_newform_url(self.minimal_twist)))
             related_objects = self.related_objects
         res += names_and_urls(related_objects)
 
@@ -1336,13 +1348,17 @@ class WebNewform():
         else:
             return r'multiple of %s' % fac
 
+    def self_twist_display(self):
+        return ' and '.join(quad_field_knowl(d) for d in (self.self_twist_discs or []))
+
     def twist_minimal_display(self):
         if self.is_twist_minimal is None:
             return 'unknown'
         if self.is_twist_minimal:
             return r'yes'
         else:
-            return r'no (minimal twist has level %s)'%(self.minimal_twist.split('.')[0]) if self.minimal_twist else r'no'
+            # labels are degree.family.level.k.j.char.orbit
+            return r'no (minimal twist has level %s)' % (self.minimal_twist.split('.')[2]) if self.minimal_twist else r'no'
 
     def display_newspace(self):
         # as on the space page: S_{k,j}^new(K(N)) etc. (common_latex)
@@ -1634,7 +1650,7 @@ function switch_basis(btype) {
         for r in inner_twists:
             char_link = display_knowl('character.dirichlet.orbit_data', title=r['twisting_char_label'], kwargs={'label':r['twisting_char_label']})
             d = r['self_twist_disc']
-            stdisc = 'inner' if not d else ('trivial' if d==1 else ('CM by ' if d < 0 else 'RM by ') + quad_field_knowl(d))
+            stdisc = 'inner' if not d else ('trivial' if d == 1 else 'self-twist by ' + quad_field_knowl(d))
             twists.append('  <tr>')
             twists.extend([td_wrapl(char_link), td_wrapl(parity_text(r['parity'])), td_wrapr(r['order']), td_wrapr(r['multiplicity']), td_wrapl(stdisc)])
             twists.append('  </tr>')
@@ -1923,7 +1939,7 @@ function switch_basis(btype) {
 
         def twist_type(r):
             d = r['self_twist_disc']
-            return '' if r['target_label'] != self.label else ('inner' if not d else ('trivial' if d == 1 else ('CM' if d < 0 else 'RM')))
+            return '' if r['target_label'] != self.label else ('inner' if not d else ('trivial' if d == 1 else 'self'))
 
         twists1 = ['<table class="ntdata" style="float: left">', '<thead>',
                    '<tr><th colspan=8>&emsp;&emsp;&emsp;&emsp;&emsp;&emsp;&emsp;By %s</th></tr>'% display_knowl('mf.siegel.twist','twisting character orbit'), '<tr>',
@@ -1940,7 +1956,7 @@ function switch_basis(btype) {
         for r in sorted(self.twists, key=lambda x: [x['conductor'], x['twisting_char_orbit'], x['target_level'], x['target_char_orbit'], x['target_hecke_orbit']]):
             minimality = '&check;' if r['target_label'] == self.minimal_twist else 'yes' if r['target_is_minimal'] else ''
             char_link = display_knowl('character.dirichlet.orbit_data', title=r['twisting_char_label'], kwargs={'label':r['twisting_char_label']})
-            target_link = '<a href="%s">%s</a>'%('/ModularForm/GL2/Q/holomorphic/' + r['target_label'].replace('.','/'),r['target_label'])
+            target_link = '<a href="%s">%s</a>' % (smf_newform_url(r['target_label']), r['target_label'])
             twists1.append('<tr>')
             twists1.extend([td_wrapl(char_link), td_wrapl(parity_text(r['parity'])), td_wrapr(r['order']), td_wrapr(r['multiplicity']), td_wrapl(twist_type(r)),
                             td_wrapl(target_link), td_wrapc(minimality), td_wrapr(r['target_dim'])])
@@ -1961,7 +1977,7 @@ function switch_basis(btype) {
         for r in sorted(self.twists, key = lambda x: [x['target_level'],x['target_char_orbit'],x['target_hecke_orbit'],x['conductor'],x['twisting_char_orbit']]):
             minimality = '&check;' if r['target_label'] == self.minimal_twist else 'yes' if r['target_is_minimal'] else ''
             char_link = display_knowl('character.dirichlet.orbit_data', title=r['twisting_char_label'], kwargs={'label':r['twisting_char_label']})
-            target_link = '<a href="%s">%s</a>'%('/ModularForm/GL2/Q/holomorphic/' + r['target_label'].replace('.','/'),r['target_label'])
+            target_link = '<a href="%s">%s</a>' % (smf_newform_url(r['target_label']), r['target_label'])
             twists2.append('<tr>')
             twists2.extend([td_wrapl(target_link), td_wrapc(minimality), td_wrapr(r['target_dim']),
                             td_wrapl(char_link), td_wrapl(parity_text(r['parity'])), td_wrapr(r['order']), td_wrapr(r['multiplicity']), td_wrapl(twist_type(r))])
@@ -2003,7 +2019,7 @@ function switch_basis(btype) {
         for r in sorted(self.embedded_twists, key = lambda x: [x['conductor'],x['twisting_conrey_index'],revcode(x['target_hecke_orbit_code']),x['target_conrey_index'],x['target_embedding_index']]):
             minimality = '&check;' if r['target_label'] == self.embedded_minimal_twist else 'yes' if r['target_is_minimal'] else ''
             char_link = display_knowl('character.dirichlet.data', title=r['twisting_char_label'], kwargs={'label':r['twisting_char_label']})
-            target_link = '<a href="%s">%s</a>'%('/ModularForm/GL2/Q/holomorphic/' + r['target_label'].replace('.','/'),r['target_label'])
+            target_link = '<a href="%s">%s</a>' % (smf_newform_url(r['target_label']), r['target_label'])
             twists1.append('<tr>')
             twists1.extend([td_wrapl(char_link), td_wrapl(parity_text(r['parity'])), td_wrapr(r['order']), td_wrapl(twist_type(r)),
                             td_wrapl(target_link), td_wrapc(minimality), td_wrapr(r['target_dim'])])
@@ -2024,7 +2040,7 @@ function switch_basis(btype) {
         for r in sorted(self.embedded_twists, key = lambda x: [revcode(x['target_hecke_orbit_code']),x['target_conrey_index'],x['target_embedding_index'],x['conductor'],x['twisting_conrey_index']]):
             minimality = '&check;' if r['target_label'] == self.embedded_minimal_twist else 'yes' if r['target_is_minimal'] else ''
             char_link = display_knowl('character.dirichlet.orbit_data', title=r['twisting_char_label'], kwargs={'label':r['twisting_char_label']})
-            target_link = '<a href="%s">%s</a>'%('/ModularForm/GL2/Q/holomorphic/' + r['target_label'].replace('.','/'),r['target_label'])
+            target_link = '<a href="%s">%s</a>' % (smf_newform_url(r['target_label']), r['target_label'])
             twists2.append('<tr>')
             twists2.extend([td_wrapl(target_link), td_wrapc(minimality), td_wrapr(r['target_dim']),
                             td_wrapl(char_link), td_wrapl(parity_text(r['parity'])), td_wrapr(r['order']), td_wrapl(twist_type(r))])

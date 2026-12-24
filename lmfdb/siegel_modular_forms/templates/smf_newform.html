@@ -86,6 +86,18 @@
     <td> {{ KNOWL('mf.siegel.sato_tate_group', title='Sato-Tate group') }}: </td>
     <td> {{ newform.sato_tate_display() | safe }}</td>
   </tr>
+  {% if newform.is_self_twist %}
+  <tr>
+    <td> {{ KNOWL('mf.siegel.self_twist', title='Self-twists') }}: </td>
+    <td> by {{ newform.self_twist_display() | safe }}</td>
+  </tr>
+  {% endif %}
+  {% if newform.twists is not none %}
+  <tr>
+    <td> {{ KNOWL('mf.siegel.twist_minimal', title='Twist minimal') }}: </td>
+    <td> {{ newform.twist_minimal_display() }}</td>
+  </tr>
+  {% endif %}
 </table>
 
 {% if newform.embedding_label %}
@@ -379,6 +391,20 @@ function show_qexp(qstyle) {
 </table>
 {% endif %}
 
+{% if newform.twists is not none %}
+<h2>{{ KNOWL('mf.siegel.inner_twist', title='Inner twists') }}</h2>
+{% if newform.inner_twist_count == 1 %}
+<p>This newform has no nontrivial {{ KNOWL('mf.siegel.inner_twist', title='inner twists') }}.</p>
+{% else %}
+{% if newform.inner_twist_count is none or newform.inner_twist_count < 0 %}
+<p>The inner twists of this newform are not known: the table lists those confirmed.</p>
+{% endif %}
+{{ newform.display_inner_twists() | safe }}
+{% endif %}
+
+<h2>{{ KNOWL('mf.siegel.twist', title='Twists') }}</h2>
+{{ newform.display_twists() | safe }}
+{% endif %}
 
 {% if newform.has_fourier_coefficients %}
 <h2>{{ KNOWL('mf.siegel.fourier_coefficients', title='Fourier coefficients') }}</h2>

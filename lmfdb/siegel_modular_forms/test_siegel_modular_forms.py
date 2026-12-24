@@ -1323,8 +1323,8 @@ class SmfTest(LmfdbTest):
         # generic, and a Yoshida lift
         self.check("2/S/1/20.0/a/d/", ["Sato-Tate group", "37.4.A.1.1a"])
         self.check("2/P/2/2.12/a/a/", ["Sato-Tate group", "13.4.B.1.1a"])
-        # NULL: Saito-Kurokawa lift (group not yet written)
-        self.check("2/S/1/12.0/a/c/", ["Sato-Tate group", "not computed"])
+        # NULL: a candidate self-twist by chi_-4 that cannot be tested (no eigenvalues stored)
+        self.check("2/K/976/3.0/a/y/", ["Sato-Tate group", "not computed"])
         # search by name (any weight) and by label; the column
         self.check("?search_type=List&sato_tate_group=N(SU(2)xSU(2))&showcol=sato_tate_group",
                    ["8 matches", "2.K.578.3.0.a.i", "3.4.B.2.1a"])
@@ -1610,3 +1610,40 @@ class SmfTest(LmfdbTest):
         """
         self.need_forms("2.K.87.4.2.a.a")
         self.check("?jump=2.K", "2.K.")
+
+    def test_twists(self):
+        """
+        The newform page lists the twists from smf_twists_nf, linked to Siegel pages
+        (the code copied from the classical pages linked to those), the inner twists
+        and twist minimality, and the minimal twist among the friends; the search
+        finds the self-twists and the forms that are not twist minimal
+        """
+        if 'smf_twists_nf' not in db.tablenames:
+            self.skipTest("smf_twists_nf not on this database")
+
+        def url(label):
+            p = label.split(".")
+            return "/".join(p[:3] + [p[3] + "." + p[4]] + p[5:]) + "/"
+        r = db.smf_twists_nf.lucky({"self_twist_disc": 0, "target_is_minimal": True, "source_is_minimal": False},
+                                   ["source_label", "target_label", "twisting_char_label"])
+        if r is not None:
+            data = self.check(url(r["source_label"]), ["/ModularForm/GSp/Q/" + url(r["target_label"]), r["twisting_char_label"],
+                                                       "Twist minimal", "Minimal twist", "Inner twists"])
+            assert "/ModularForm/GL2/Q/holomorphic/" + r["target_label"].replace(".", "/") not in data
+            m = db.smf_newforms.lookup(r["source_label"], "minimal_twist")
+            if m:
+                self.check(url(r["source_label"]), ["minimal twist has level %s" % m.split(".")[2]])
+        f = db.smf_newforms.lucky({"is_self_twist": True, "inner_twist_count": {"$gt": 1}}, ["label", "self_twist_discs"])
+        if f is not None:
+            self.check(url(f["label"]), ["Self-twists", "self-twist by"])
+        for args, query in [("cm=yes", {"is_cm": True}), ("is_twist_minimal=no", {"is_twist_minimal": False})]:
+            n = db.smf_newforms.count(query)
+            if 0 < n < 50:
+                self.check("?search_type=List&" + args, [db.smf_newforms.lucky(query, "label")]
+                           + (["%d matches" % n] if n > 1 else []))
+        # the twist columns, shown from the column menu
+        f = db.smf_newforms.lucky({"is_self_twist": True}, ["label", "self_twist_discs", "inner_twist_count"])
+        if f is not None:
+            data = self.check("?search_type=List&label=%s&showcol=self_twist.inner_twist_count.is_twist_minimal" % f["label"],
+                              ["Self-twists", "Inner twists", "Twist minimal", f["label"]])
+            assert str(abs(f["self_twist_discs"][0])) in data

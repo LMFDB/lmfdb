@@ -150,6 +150,8 @@ class SatoTateGroupTest(LmfdbTest):
         L = self.tc.get('/SatoTateGroup/3.4.H.2.1a').get_data(as_text=True)
         assert '3.4.H.1.1a' in L and '$1780$' in L and 'Pr}[a_1=2]=1/2' in L and 'Pr}[a_2=2]=1/2' in L
         assert 'has complex multiplication, the resulting' in L
+        # the same group as that of the graded pieces, each normalized by its own weight
+        assert 'each piece normalized by its own weight' in L and 'Tate twists' in L
         L = self.tc.get('/SatoTateGroup/3.4.I.1.1a').get_data(as_text=True)
         assert '$16384$' in L and 'Pr}[a_1=4]=1' in L and 'Pr}[a_2=6]=1' in L
         # the trivial group does not come from Saito-Kurokawa lifts

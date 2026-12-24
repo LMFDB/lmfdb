@@ -17,7 +17,7 @@ from lmfdb.utils import (
     flash_error, flash_info, to_dict, comma, display_knowl, bigint_knowl, num2letters,
     SearchArray, TextBox, SelectBox, TextBoxWithSelect,
     RowSpacer, HiddenBox, SearchButtonWithSelect,
-    SubsetBox, ParityMod, CountBox,
+    SubsetBox, ParityMod, CountBox, YesNoBox, DoubleSelectBox,
     StatsDisplay, proportioners, totaler, integer_divisors,
     redirect_no_cache)
 from psycodict.utils import range_formatter, SearchParsingError
@@ -26,8 +26,8 @@ from lmfdb.utils.interesting import interesting_knowls
 from lmfdb.utils.search_columns import SearchColumns, LinkCol, MathCol, ProcessedCol, MultiProcessedCol, ColGroup, SpacerCol
 from lmfdb.api import datapage
 from lmfdb.siegel_modular_forms.web_newform import (
-    WebNewform, LABEL_RE,
-    cyc_display, field_display_gen)
+    WebNewform, LABEL_RE, HAS_TWISTS,
+    cyc_display, field_display_gen, quad_field_knowl)
 from lmfdb.siegel_modular_forms import smf_page
 from lmfdb.siegel_modular_forms.web_space import (
     aut_rep_type_sort_key, family_str_to_char, family_char_to_str,
@@ -1266,19 +1266,18 @@ newform_columns = SearchColumns([
 #                 contingent=lambda info: any(mf.get('weight') == 1 for mf in info["results"]),
 #                 default=lambda info: all(mf.get('weight') == 1 for mf in info["results"]),
 #                 align="center", short_title="projective image"),
-#    MultiProcessedCol("cm", "smf.self_twist", "CM",
-#                      ["is_cm", "cm_discs"],
-#                      lambda is_cm, cm_discs: ", ".join(map(quad_field_knowl, cm_discs)) if is_cm else "None",
-#                      short_title="CM",
-#                      default=True),
-#    MultiProcessedCol("rm", "smf.self_twist", "RM",
-#                      ["is_rm", "rm_discs"],
-#                      lambda is_rm, rm_discs: ", ".join(map(quad_field_knowl, rm_discs)) if is_rm else "None",
-#                      contingent=lambda info: any(mf.get('weight') == 1 for mf in info["results"]),
-#                      short_title="RM",
-#                      default=True),
-#    CheckCol("is_self_dual", "smf.selfdual", "Self-dual"),
-#    MathCol("inner_twist_count", "smf.inner_twist_count", "Inner twists"),
+    # twist columns (smf_twists_nf, add_twists): offered in the column menu, hidden by default
+    *([MultiProcessedCol("self_twist", "mf.siegel.self_twist", "Self-twists",
+                         ["is_self_twist", "self_twist_discs"],
+                         lambda st, discs: ", ".join(map(quad_field_knowl, discs)) if discs else ("" if st is None else "none"),
+                         short_title="self-twists", default=False),
+       ProcessedCol("inner_twist_count", "mf.siegel.inner_twist_count", "Inner twists",
+                    lambda n: "" if n is None else ("?" if n < 0 else n),
+                    align="center", short_title="inner twist count", default=False),
+       ProcessedCol("is_twist_minimal", "mf.siegel.twist_minimal", "Twist minimal",
+                    lambda b: "" if b is None else ("yes" if b else "no"),
+                    align="center", short_title="twist minimal", default=False)]
+      if HAS_TWISTS else []),
 #    MathCol("analytic_rank", "smf.analytic_rank", "Rank*"),
     ColGroup("traces", "mf.siegel.trace_form", "Traces",
              [_trace_col(i) for i in range(6)],
@@ -1303,6 +1302,7 @@ newform_columns = SearchColumns([
 #    ['analytic_conductor', 'analytic_rank', 'atkin_lehner_eigenvals', 'char_conductor', 'char_orbit_label', 'char_order', 'cm_discs', 'dim', 'relative_dim', 'field_disc_factorization', 'field_poly', 'field_poly_is_real_cyclotomic', 'field_poly_root_of_unity', 'fricke_eigenval', 'hecke_ring_index_factorization', 'inner_twist_count', 'is_cm', 'is_rm', 'is_self_dual', 'label', 'level', 'nf_label', 'prim_orbit_index', 'projective_image', 'qexp_display', 'rm_discs', 'sato_tate_group', 'trace_display', 'weight'],
     ['degree', 'weight', 'family', 'field_disc', 'field_poly', 'label', 'qexp_display', 'char_orbit_label', 'char_order', 'char_conductor', 'dim', 'relative_dim', 'field_disc_factorization', 'nf_label', 'level', 'prim_orbit_index', 'field_poly_is_real_cyclotomic', 'field_poly_root_of_unity', 'trace_lambda_p', 'hecke_ring_index_factorization', 'aut_rep_type', 'atkin_lehner_eigenvals', 'fricke_eigenval']
     + (['sato_tate_group'] if 'sato_tate_group' in db.smf_newforms.search_cols else [])
+    + (['is_self_twist', 'self_twist_discs', 'inner_twist_count', 'is_twist_minimal'] if HAS_TWISTS else [])
     + (['multiplicity'] if HAS_MULTIPLICITY else []),
     tr_class=["middle bottomlined", ""])
 
@@ -2098,6 +2098,40 @@ class SMFSearchArray(SearchArray):
             options=[('', 'integers'),
                      ('reductions', 'reductions')])
 
+        cm = SelectBox(
+            name='cm',
+            options=[('', 'any'), ('yes', 'imaginary'), ('no', 'no imaginary')],
+            width=82)
+        rm = SelectBox(
+            name='rm',
+            options=[('', 'any'), ('yes', 'real'), ('no', 'no real')],
+            width=82)
+        self_twist = DoubleSelectBox(
+            label='Self-twists',
+            knowl='mf.siegel.self_twist',
+            select_box1=cm,
+            select_box2=rm,
+            example_col=True)
+
+        self_twist_discs = TextBox(
+            name='self_twist_discs',
+            label='Self-twist discriminant',
+            knowl='mf.siegel.self_twist',
+            example='-3',
+            example_span='-3')
+
+        inner_twist_count = TextBox(
+            name='inner_twist_count',
+            knowl='mf.siegel.inner_twist_count',
+            label='Inner twist count',
+            example='2-',
+            example_span='1, 2-, 2-3')
+
+        is_twist_minimal = YesNoBox(
+            name='is_twist_minimal',
+            knowl='mf.siegel.twist_minimal',
+            label='Is twist minimal')
+
         self.browse_array = [
             [degree, family],
             [level, weight],
@@ -2107,12 +2141,12 @@ class SMFSearchArray(SearchArray):
             [coefficient_ring_index, hecke_ring_generator_nbound],
             [results, Nk2],
             [aut_type, sato_tate_group]
-]
+        ] + ([[self_twist, self_twist_discs], [inner_twist_count, is_twist_minimal]] if HAS_TWISTS else [])
         self.refine_array = [
             [degree, family, level, weight],
             [level_primes, character, char_primitive, char_order, coefficient_field],
             [coefficient_ring_index, hecke_ring_generator_nbound, Nk2, dim, aut_type],
-            [sato_tate_group]
+            [sato_tate_group] + ([self_twist, self_twist_discs, inner_twist_count, is_twist_minimal] if HAS_TWISTS else [])
         ]
         self.space_array = [
             [degree, family, level, weight, Nk2],
