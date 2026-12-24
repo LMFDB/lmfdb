@@ -99,20 +99,25 @@
 {% if info.embeddings %}
 <h2> {{ KNOWL('mf.hilbert.embedding', 'Embeddings') }} </h2>
 {% if info.nembeddings > info.embeddings|length %}<p>The first {{ info.embeddings|length }} of the {{ info.nembeddings }} embeddings are shown.</p>{% endif %}
-<table class="ntdata">
-  <thead><tr><th>Label</th><th>\(\iota(\beta)\)</th>
-    {% for p in info.evs[:info.embeddings[0].aps|length] %}<th>\(\iota(a_{ {{p[0]}} })\)</th>{% endfor %}
+{% macro cx(c, one) %}{% if one %}<td class="nowrap right">{{ (c[0] or c[1]) | safe }}</td>{% else %}<td class="nowrap real">{{ c[0] | safe }}</td><td class="op">{{ c[1] | safe }}</td><td class="nowrap imag">{{ c[2] | safe }}</td>{% endif %}{% endmacro %}
+{% set R = info.emb_real %}
+<div class="table-scroll-wrapper">
+<table class="ntdata complex-cols">
+  <thead><tr><th>Label</th><th class="center" colspan="{{ 1 if R.root else 3 }}">\(\iota(\beta)\)</th>
+    {% for p in info.evs[:info.embeddings[0].aps|length] %}<th class="center" colspan="{{ 1 if R.aps[loop.index0] else 3 }}">\(\iota(a_{ {{p[0]}} })\)</th>{% endfor %}
     {% if info.has_lfunc %}<th>{{ KNOWL('lfunction', 'L-function') }}</th><th>{{ KNOWL('lfunction.analytic_rank', 'Rank') }}</th>{% endif %}</tr></thead>
   <tbody>
   {% for e in info.embeddings %}
-    <tr><td><a href="{{ e.url }}">{{ e.label.rsplit('-', 1)[1] }}</a></td><td class="right">\({{ e.root }}\)</td>
-      {% for a in e.aps %}<td class="right">\({{ a }}\)</td>{% endfor %}
+    <tr><td><a href="{{ e.url }}">{{ e.label.rsplit('-', 1)[1] }}</a></td>{{ cx(e.root, R.root) }}
+      {% for a in e.aps %}{{ cx(a, R.aps[loop.index0]) }}{% endfor %}
       {% if info.has_lfunc %}{% if e.L %}<td>{% if e.L.url %}<a href="{{ e.L.url }}">{{ e.L.label }}</a>{% else %}<a href="{{ e.L.page }}">L-function</a>{% endif %}</td><td class="center">{{ e.L.rank if e.L.rank is not none else '' }}</td>{% else %}<td></td><td></td>{% endif %}{% endif %}</tr>
   {% endfor %}
   </tbody>
 </table>
+</div>
 
 <h3> {{ KNOWL('mf.hilbert.satake_parameters', 'Satake angles') }} \(\theta_\mathfrak{p}\) </h3>
+<div class="table-scroll-wrapper">
 <table class="ntdata">
   <thead><tr><th>Label</th>{% for p in info.evs[:info.embeddings[0].angles|length] %}<th>{{p[0]}}</th>{% endfor %}</tr></thead>
   <tbody>
@@ -122,6 +127,7 @@
   {% endfor %}
   </tbody>
 </table>
+</div>
 {% elif info.lfunctions %}
 <h2> {{ KNOWL('lfunction', 'L-functions') }} </h2>
 <table class="ntdata">

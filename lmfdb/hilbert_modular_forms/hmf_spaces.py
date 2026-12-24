@@ -1096,15 +1096,20 @@ def hmf_embedding(field, level, weight, char, orbit, c, j):
     from math import cos, sin, pi as PI
     k0 = max(f["weight"])
     rows = []
+    aps, apns, alphas = [], [], []
     for p, a, t in zip(f["hecke_primes"], e["ap_normalized"], e["angles"]):
         n = int(p.split(".")[0])
-        row = {"p": p, "norm": n, "ap": complex_tex([x * n**((k0 - 1) / 2) for x in a]),
-               "apn": complex_tex(a), "angle": None}
+        aps.append([x * n**((k0 - 1) / 2) for x in a])
+        apns.append(a)
+        row = {"p": p, "norm": n, "ap": complex_cols(aps[-1]), "apn": complex_cols(a), "angle": None}
         if t is not None:
             row["angle"] = angle_str(t, 8)
-            row["alpha"] = complex_tex([cos(2 * PI * t), sin(2 * PI * t)])
+            alphas.append([cos(2 * PI * t), sin(2 * PI * t)])
+            row["alpha"] = complex_cols(alphas[-1])
         rows.append(row)
-    info = {"e": e, "f": f, "rows": rows, "field": field_knowl(field), "level": level_tex(field, level),
+    # as on the classical pages, a column of real numbers takes one cell per row, not three
+    real_cols = {"ap": all_real(aps), "apn": all_real(apns), "alpha": all_real(alphas)}
+    info = {"e": e, "f": f, "rows": rows, "real_cols": real_cols, "field": field_knowl(field), "level": level_tex(field, level),
             "weight": weight_tex(f["weight"]), "newform_url": url_space(flabel),
             "char_url": url_char_orbit(f["char_orbit_label"]),
             "root": complex_tex([e["embedding_root_real"], e["embedding_root_imag"]], digits=12),
@@ -1177,6 +1182,29 @@ def complex_tex(z, digits=6):
     if abs(re_) < 10**-(digits + 2):
         return "%si" % fmt(im_)
     return "%s %s %si" % (fmt(re_), "-" if im_ < 0 else "+", fmt(abs(im_)))
+
+
+def complex_cols(z, digits=6):
+    """A complex number [re, im] as the three cells (real part, sign, imaginary part) of a
+    table of class complex-cols, as on the classical embedded newform pages."""
+    re_, im_ = z
+    eps = 10**-(digits + 2)
+    def fmt(x):
+        return (("%%.%dg" % digits) % x).replace("-", "&minus;")
+    xzero, yzero = abs(re_) < eps, abs(im_) < eps
+    if xzero and yzero:
+        return ("", "0", "")
+    real = "" if xzero else fmt(re_)
+    if yzero:
+        return (real, "", "")
+    op = "" if xzero and im_ > 0 else ("+" if im_ > 0 else "&minus;")
+    y = fmt(abs(im_))
+    return (real, op, "%s<em>i</em>" % ("" if y == "1" else y))
+
+
+def all_real(zs, digits=6):
+    """Whether the column of complex numbers [re, im] can be shown as one real column."""
+    return all(abs(z[1]) < 10**-(digits + 2) for z in zs)
 
 
 def angle_str(t, digits=6):
@@ -1257,12 +1285,22 @@ def embedding_rows(f, cc, nprimes, lfuncs=None):
     norms = [int(p.split(".")[0]) for p in f["hecke_primes"][:nprimes]]
     out = []
     for e in cc:
-        aps = [complex_tex([x * n**((k0 - 1) / 2) for x in a]) for a, n in zip(e["ap_normalized"], norms)]
+        aps = [[x * n**((k0 - 1) / 2) for x in a] for a, n in zip(e["ap_normalized"], norms)]
+        root = [e["embedding_root_real"], e["embedding_root_imag"]]
         out.append({"label": e["label"], "url": url_embedding(e["label"]), "char": e["char_label"],
-                    "root": complex_tex([e["embedding_root_real"], e["embedding_root_imag"]]),
-                    "aps": aps, "angles": [angle_str(t) for t in e["angles"][:nprimes]],
+                    "root": complex_cols(root), "root_z": root,
+                    "aps": [complex_cols(a) for a in aps], "aps_z": aps,
+                    "angles": [angle_str(t) for t in e["angles"][:nprimes]],
                     "L": lfunc_link(lfuncs.get(e["label"]))})
     return out
+
+
+def embedding_real_cols(rows):
+    """For the embeddings table: whether the root column and each a_P column are real."""
+    if not rows:
+        return {"root": True, "aps": []}
+    return {"root": all_real([r["root_z"] for r in rows]),
+            "aps": [all_real([r["aps_z"][i] for r in rows]) for i in range(len(rows[0]["aps_z"]))]}
 
 
 def lfunc_link(L):
@@ -1316,6 +1354,7 @@ def hmf_newform(field, level, weight, char, orbit):
             if LFUNC_TABLE in db.tablenames else {}
         info["embeddings"] = embedding_rows(f, cc, min(NSHOW_EMB, len(f["hecke_primes"])), lfuncs)
         info["has_lfunc"] = any(e["L"] for e in info["embeddings"])
+        info["emb_real"] = embedding_real_cols(info["embeddings"])
         # without embedding rows, the L-functions are still listed
         info["lfunctions"] = [dict(lfunc_link(L), embedding=lab.rsplit("-", 1)[1])
                               for lab, L in sorted(lfuncs.items())] if not cc else []

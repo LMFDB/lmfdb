@@ -14,18 +14,23 @@
 </table>
 
 <h2> {{ KNOWL('mf.hilbert.eigenvalue', 'Hecke eigenvalues') }} and {{ KNOWL('mf.hilbert.satake_parameters', 'Satake parameters') }} </h2>
-<table class="ntdata">
-  <thead><tr><th>\(\mathfrak{p}\)</th><th>\(\mathrm{N}(\mathfrak{p})\)</th><th>\(\iota(a_\mathfrak{p})\)</th>
-    <th>\(\iota(a_\mathfrak{p}) / \mathrm{N}(\mathfrak{p})^{ {{ (info.f.weight | max) - 1 }}/2}\)</th><th>\(\alpha_\mathfrak{p}\)</th><th>\(\theta_\mathfrak{p}\)</th></tr></thead>
+{% macro cx(c, one) %}{% if one %}<td class="nowrap right">{{ (c[0] or c[1]) | safe }}</td>{% else %}<td class="nowrap real">{{ c[0] | safe }}</td><td class="op">{{ c[1] | safe }}</td><td class="nowrap imag">{{ c[2] | safe }}</td>{% endif %}{% endmacro %}
+{% set R = info.real_cols %}
+<div class="table-scroll-wrapper">
+<table class="ntdata complex-cols">
+  <thead><tr><th>\(\mathfrak{p}\)</th><th>\(\mathrm{N}(\mathfrak{p})\)</th>
+    <th class="center" colspan="{{ 1 if R.ap else 3 }}">\(\iota(a_\mathfrak{p})\)</th>
+    <th class="center" colspan="{{ 1 if R.apn else 3 }}">\(\iota(a_\mathfrak{p}) / \mathrm{N}(\mathfrak{p})^{ {{ (info.f.weight | max) - 1 }}/2}\)</th>
+    <th class="center" colspan="{{ 1 if R.alpha else 3 }}">\(\alpha_\mathfrak{p}\)</th><th>\(\theta_\mathfrak{p}\)</th></tr></thead>
   <tbody>
   {% for r in info.rows %}
-    <tr><td>{{ r.p }}</td><td class="right">\({{ r.norm }}\)</td><td class="right">\({{ r.ap }}\)</td>
-      <td class="right">\({{ r.apn }}\)</td>
-      {% if r.angle %}<td class="right">\({{ r.alpha }}\)</td><td class="right">\({{ r.angle }}\)</td>
-      {% else %}<td colspan="2" class="center">\(\mathfrak{p} \mid \mathfrak{N}\)</td>{% endif %}</tr>
+    <tr><td>{{ r.p }}</td><td class="right">{{ r.norm }}</td>{{ cx(r.ap, R.ap) }}{{ cx(r.apn, R.apn) }}
+      {% if r.angle %}{{ cx(r.alpha, R.alpha) }}<td class="nowrap right">\({{ r.angle }}\)</td>
+      {% else %}<td colspan="{{ 2 if R.alpha else 4 }}" class="center">\(\mathfrak{p} \mid \mathfrak{N}\)</td>{% endif %}</tr>
   {% endfor %}
   </tbody>
 </table>
+</div>
 
 {% if info.L %}{% set L = info.L %}
 <h2> L-function </h2>

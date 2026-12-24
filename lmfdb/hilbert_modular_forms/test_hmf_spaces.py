@@ -263,7 +263,10 @@ class HMFSpacesTest(LmfdbTest):
         # 2.2.5.1-64.1-2.2-d-a: coefficient field Q(sqrt-3), beta^2 = -12, quadratic character
         t = self.text(BASE + "2.2.5.1/64.1/2.2/d/a/")
         assert "Embeddings" in t and r"\iota(\beta)" in t and "Satake angles" in t
-        assert "3.4641i" in t and "-3.4641i" in t
+        # complex values in three cells, as on the classical pages: iota(beta) = +-3.4641 i
+        assert 'class="table-scroll-wrapper"' in t and "complex-cols" in t
+        assert '<td class="op">&minus;</td><td class="nowrap imag">3.4641<em>i</em></td>' in t
+        assert '<td class="op"></td><td class="nowrap imag">3.4641<em>i</em></td>' in t
         assert BASE + "2.2.5.1/64.1/2.2/d/a/1/2/" in t
         assert "-0.000000" not in t and "0.000000" in t   # a_P = 0 at 29.1: angle 0, no sign
         t = self.text(BASE + "2.2.5.1/64.1/2.2/d/a/1/1/")
