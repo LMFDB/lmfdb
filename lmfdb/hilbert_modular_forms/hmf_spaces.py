@@ -440,10 +440,15 @@ class NewformSearchArray(SearchArray):
         bc = YesNoBox(name="is_base_change", label="Base change", knowl="mf.hilbert.base_change_test")
         char = TextBox(name="char_orbit_label", label="Character", knowl="character.hecke",
                        example="2.2.5.1-20.1-b", example_span="a Hecke character orbit label, e.g. 2.2.5.1-20.1-b")
+        haslf = YesNoBox(name="has_lfunc", label="L-function", knowl="lfunction")
+        rank = TextBox(name="analytic_rank", label="Analytic rank", knowl="lfunction.analytic_rank",
+                       example="1", example_span="0 or 1-2")
         count = CountBox()
         cusp = cuspidal_box()
-        self.browse_array = [[field, level], [weight, order], [dim, cfield], [galinv, fricke], [cm, bc], [cusp, char], [count]]
-        self.refine_array = [[field, level, weight, order, cusp], [dim, cfield, galinv, fricke], [cm, bc, char]]
+        self.browse_array = [[field, level], [weight, order], [dim, cfield], [galinv, fricke], [cm, bc], [cusp, char],
+                             [haslf, rank], [count]]
+        self.refine_array = [[field, level, weight, order, cusp], [dim, cfield, galinv, fricke], [cm, bc, char],
+                             [haslf, rank]]
 
 
 @search_wrap(
@@ -465,6 +470,31 @@ def newform_search(info, query):
         query["fricke_sign"] = int(info["fricke_sign"])
     if info.get("coefficient_field"):
         query["field_poly"] = coefficient_field_poly(info["coefficient_field"])
+    parse_lfunc(info, query)
+
+
+def parse_lfunc(info, query):
+    """The L-function filters. The L-functions are in their own table, one row per embedding, so
+    these restrict the newform labels to the Hecke orbits that have (or lack) rows there. The rank
+    is the same for every embedding of an orbit."""
+    if not info.get("has_lfunc") and not info.get("analytic_rank"):
+        return
+    lquery = {}
+    parse_ints(info, lquery, "analytic_rank", qfield="rank")
+    if "label" in query:
+        flash_error("the L-function filters cannot be combined with a label")
+        raise SearchParsingError("the L-function filters cannot be combined with a label")
+    if LFUNC_TABLE not in db.tablenames:
+        labels = []
+    else:
+        labels = sorted(set(db[LFUNC_TABLE].search(lquery, "hecke_orbit_label")))
+    if info.get("has_lfunc") == "no":
+        if lquery:
+            flash_error("an analytic rank needs an L-function")
+            raise SearchParsingError("an analytic rank needs an L-function")
+        query["label"] = {"$nin": labels}
+    else:
+        query["label"] = {"$in": labels}
 
 
 def bread_newforms(tail=[]):

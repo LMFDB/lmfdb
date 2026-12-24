@@ -97,6 +97,22 @@ class HMFSpacesTest(LmfdbTest):
         t = self.text(BASE + "spaces/?char_orbit_label=49.1-b")
         assert "is not a Hecke character orbit label" in t
 
+    def test_lfunction_search(self):
+        # at 31.1 over Q(sqrt5), only 4.4-a-a has analytic rank 1; the others have rank 0
+        t = self.text(BASE + "newforms/?field_label=2.2.5.1&level_norm=31&analytic_rank=1")
+        assert "2.2.5.1-31.1-4.4-a-a" in t and "2.2.5.1-31.1-4.4-a-b" not in t and "2.2.5.1-31.1-4.2-a-a" not in t
+        t = self.text(BASE + "newforms/?field_label=2.2.5.1&level_norm=31&has_lfunc=yes&analytic_rank=0")
+        assert "2.2.5.1-31.1-4.4-a-b" in t and "2.2.5.1-31.1-4.2-a-a" in t and "2.2.5.1-31.1-4.4-a-a" not in t
+        # no L-function rows yet at level norm 101; all of them at 64
+        t = self.text(BASE + "newforms/?field_label=2.2.5.1&level_norm=101&has_lfunc=no")
+        assert "2.2.5.1-101.1-2.2-b-a" in t
+        t = self.text(BASE + "newforms/?field_label=2.2.5.1&level_norm=101&has_lfunc=yes")
+        assert "2.2.5.1-101.1-2.2-b-a" not in t
+        t = self.text(BASE + "newforms/?field_label=2.2.5.1&level_norm=64&has_lfunc=yes")
+        assert "2.2.5.1-64.1-2.2-d-a" in t
+        t = self.text(BASE + "newforms/?has_lfunc=no&analytic_rank=1")
+        assert "an analytic rank needs an L-function" in t
+
     def test_newform_lfunction_links(self):
         # the embedding table links each embedding's L-function, when there is one
         t = self.text(BASE + "2.2.5.1/31.1/2.2/a/a/")
