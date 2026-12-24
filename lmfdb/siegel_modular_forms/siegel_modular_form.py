@@ -862,6 +862,14 @@ def download_embedded_newform(label):
     return SMF_download().download_embedding(label)
 
 
+@smf_page.route("/download_embeddings/<label>")
+def download_embeddings(label):
+    return SMF_download().download_embeddings(label)
+
+@smf_page.route("/download_satake/<label>")
+def download_satake(label):
+    return SMF_download().download_satake(label)
+
 @smf_page.route("/download_newspace/<label>")
 def download_newspace(label):
     # print("routed to download_newspace")
