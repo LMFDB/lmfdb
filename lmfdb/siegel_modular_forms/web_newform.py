@@ -780,8 +780,9 @@ class WebNewform():
             labels = classical_labels(self.arthur_parameter)
             names = {h: 'fghuv'[i] if i < 5 else 'f_{%d}' % (i + 1) for i, h in enumerate(labels)}
             psi = arthur_parameter_tex(self.arthur_parameter, names)
-            spin = l_factors(self.arthur_parameter, n, self.weight, 'spin')
-            std = l_factors(self.arthur_parameter, n, self.weight, 'std')
+            norms = ('arithmetic', 'analytic')
+            spin = {nm: l_factors(self.arthur_parameter, n, self.weight, 'spin', nm) for nm in norms}
+            std = {nm: l_factors(self.arthur_parameter, n, self.weight, 'std', nm) for nm in norms}
         except (ValueError, TypeError, IndexError, KeyError):
             return None
         kind = {'I': 'an ' + display_knowl('mf.siegel.lift.ikeda', 'Ikeda lift'),
@@ -806,14 +807,20 @@ class WebNewform():
                    r'\(\pi\) tensored with the \(d\)-dimensional representation of \(\mathrm{SL}(2)\).</p>'
                    % (display_knowl('mf.siegel.arthur_parameter', 'Arthur parameter'), psi, ', '.join(defs),
                       r'\(\mathbf{1}\) is the trivial representation and ' if trivial else 'and '))
-        out.append(r'<p>Hence its spin \(L\)-function, of degree \(%d\) and motivic weight \(%d\) (arithmetic normalization), is '
-                   r'\[L(F, s, \mathrm{spin}) = %s,\]' % (2**n, w, product_tex(spin)))
-        out.append(r'and its standard \(L\)-function, of degree \(%d\) and motivic weight \(0\) (center \(s = 1/2\)), is '
-                   r'\[L(F, s, \mathrm{std}) = %s,\]' % (2 * n + 1, product_tex(std)))
-        has_zeta = any(not sym for sym, _ in spin + std)
-        out.append(r'where %s\(L(f, s)\) is the \(L\)-function of the classical newform \(f\), '
-                   r'of motivic weight \(k_f - 1\) (that of \(\mathrm{Sym}^a f\) is \(a(k_f - 1)\)).'
-                   % ((r'%s is the Riemann zeta function and ' % zeta) if has_zeta else ''))
+        # both normalizations, switched by the buttons of the template (as on the L-function pages)
+        has_zeta = any(not sym for sym, _ in spin['arithmetic'] + std['arithmetic'])
+        zeta_def = (r'%s is the Riemann zeta function and ' % zeta) if has_zeta else ''
+        out.append(r'<p>Hence its spin \(L\)-function, of degree \(%d\), and its standard \(L\)-function, of degree \(%d\), are '
+                   % (2**n, 2 * n + 1))
+        out.append(r'<span class="arithmetic">\[L(F, s, \mathrm{spin}) = %s,\] \[L(F, s, \mathrm{std}) = %s,\] '
+                   r'in the arithmetic normalization, as for degree 2: the spin \(L\)-function has motivic weight \(w = %d\) and the '
+                   r'standard \(L\)-function motivic weight \(2w = %d\) (center \(s = w + 1/2\)); here %s\(L(f, s)\) is the \(L\)-function '
+                   r'of the classical newform \(f\), of motivic weight \(k_f - 1\) (that of \(\mathrm{Sym}^a f\) is \(a(k_f - 1)\)).</span>'
+                   % (product_tex(spin['arithmetic']), product_tex(std['arithmetic']), w, 2 * w, zeta_def))
+        out.append(r'<span class="analytic nodisplay">\[L(F, s, \mathrm{spin}) = %s,\] \[L(F, s, \mathrm{std}) = %s,\] '
+                   r'in the analytic normalization: all the \(L\)-functions, %s\(L(f, s)\) and \(L(\mathrm{Sym}^a f, s)\) included, are '
+                   r'normalized to have center \(s = 1/2\).</span>'
+                   % (product_tex(spin['analytic']), product_tex(std['analytic']), (r'\(\zeta(s)\), ' if has_zeta else '')))
         if self.dim > 1:
             out.append(r' For an orbit of dimension \(%d\) the factorization holds for each embedding, with the corresponding '
                        r'embeddings of the classical newforms.' % self.dim)

@@ -34,7 +34,7 @@ from lmfdb.siegel_modular_forms.web_space import (
     aut_rep_type_sort_key, family_str_to_char, family_char_to_str,
     WebNewformSpace, WebGamma1Space, DimGrid, convert_spacelabel_from_conrey,
     get_bread, get_search_bread, get_dim_bread, newform_search_link,
-    ALdim_table, HAS_MULTIPLICITY, HAS_DIMS_PROVED, conjectural_mark, display_dim, NEWLABEL_RE as NEWSPACE_RE, OLDLABEL_RE as OLD_SPACE_LABEL_RE)
+    ALdim_table, HIGHER_DEGREE_TYPE_NAMES, HAS_MULTIPLICITY, HAS_DIMS_PROVED, conjectural_mark, display_dim, NEWLABEL_RE as NEWSPACE_RE, OLDLABEL_RE as OLD_SPACE_LABEL_RE)
 from lmfdb.siegel_modular_forms.download import SMF_download
 from lmfdb.siegel_modular_forms.arthur import weight_display
 from lmfdb.sato_tate_groups.main import st_display_knowl, st4_label_by_name
@@ -522,8 +522,8 @@ def render_space_webpage(label):
     set_info_funcs(info)
     if space.degree > 2:
         # the cusp forms of degree > 2 are Ikeda and Miyawaki lifts (see WebNewformSpace)
-        info["subspace_type"]['S'] = {'S_I': 'Ikeda lifts (I)', 'S_M': 'Miyawaki lifts (M)'}
-        info["subspace_num"]['S'] = 2
+        info["subspace_type"]['S'] = {'S_' + T: HIGHER_DEGREE_TYPE_NAMES[T] for T in space.higher_degree_types}
+        info["subspace_num"]['S'] = len(space.higher_degree_types)
     return render_template("smf_space.html",
                            info=info,
                            space=space,

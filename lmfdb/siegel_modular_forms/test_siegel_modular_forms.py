@@ -1831,9 +1831,17 @@ class SmfHigherDegreeTest(LmfdbTest):
         sk = [["1.22.a.a", 2], ["1", 1]]
         assert l_factors(sk, 2, [12, 0]) == [((), -10), ((), -11), ((("1.22.a.a", 1),), 0)]
         assert l_coefficient_p(sk, 2, [12, 0], 2, {"1.22.a.a": -288}) == -288 + 2**10 + 2**11
-        # Ikeda: L(F, s, std) = zeta(s) prod_{i=1}^{4} L(f, s + 10 + 2 - i), f of weight 20
+        # the standard L-function of degree 2 as on its pages (motivic weight 2w = 42):
+        # L(F, s, std) = zeta(s - 21) L(f, s - 10) L(f, s - 11)
+        assert l_factors(sk, 2, [12, 0], 'std') == [((), -21), ((("1.22.a.a", 1),), -10), ((("1.22.a.a", 1),), -11)]
+        assert l_product_tex(sk, 2, [12, 0], 'spin', {"1.22.a.a": "f"}, 'analytic') == \
+            r"\zeta(s + \tfrac{1}{2})\,\zeta(s - \tfrac{1}{2})\,L(f, s)"
+        # Ikeda: L^an(F, s, std) = zeta(s) prod_{i=1}^{4} L(f, s + 10 + 2 - i), f of weight 20, in the
+        # arithmetic normalization of motivic weight 2w = 76 at s - 38
         assert l_product_tex(self.PARAMS[4, 12, 'I'], 4, [12, 0], 'std', {"1.20.a.a": "f"}) == \
-            r"\zeta(s)\,L(f, s + 11)\,L(f, s + 10)\,L(f, s + 9)\,L(f, s + 8)"
+            r"\zeta(s - 38)\,L(f, s - 27)\,L(f, s - 28)\,L(f, s - 29)\,L(f, s - 30)"
+        assert l_product_tex(self.PARAMS[4, 12, 'I'], 4, [12, 0], 'std', {"1.20.a.a": "f"}, 'analytic') == \
+            r"\zeta(s)\,L(f, s + \tfrac{3}{2})\,L(f, s + \tfrac{1}{2})\,L(f, s - \tfrac{1}{2})\,L(f, s - \tfrac{3}{2})"
         assert l_product_tex(self.PARAMS[4, 12, 'I'], 4, [12, 0], 'spin', {"1.20.a.a": "f"}) == (
             r"\zeta(s - 17)\,\zeta(s - 18)\,\zeta(s - 19)\,\zeta(s - 20)\,\zeta(s - 21)\,"
             r"L(f, s - 8)\,L(f, s - 9)\,L(f, s - 10)\,L(f, s - 11)\,L(\mathrm{Sym}^{2} f, s)")
@@ -1842,8 +1850,13 @@ class SmfHigherDegreeTest(LmfdbTest):
         assert l_product_tex(self.PARAMS[3, 12, 'M'], 3, [12, 0], 'spin', names) == \
             r"L(g, s - 9)\,L(g, s - 10)\,L(f \otimes g, s)"
         assert l_product_tex(self.PARAMS[3, 12, 'M'], 3, [12, 0], 'std', names) == \
-            r"L(\mathrm{Sym}^{2} g, s + 11)\,L(f, s + 10)\,L(f, s + 9)"
+            r"L(\mathrm{Sym}^{2} g, s - 19)\,L(f, s - 20)\,L(f, s - 21)"
         assert l_coefficient_p(self.PARAMS[3, 12, 'M'], 3, [12, 0], 2, {"1.20.a.a": 456, "1.12.a.a": -24}) == -47808
+
+    def test_higher_degree_types(self):
+        from lmfdb.siegel_modular_forms.web_space import higher_degree_types
+        assert higher_degree_types(2) == () and higher_degree_types(None) == ()
+        assert higher_degree_types(3) == ('M',) and higher_degree_types(4) == ('I', 'M')
 
     def test_degree_filters(self):
         """
@@ -1919,9 +1932,11 @@ class SmfHigherDegreeTest(LmfdbTest):
             if f is None:
                 continue
             k = f['weight'][0]
-            self.check("%d/K/1/%d.0/a/" % (n, k), [
+            data = self.check("%d/K/1/%d.0/a/" % (n, k), [
                 "Space of Siegel modular forms of degree %d, level 1 and weight %d" % (n, k),
-                r"\mathrm{Sp}(%d, \mathbb{Z})" % (2 * n), "Ikeda lifts (I)", f['label']])
+                r"\mathrm{Sp}(%d, \mathbb{Z})" % (2 * n), "Miyawaki lifts (M)", f['label']])
+            # no Ikeda lifts in odd degree
+            assert ("Ikeda lifts (I)" in data) == (n % 2 == 0)
             self.check("?degree=%d" % n, [f['label']])
             self.check("", ["degree %d" % n])
         for old, label in [("Sp6Z.12_Miyawaki", "3.K.1.12.0.a.a"), ("Sp8Z.8_Ikeda", "4.K.1.8.0.a.a")]:

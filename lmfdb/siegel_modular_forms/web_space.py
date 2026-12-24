@@ -327,6 +327,15 @@ class DimGrid():
 OLD_TYPES = ('G', 'P', 'Y')
 # the automorphic types of the forms of degree > 2 (Ikeda and Miyawaki lifts)
 HIGHER_DEGREE_TYPES = ('I', 'M')
+HIGHER_DEGREE_TYPE_NAMES = {'I': 'Ikeda lifts (I)', 'M': 'Miyawaki lifts (M)'}
+
+
+def higher_degree_types(degree):
+    """The automorphic types of the cusp forms of level 1 and degree n > 2 in the database: the
+    Ikeda lifts have even degree, so only Miyawaki lifts occur in odd degree; () in degree 2"""
+    if not is_scalar_degree(degree):
+        return ()
+    return HIGHER_DEGREE_TYPES if int(degree) % 2 == 0 else ('M',)
 
 
 def old_multiplicity(T, M, N):
@@ -403,10 +412,12 @@ class WebNewformSpace():
         # in label order: the labels already follow the order of the types, then (dim, traces)
         self.newforms = sorted(self.newforms, key=lambda f : f['hecke_orbit'])
         self.dim_grid = DimGrid.from_db(data)
+        # the types of the cusp forms of degree > 2: Ikeda lifts only in even degree
+        self.higher_degree_types = higher_degree_types(self.degree)
         if is_scalar_degree(self.degree):
             # no columns for the dimensions of the types of degree > 2 (level 1: no old forms):
             # the sums over the stored forms, if they fill the space
-            for T in HIGHER_DEGREE_TYPES:
+            for T in self.higher_degree_types:
                 d = '?'
                 if self.num_forms is not None:
                     d = sum(f['dim'] * (f.get('multiplicity') or 1) for f in self.newforms if f.get('aut_rep_type') == T)

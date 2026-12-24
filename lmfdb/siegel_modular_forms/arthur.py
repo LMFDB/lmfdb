@@ -19,9 +19,10 @@ For instance the Ikeda lift of degree 4 and weight 12 of f = 1.20.a.a has parame
 [['1.20.a.a', 4], ['1', 1]], and the Miyawaki lift of degree 3 and weight 12 of (f, g) =
 (1.20.a.a, 1.12.a.a) has parameter [['1.20.a.a', 2], ['sym2:1.12.a.a', 1]].
 
-The L-functions are in the arithmetic normalization: the spin L-function of a form of degree n
-and weight k has degree 2^n and motivic weight nk - n(n+1)/2, the standard L-function degree
-2n+1 and motivic weight 0 (its center is s = 1/2).  A classical newform f of weight k has
+In the arithmetic normalization (the default, as on the pages of degree 2) the spin L-function of
+a form of degree n and weight k has degree 2^n and motivic weight w = nk - n(n+1)/2, the standard
+L-function degree 2n+1 and motivic weight 2w; in the analytic normalization both are centered at
+s = 1/2.  A classical newform f of weight k has
 L(f, s) of motivic weight k - 1, and L(Sym^a f, s) of motivic weight a(k-1).
 """
 from collections import Counter
@@ -179,35 +180,49 @@ def _spin_weights(pieces, forms):
     return spin
 
 
-def l_factors(param, degree, weight, which='spin'):
+def l_factors(param, degree, weight, which='spin', normalization='arithmetic'):
     """
     The L-function of the form as a product: a list of (sym, shift), one for each factor
-    L(sym, s + shift) (arithmetic normalizations), where sym is a tuple of pairs (label, a)
-    meaning the tensor product of the Sym^a of the classical newforms, () for the Riemann zeta
-    function.  which is 'spin' or 'std'.
+    L(sym, s + shift), where sym is a tuple of pairs (label, a) meaning the tensor product of the
+    Sym^a of the classical newforms, () for the Riemann zeta function.  which is 'spin' or 'std'.
+
+    normalization 'arithmetic' (as on the pages of degree 2): the spin L-function has motivic
+    weight w = nk - n(n+1)/2, the standard L-function motivic weight 2w (in degree 2 it is
+    Lambda^2 of the spin L-function without the similitude), i.e. it is the analytic one at s - w;
+    the factors are the arithmetic L-functions, the shifts integers.
+    normalization 'analytic': both are centered at s = 1/2, the factors are the analytic
+    L-functions (centered at s = 1/2), the shifts b/2 - i half-integers (Fractions).
     """
+    from fractions import Fraction
     n = int(degree)
     pieces = parse_arthur_parameter(param, n)
     forms = _forms(pieces)
+    w = motivic_weight(n, weight)
     if which == 'spin':
         weights = _spin_weights(pieces, forms)
-        w = motivic_weight(n, weight)
+        w_L = w
     elif which == 'std':
         weights = _standard_weights(pieces, forms)
-        w = 0
+        w_L = 2 * w
     else:
         raise ValueError("which must be 'spin' or 'std'")
+    if normalization not in ('arithmetic', 'analytic'):
+        raise ValueError("normalization must be 'arithmetic' or 'analytic'")
     factors = []
     for lam in _decompose(weights):
         sym = tuple((forms[c], a) for c, a in enumerate(lam[:-1]) if a)
         b = lam[-1]
         w_pi = sum(a * (cmf_weight(h) - 1) for h, a in sym)
-        # L^u(pi, s) = L(pi, s + w_pi/2); the Arthur SL(2) gives L^u(pi, s + b/2 - i), and the
-        # form L(F, s) = L^u(F, s - w/2)
-        if (w_pi - w + b) % 2:
-            raise ValueError("Half-integral shift")
         for i in range(b + 1):
-            factors.append((sym, (w_pi - w + b) // 2 - i))
+            if normalization == 'analytic':
+                # the Arthur SL(2) gives L^an(pi, s + b/2 - i)
+                shift = Fraction(b, 2) - i
+                factors.append((sym, int(shift) if shift.denominator == 1 else shift))
+                continue
+            # L^an(pi, s) = L(pi, s + w_pi/2) and L(F, s) = L^an(F, s - w_L/2)
+            if (w_pi - w_L + b) % 2:
+                raise ValueError("Half-integral shift")
+            factors.append((sym, (w_pi - w_L + b) // 2 - i))
     # zeta first, then by the symmetric powers, then by decreasing shift
     factors.sort(key=lambda f: (len(f[0]), f[0], -f[1]))
     return factors
@@ -224,7 +239,9 @@ def l_degree(sym):
 def _shift_tex(shift):
     if shift == 0:
         return 's'
-    return 's + %d' % shift if shift > 0 else 's - %d' % (-shift)
+    a = abs(shift)
+    t = str(a) if getattr(a, 'denominator', 1) == 1 else r'\tfrac{%s}{%s}' % (a.numerator, a.denominator)
+    return ('s + %s' if shift > 0 else 's - %s') % t
 
 
 def l_factor_tex(sym, shift, names=None):
@@ -239,9 +256,9 @@ def l_factor_tex(sym, shift, names=None):
     return r'L(%s, %s)' % (r' \otimes '.join(parts), _shift_tex(shift))
 
 
-def l_product_tex(param, degree, weight, which='spin', names=None):
+def l_product_tex(param, degree, weight, which='spin', names=None, normalization='arithmetic'):
     """TeX of the product of the L-functions of l_factors"""
-    return r'\,'.join(l_factor_tex(sym, shift, names) for sym, shift in l_factors(param, degree, weight, which))
+    return r'\,'.join(l_factor_tex(sym, shift, names) for sym, shift in l_factors(param, degree, weight, which, normalization))
 
 
 def arthur_parameter_tex(param, names=None):
@@ -283,7 +300,7 @@ def l_coefficient_p(param, degree, weight, p, cmf_ap, which='spin'):
     """
     from fractions import Fraction
     total = 0
-    for sym, shift in l_factors(param, degree, weight, which):
+    for sym, shift in l_factors(param, degree, weight, which, 'arithmetic'):
         c = 1
         for h, a in sym:
             c *= sym_power_ap(cmf_ap[h], cmf_weight(h), p, a)
