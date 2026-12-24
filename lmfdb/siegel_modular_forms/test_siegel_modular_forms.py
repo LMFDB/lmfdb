@@ -1308,3 +1308,9 @@ class SmfTest(LmfdbTest):
             if 0 < n < 50:
                 self.check("?search_type=List&" + args, [db.smf_newforms.lucky(query, "label")]
                            + (["%d matches" % n] if n > 1 else []))
+        # the twist columns, shown from the column menu
+        f = db.smf_newforms.lucky({"is_self_twist": True}, ["label", "self_twist_discs", "inner_twist_count"])
+        if f is not None:
+            data = self.check("?search_type=List&label=%s&showcol=self_twist.inner_twist_count.is_twist_minimal" % f["label"],
+                              ["Self-twists", "Inner twists", "Twist minimal", f["label"]])
+            assert str(abs(f["self_twist_discs"][0])) in data
