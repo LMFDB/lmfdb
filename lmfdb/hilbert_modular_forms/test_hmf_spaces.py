@@ -172,6 +172,28 @@ class HMFSpacesTest(LmfdbTest):
         assert "2.2.12.1-36.1-2.2-a-a" in self.text(S + "&is_twist_minimal=no")
         assert "2.2.12.1-36.1-2.2-a-a" not in self.text(S + "&is_twist_minimal=yes")
 
+    def test_sato_tate(self):
+        # 1.2.3.c1 = SU(2): weight (2,2), trivial character, no CM
+        t = self.text(BASE + "2.2.5.1/31.1/2.2/a/a/")
+        assert "Sato-Tate group" in t and r"\mathrm{SU}(2)" in t and "1.2.3.c1" in t
+        # CM in weight (3,3) with a quadratic character: 2.2.1.d2 = U(1)[D_2]
+        t = self.text(BASE + "2.2.5.1/109.1/3.3/b/a/")
+        assert r"\mathrm{U}(1)[D_{2}]" in t and "2.2.1.d2" in t
+        t = self.text(BASE + "newforms/?field_label=2.2.5.1&level_norm=109&weight=3,3&showcol=sato_tate")
+        assert "2.2.1.d2" in t
+
+    def test_eisenstein_lfunctions(self):
+        # E = zeta_F(s) zeta_F(s - 1)
+        t = self.text(BASE + "2.2.5.1/1.1/2.2/E-a/a/")
+        assert "Dedekind zeta" in t and "/L/NumberField/2.2.5.1/" in t and "L(\\psi, s - 1)" in t
+        # eta trivial, psi in an orbit of order 3: one pair per psi
+        t = self.text(BASE + "2.2.5.1/49.1/2.2/E-c/a/")
+        assert "2.2.5.1-49.1-c.1" in t and "2.2.5.1-49.1-c.2" in t
+        assert "/L/Character/Hecke/2.2.5.1/49.1/c/1/" in t
+        # both characters of order 4: the pairs are left to Galois conjugation
+        t = self.text(BASE + "2.2.40.1/9.1/2.2/E-a/a/")
+        assert "Galois conjugates" in t and "2.2.40.1-3.1-c.1" in t
+
     def test_lfunction_page(self):
         # L-function pages are at /L/ followed by the object's path, as elsewhere in the LMFDB
         LB = "/L" + BASE

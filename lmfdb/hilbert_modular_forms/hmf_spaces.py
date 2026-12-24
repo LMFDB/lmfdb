@@ -85,6 +85,47 @@ def url_char_orbit(label):
     return url_for("characters.hecke_orbit", field=field, modulus=modulus, orbit=orbit)
 
 
+def sato_tate_label(weight, char_order, is_cm):
+    """The Sato-Tate group of a cusp form, labelled as for classical newforms: w.2.3.cn, or
+    w.2.1.dn with CM, w = k0 - 1 the motivic weight and n the order of the character (the
+    determinant of the Galois representation over F is chi times the cyclotomic character to
+    the power w).  None when CM is not determined."""
+    if is_cm is None:
+        return None
+    return "%d.2.%s%d" % (max(weight) - 1, "1.d" if is_cm else "3.c", char_order)
+
+
+def sato_tate_display(label):
+    from lmfdb.sato_tate_groups.main import st_display_knowl
+    return st_display_knowl(label) if label else "not determined"
+
+
+def eisenstein_lfunctions(f, field):
+    """The L-function of an Eisenstein newform with characters (eta, psi) in parallel weight k
+    is L(eta, s) L(psi, s - k + 1): the characters of the two orbits with links to their
+    L-functions (the Dedekind zeta function for the trivial character), and the pairs when one
+    of the orbits is a single character (otherwise they pair up by Galois conjugation)."""
+    from lmfdb.characters.hecke import members, url_hecke_lfunction
+    orbs = {o["label"]: o for o in db[ORBIT_TABLE].search(
+        {"label": {"$in": [f["eis_eta_orbit"], f["eis_psi_orbit"]]}},
+        ["label", "order", "rep_prime_values", "rep_gen_values"])}
+
+    def chars(lab):
+        o = orbs[lab]
+        out = []
+        for i in range(1, len(members(o)) + 1):
+            c = "%s.%d" % (lab, i)
+            url = (url_for("l_functions.l_function_nf_page", label=field) if o["order"] == 1
+                   else url_hecke_lfunction(c))
+            out.append((c, url_for("characters.hecke_character", field=field, modulus=lab.split("-")[1],
+                                   orbit=lab.split("-")[2], index=i), url))
+        return out
+    eta, psi = chars(f["eis_eta_orbit"]), chars(f["eis_psi_orbit"])
+    pairs = ([(eta[0], p) for p in psi] if len(eta) == 1 else
+             [(e, psi[0]) for e in eta] if len(psi) == 1 else None)
+    return {"k": f["weight"][0], "eta": eta, "psi": psi, "pairs": pairs}
+
+
 def bread_base(tail=[]):
     return [("Modular forms", url_for("modular_forms")),
             ("Hilbert", url_for("hmf.hilbert_modular_form_render_webpage"))] + tail
@@ -489,6 +530,9 @@ newform_columns = SearchColumns([
                  lambda s: r"\(%s\)" % ("+" if s > 0 else "-") if isinstance(s, int) else "", align="center"),
     ProcessedCol("atkin_lehner", "mf.hilbert.atkin_lehner", "Atkin-Lehner signs", lambda s: al_signs_tex(s), align="center", default=False),
     ProcessedCol("is_cm", "mf.cm", "CM", lambda b: "&#x2713;" if b is True else "", align="center", default=False),
+    MultiProcessedCol("sato_tate", "mf.hilbert.sato_tate", "Sato-Tate group", ["weight", "char_order", "is_cm", "is_cuspidal"],
+                      lambda w, n, cm, cusp: sato_tate_display(sato_tate_label(w, n, cm)) if cusp else "",
+                      align="center", default=False),
     ProcessedCol("is_base_change", "mf.hilbert.base_change_test", "Base change",
                  lambda b: {True: "&#x2713;", False: ""}.get(b, "?"), align="center", default=False),
     ProcessedCol("traces", "mf.hilbert.trace", "Traces of \\(a_\\mathfrak{p}\\) at the first primes", traces_tex, align="left"),
@@ -1276,6 +1320,10 @@ def hmf_newform(field, level, weight, char, orbit):
                               for lab, L in sorted(lfuncs.items())] if not cc else []
         info["nembeddings"] = dim
     info["self_twists"] = [(c, url_char_orbit(c)) for c in f.get("self_twists") or []]
+    if eis:
+        info["eis_lfunctions"] = eisenstein_lfunctions(f, field)
+    else:
+        info["sato_tate"] = sato_tate_display(sato_tate_label(f["weight"], f["char_order"], f.get("is_cm")))
     # twist minimality: yes / a twist of the minimal twist by psi / not determined
     if "is_twist_minimal" in f:
         m = f.get("minimal_twist")
@@ -1306,6 +1354,7 @@ def hmf_newform(field, level, weight, char, orbit):
     if not eis:
         yesno = {True: "yes", False: "no", None: "not determined"}
         properties += [("CM", yesno[f.get("is_cm")]), ("Base change", yesno[f.get("is_base_change")])]
+        properties.append(("Sato-Tate group", info["sato_tate"]))
     friends = [("Newspace %s" % slabel, url_space(slabel)),
                ("Character %s" % f["char_orbit_label"], url_char_orbit(f["char_orbit_label"]))]
     friends += [("Modular form %s" % g, url) for g, url, _, _ in info["base_change"]]
