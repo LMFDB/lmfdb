@@ -416,6 +416,7 @@ newform_columns = SearchColumns([
                  lambda b: {True: "&#x2713;", False: ""}.get(b, "n/a"), align="center"),
     ProcessedCol("fricke_sign", "mf.hilbert.fricke", "Fricke sign",
                  lambda s: r"\(%s\)" % ("+" if s > 0 else "-") if isinstance(s, int) else "", align="center"),
+    ProcessedCol("atkin_lehner", "mf.hilbert.atkin_lehner", "Atkin-Lehner signs", lambda s: al_signs_tex(s), align="center", default=False),
     ProcessedCol("is_cm", "mf.cm", "CM", lambda b: "&#x2713;" if b is True else "", align="center", default=False),
     ProcessedCol("is_base_change", "mf.hilbert.base_change_test", "Base change",
                  lambda b: {True: "&#x2713;", False: ""}.get(b, "?"), align="center", default=False),
@@ -451,14 +452,16 @@ class NewformSearchArray(SearchArray):
         bc = YesNoBox(name="is_base_change", label="Base change", knowl="mf.hilbert.base_change_test")
         char = TextBox(name="char_orbit_label", label="Character", knowl="character.hecke",
                        example="2.2.5.1-20.1-b", example_span="a Hecke character orbit label, e.g. 2.2.5.1-20.1-b")
+        al = TextBox(name="atkin_lehner", label="Atkin-Lehner signs", knowl="mf.hilbert.atkin_lehner",
+                     example="4.1-,31.1+", example_span="4.1-,31.1+: prime labels followed by signs")
         haslf = YesNoBox(name="has_lfunc", label="L-function", knowl="lfunction")
         rank = TextBox(name="analytic_rank", label="Analytic rank", knowl="lfunction.analytic_rank",
                        example="1", example_span="0 or 1-2")
         count = CountBox()
         cusp = cuspidal_box()
-        self.browse_array = [[field, level], [weight, order], [dim, cfield], [galinv, fricke], [cm, bc], [cusp, char],
-                             [haslf, rank], [count]]
-        self.refine_array = [[field, level, weight, order, cusp], [dim, cfield, galinv, fricke], [cm, bc, char],
+        self.browse_array = [[field, level], [weight, order], [dim, cfield], [galinv, fricke], [al, char], [cm, bc],
+                             [cusp], [haslf, rank], [count]]
+        self.refine_array = [[field, level, weight, order, cusp], [dim, cfield, galinv, fricke], [cm, bc, char, al],
                              [haslf, rank]]
 
 
@@ -481,7 +484,32 @@ def newform_search(info, query):
         query["fricke_sign"] = int(info["fricke_sign"])
     if info.get("coefficient_field"):
         query["field_poly"] = coefficient_field_poly(info["coefficient_field"])
+    parse_atkin_lehner(info, query)
     parse_lfunc(info, query)
+
+
+AL_RE = re.compile(r"^(\d+\.\d+)\s*([+-])$")
+
+
+def parse_atkin_lehner(info, query):
+    """Atkin-Lehner signs, as prime labels followed by + or -, e.g. 4.1-,31.1+: the forms whose
+    sign at each of those primes is the one given (stored for the trivial character only)."""
+    if not info.get("atkin_lehner"):
+        return
+    pairs = []
+    for tok in info["atkin_lehner"].replace(" ", "").split(","):
+        m = AL_RE.match(tok)
+        if not m:
+            flash_error("%s is not a list of Atkin-Lehner signs; use e.g. 4.1-,31.1+", info["atkin_lehner"])
+            raise SearchParsingError("%s is not a list of Atkin-Lehner signs" % info["atkin_lehner"])
+        pairs.append([m.group(1), 1 if m.group(2) == "+" else -1])
+    query["atkin_lehner"] = {"$contains": pairs}
+
+
+def al_signs_tex(signs):
+    if not signs:
+        return ""
+    return ", ".join("%s: %s" % (p, "?" if e is None else ("+" if e > 0 else "&minus;")) for p, e in signs)
 
 
 def parse_lfunc(info, query):

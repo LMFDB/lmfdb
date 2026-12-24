@@ -221,6 +221,17 @@ class HMFSpacesTest(LmfdbTest):
         # nontrivial character: no Atkin-Lehner section
         assert "Atkin&ndash;Lehner" not in self.text(BASE + "2.2.5.1/49.1/3.3/b/c/")
 
+    def test_atkin_lehner_search(self):
+        # level 124.1 = p_2 p_31 over Q(sqrt5), weight (2,4): one form for each pair of signs but -,-
+        url = BASE + "newforms/?field_label=2.2.5.1&level_norm=124&weight=2,4&atkin_lehner="
+        t = self.text(url + "4.1%2B,31.1-")
+        assert "2.2.5.1-124.1-2.4-a-b" in t and "2.2.5.1-124.1-2.4-a-a" not in t and "2.2.5.1-124.1-2.4-a-c" not in t
+        t = self.text(url + "4.1-")
+        assert "2.2.5.1-124.1-2.4-a-c" in t and "2.2.5.1-124.1-2.4-a-b" not in t
+        t = self.text(url + "4.1-&showcol=atkin_lehner")
+        assert "4.1: &minus;, 31.1: +" in t
+        assert "is not a list of Atkin-Lehner signs" in self.text(url + "4.1")
+
     def test_fricke_search(self):
         assert "of 315 matches" in self.text(BASE + "newforms/?field_label=2.2.5.1&fricke_sign=-1")
 
