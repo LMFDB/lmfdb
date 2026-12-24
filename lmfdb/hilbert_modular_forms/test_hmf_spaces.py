@@ -159,6 +159,19 @@ class HMFSpacesTest(LmfdbTest):
         t = self.text(BASE + "newforms/?field_label=2.2.5.1&nk2=1200-2400&search_type=List")
         assert t.index("2.2.5.1-5.1-4.4-a-a") < t.index("2.2.5.1-19.1-2.4-a-a")
 
+    def test_twist_minimal(self):
+        from lmfdb.hilbert_modular_forms.hmf_spaces import has_twist_minimal
+        if not has_twist_minimal():
+            self.skipTest("no twist minimality columns")
+        # 2.2.12.1-36.1-2.2-a-a is the twist of 2.2.12.1-16.1-2.2-a-a by 2.2.12.1-12.1-d
+        t = self.text(BASE + "2.2.12.1/36.1/2.2/a/a/")
+        assert "Twist minimal" in t and "2.2.12.1-16.1-2.2-a-a" in t and "2.2.12.1-12.1-d" in t
+        t = self.text(BASE + "2.2.12.1/16.1/2.2/a/a/")
+        assert "Twist minimal" in t
+        S = BASE + "newforms/?field_label=2.2.12.1&level_norm=36&weight=2,2&search_type=List"
+        assert "2.2.12.1-36.1-2.2-a-a" in self.text(S + "&is_twist_minimal=no")
+        assert "2.2.12.1-36.1-2.2-a-a" not in self.text(S + "&is_twist_minimal=yes")
+
     def test_lfunction_page(self):
         # L-function pages are at /L/ followed by the object's path, as elsewhere in the LMFDB
         LB = "/L" + BASE

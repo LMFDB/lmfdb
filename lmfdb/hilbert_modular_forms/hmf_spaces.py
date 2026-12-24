@@ -493,7 +493,15 @@ newform_columns = SearchColumns([
                  lambda b: {True: "&#x2713;", False: ""}.get(b, "?"), align="center", default=False),
     ProcessedCol("traces", "mf.hilbert.trace", "Traces of \\(a_\\mathfrak{p}\\) at the first primes", traces_tex, align="left"),
 ] + ([MathCol("inner_twist_count", "mf.hilbert.inner_twist", "Inner twists", default=False)]
-     if FORM_TABLE in db.tablenames and "inner_twist_count" in db[FORM_TABLE].search_cols else []))
+     if FORM_TABLE in db.tablenames and "inner_twist_count" in db[FORM_TABLE].search_cols else [])
+  + ([ProcessedCol("is_twist_minimal", "mf.hilbert.twist_minimal", "Twist minimal",
+                   lambda b: {True: "&#x2713;", False: ""}.get(b, "?"), align="center", default=False)]
+     if FORM_TABLE in db.tablenames and "is_twist_minimal" in db[FORM_TABLE].search_cols else []))
+
+
+def has_twist_minimal():
+    """Whether the newform table has the twist minimality columns."""
+    return FORM_TABLE in db.tablenames and "is_twist_minimal" in db[FORM_TABLE].search_cols
 
 
 def has_inner_twists():
@@ -511,7 +519,8 @@ class NewformSearchArray(SearchArray):
         sorts = sorts + [("nk2", "N(𝔫) ∏ kᵢ²", ["nk2", "field_label", "level_norm", "level_label", "weight", "char_orbit_label", "orbit_index"])]
     jump_example = "2.2.5.1-31.1-2.2-a-a"
     # stored for every cusp form: the nulls are the Eisenstein series, which have none
-    null_column_explanations = {"inner_twist_count": False}
+    null_column_explanations = {"inner_twist_count": False,
+                                "is_twist_minimal": "twist minimality, not determined for some forms"}
     jump_egspan = "e.g. 2.2.5.1-31.1-2.2-a-a or 2.2.5.1-31.1-2.2-a"
 
     def __init__(self):
@@ -553,6 +562,10 @@ class NewformSearchArray(SearchArray):
                           example="2", example_span="2 or 2-4; the trivial pair counts")
             self.browse_array.append([inner, ntw])
             self.refine_array[-1] += [inner, ntw]
+        if has_twist_minimal():
+            tmin = YesNoBox(name="is_twist_minimal", label="Twist minimal", knowl="mf.hilbert.twist_minimal")
+            self.browse_array.append([tmin])
+            self.refine_array[-1].append(tmin)
         self.browse_array.append([count])
 
 
@@ -578,6 +591,10 @@ def newform_search(info, query):
     parse_atkin_lehner(info, query)
     parse_lfunc(info, query)
     parse_inner_twists(info, query)
+    if info.get("is_twist_minimal") and not has_twist_minimal():
+        flash_error("Twist minimality is not available in this database.")
+        raise SearchParsingError("no twist minimality")
+    parse_bool(info, query, "is_twist_minimal")
 
 
 def parse_inner_twists(info, query):
@@ -1259,6 +1276,13 @@ def hmf_newform(field, level, weight, char, orbit):
                               for lab, L in sorted(lfuncs.items())] if not cc else []
         info["nembeddings"] = dim
     info["self_twists"] = [(c, url_char_orbit(c)) for c in f.get("self_twists") or []]
+    # twist minimality: yes / a twist of the minimal twist by psi / not determined
+    if "is_twist_minimal" in f:
+        m = f.get("minimal_twist")
+        info["twist_minimal"] = {
+            "value": f.get("is_twist_minimal"),
+            "minimal": (m, url_space(m)) if m and m != label else None,
+            "char": (f["minimal_twist_char"], url_char_orbit(f["minimal_twist_char"])) if f.get("minimal_twist_char") else None}
     # inner twists (sigma, chi): by the primitive orbit of chi, with multiplicity
     if f.get("inner_twist_count") is not None:
         orders = {o["label"]: o["order"] for o in db[ORBIT_TABLE].search(

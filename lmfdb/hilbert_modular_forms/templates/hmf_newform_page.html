@@ -31,6 +31,13 @@ The orbit consists of the conjugates of \((\eta, \psi)\).</p>
   {% if info.f.inner_twist_count is defined and info.f.inner_twist_count is not none %}
   <tr><td>{{ KNOWL('mf.hilbert.inner_twist', 'Inner twists') }}:</td><td>\({{ info.f.inner_twist_count }}\){% if info.f.inner_twist_count > 1 %} (<a href="#inner_twists">below</a>){% endif %}</td></tr>
   {% endif %}
+  {% if info.twist_minimal %}
+  <tr><td>{{ KNOWL('mf.hilbert.twist_minimal', 'Twist minimal') }}:</td><td>
+    {% if info.twist_minimal.value %}yes
+    {% elif info.twist_minimal.value is none %}not determined{% if info.twist_minimal.minimal %}: a twist of <a href="{{ info.twist_minimal.minimal[1] }}">{{ info.twist_minimal.minimal[0] }}</a>{% endif %}
+    {% else %}no{% if info.twist_minimal.minimal %}: the twist of <a href="{{ info.twist_minimal.minimal[1] }}">{{ info.twist_minimal.minimal[0] }}</a>{% if info.twist_minimal.char %} by <a href="{{ info.twist_minimal.char[1] }}">{{ info.twist_minimal.char[0] }}</a>{% endif %}{% endif %}
+    {% endif %}</td></tr>
+  {% endif %}
   <tr><td>{{ KNOWL('mf.hilbert.base_change_test', 'Base change') }}:</td><td>
     {% if info.base_change %}
       {% for g, u, t, tu in info.base_change %}{% if t %}twist by <a href="{{tu}}">{{t}}</a> of the {% endif %}base change of <a href="{{u}}">{{g}}</a>{% if not loop.last %}; {% endif %}{% endfor %}

@@ -58,24 +58,24 @@ def check(suffix, rows):
         print("note: %d cusp forms of these fields have no row, e.g. %s" % (len(uncovered), sorted(uncovered)[:3]))
 
 
-def load(suffix, rows):
+def load(suffix, rows, cols=COLS):
     """Adds the columns if missing, then sets them on every form at once with
     update_from_file (a single swap of the table, which reload_revert can undo)."""
     import tempfile
     from psycodict.encoding import copy_dumps
     forms = db["hmf_newforms" + suffix]
-    for col, typ, desc in COLS:
+    for col, typ, desc in cols:
         if col not in forms.search_cols:
             forms.add_column(col, typ, description=desc)
             print("added column %s" % col)
     with tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False) as F:
-        F.write("|".join(["label"] + [c for c, _, _ in COLS]) + "\n")
-        F.write("|".join(["text"] + [t for _, t, _ in COLS]) + "\n\n")
+        F.write("|".join(["label"] + [c for c, _, _ in cols]) + "\n")
+        F.write("|".join(["text"] + [t for _, t, _ in cols]) + "\n\n")
         for r in rows:
-            F.write("|".join([copy_dumps(r["label"], "text")] + [copy_dumps(r[c], t) for c, t, _ in COLS]) + "\n")
+            F.write("|".join([copy_dumps(r["label"], "text")] + [copy_dumps(r[c], t) for c, t, _ in cols]) + "\n")
     forms.update_from_file(F.name, "label")
     os.remove(F.name)
-    print("%s: set inner twists on %d forms" % (forms.search_table, len(rows)))
+    print("%s: set %s on %d forms" % (forms.search_table, ", ".join(c for c, _, _ in cols), len(rows)))
 
 
 if __name__ == "__main__":
