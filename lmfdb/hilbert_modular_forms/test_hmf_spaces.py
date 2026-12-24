@@ -204,6 +204,13 @@ class HMFSpacesTest(LmfdbTest):
         t = self.text(BASE + "2.2.5.1/100.1/2.2/a/b/")
         assert "/Genus2Curve/Q/2500/a" in t
 
+    def test_siegel_lift(self):
+        # f of weight (2,4) and its conjugate of weight (4,2) at 11.2 lift to one form in the orbit
+        for url in ("2.2.5.1/11.1/2.4/a/a/", "2.2.5.1/11.2/4.2/a/a/"):
+            assert "/ModularForm/GSp/Q/2/K/275/3.0/a/d" in self.text(BASE + url)
+        # its lift would be at K(400), which smf_newforms does not cover
+        assert "/ModularForm/GSp/" not in self.text(BASE + "2.2.5.1/16.1/2.4/a/a/")
+
     def test_lfunction_page(self):
         # L-function pages are at /L/ followed by the object's path, as elsewhere in the LMFDB
         LB = "/L" + BASE

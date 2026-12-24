@@ -1380,6 +1380,12 @@ def hmf_newform(field, level, weight, char, orbit):
             related += list(db.lfunc_instances.search({"label": {"$in": Llabels}}, "url"))
     related = [u if isinstance(u, str) else u["url"] for u in related]
     friends += names_and_urls(related, exclude={u for u in related if u.startswith("ModularForm/GL2/TotallyReal/")})
+    if f.get("siegel_lift"):
+        # paramodular lift, matched by eigenvalues (siegel_lifts.py); 2.K.275.3.0.a.d is at
+        # /ModularForm/GSp/Q/2/K/275/3.0/a/d, served by the Siegel pages of LMFDB PR #7300
+        _, fam, N, k, j, sp, orb = f["siegel_lift"].split(".")
+        friends.append(("Siegel modular form %s" % f["siegel_lift"],
+                        "/ModularForm/GSp/Q/2/%s/%s/%s.%s/%s/%s" % (fam, N, k, j, sp, orb)))
     dl = lambda t: url_for("hmf.hmf_newform_download", field=field, level=level, weight=weight, char=char,
                            orbit=orbit, download_type=t)
     downloads = [("Newform to Magma", dl("magma")), ("Eigenvalues to Sage", dl("sage")),
