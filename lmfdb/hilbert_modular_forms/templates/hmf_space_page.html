@@ -43,17 +43,14 @@
   {% endif %}
   </tbody>
 </table>
-<p>Traces of the Hecke eigenvalues \(a_\mathfrak{p}\) at the first primes, given by their labels.
-{% if info.eis %}Each newform is \(E_k(\eta, \psi)\) for primitive characters \(\eta, \psi\) in the orbits shown, with conductors multiplying to the level; the oldforms are the series \(E_k(\eta, \psi)|\mathfrak{t}\) with a smaller product of conductors.{% endif %}</p>
 {% elif not info.S.forms_computed %}
-<p>The newforms in this space have not been computed yet. (The package's new subspace keeps the oldforms when
-the character is nontrivial, so only spaces with no oldforms are decomposed in this proof of concept.)</p>
+<p>The newforms in this space have not been {{ KNOWL('rcs.cande.hmf', 'computed') }} yet.</p>
 {% else %}
 <p>The new subspace is zero.</p>
 {% endif %}
 
 {% if info.S.old_dim %}
-<h2> Decomposition of the old subspace into lower level spaces </h2>
+<h2> {{ KNOWL('mf.hilbert.newspace', 'Decomposition of the old subspace into lower level spaces') }} </h2>
 {% if info.old %}
 <p>
 \( {% if info.eis %}E{% else %}S{% endif %}_k^{\mathrm{old}}(\mathfrak{N}, \chi) \cong \)
@@ -61,9 +58,7 @@ the character is nontrivial, so only spaces with no oldforms are decomposed in t
   <a href="{{ url }}">{{ lab }}</a>\(^{\oplus {{ m }} }\){% if not loop.last %} \(\oplus\) {% endif %}
 {% endfor %}
 </p>
-<p>Each summand is the new subspace at a level \(\mathfrak{M}\) properly dividing \(\mathfrak{N}\), with the character
-inducing the same primitive character as \(\chi\); its multiplicity is the number of divisors of \(\mathfrak{N}\mathfrak{M}^{-1}\).
-{% if not info.old_complete %}Some of these spaces are not in the database yet, so this sum is smaller than the old dimension \({{ info.S.old_dim }}\).{% endif %}</p>
+{% if not info.old_complete %}<p>Some of these spaces are not in the database yet, so this sum is smaller than the old dimension \({{ info.S.old_dim }}\).</p>{% endif %}
 {% else %}
 <p>The spaces at the lower levels are not in the database yet.</p>
 {% endif %}

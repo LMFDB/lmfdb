@@ -12,7 +12,7 @@
   content: |
     Let $F$ be a {{ KNOWL('nf.totally_real', 'totally real') }} field of degree $n$, $\mathfrak{N}$ a nonzero ideal of $\Z_F$, $k = (k_1, \dots, k_n)$ a {{ KNOWL('mf.hilbert.weight_vector', 'weight') }} and $\chi$ a {{ KNOWL('character.hecke', 'Hecke character') }} of modulus $\mathfrak{N}\infty_1\cdots\infty_n$ whose sign at the real place $v$ is $(-1)^{k_v}$.  The space $M_k(\mathfrak{N}, \chi)$ of Hilbert modular forms of level $\mathfrak{N}$, weight $k$ and character $\chi$ is the direct sum of the space $S_k(\mathfrak{N}, \chi)$ of cusp forms and the space $E_k(\mathfrak{N}, \chi)$ of {{ KNOWL('mf.hilbert.eisenstein', 'Eisenstein series') }}.
 
-    Each of the two is the sum of its new subspace, spanned by the {{ KNOWL('mf.hilbert.newform', 'newforms') }} of level exactly $\mathfrak{N}$, and its old subspace, spanned by the forms $g(\mathfrak{t}z)$ coming from newforms $g$ of level $\mathfrak{M}$ with $\mathfrak{M}\mathfrak{t} \mid \mathfrak{N}$, $\mathfrak{M} \neq \mathfrak{N}$.  The character of $g$ is the character of modulus $\mathfrak{M}$ inducing the same primitive character as $\chi$.
+    Each of the two is the sum of its new subspace, spanned by the {{ KNOWL('mf.hilbert.newform', 'newforms') }} of level exactly $\mathfrak{N}$, and its old subspace, spanned by the forms $g(\mathfrak{t}z)$ coming from newforms $g$ of level $\mathfrak{M}$ with $\mathfrak{M}\mathfrak{t} \mid \mathfrak{N}$, $\mathfrak{M} \neq \mathfrak{N}$.  The character of $g$ is the character of modulus $\mathfrak{M}$ inducing the same primitive character as $\chi$, and the new subspace at level $\mathfrak{M}$ occurs in the old subspace with multiplicity the number of divisors $\mathfrak{t}$ of $\mathfrak{N}\mathfrak{M}^{-1}$.
 
     The space depends only on the Galois orbit of $\chi$ up to conjugation of all its newforms, so the LMFDB gives one space for each orbit, labelled
     $$\text{field label} - \text{level label} - \text{weight} - \text{character orbit letters},$$
@@ -148,7 +148,7 @@
     | $\Q(\sqrt{3})$ | level norm $\le 100$ | level norm $\le 39$ |
     | $\Q(\sqrt{10})$ | level norm $\le 93$ | level norm $\le 16$ |
 
-    Eisenstein series are given in parallel weight only.
+    Eisenstein series are given in parallel weight only.  The hilbertmodularforms package's new subspace keeps the oldforms when the character is nontrivial, so in this proof of concept the newforms of a cusp space of nontrivial character are computed only when the space has no oldforms; the other spaces give their dimensions only.
 
     For each newform the Hecke eigenvalues $a_\mathfrak{p}$ are stored exactly at the first 50 primes in label order, and the coefficients $a_\mathfrak{n}$ of its $q$-expansion at every ideal of norm up to 200.  {{ KNOWL('mf.hilbert.atkin_lehner', 'Atkin-Lehner eigenvalues') }} are given for cusp forms of trivial character.
 
@@ -187,7 +187,7 @@
 
     In parallel weight every embedding of $\Q(f)$ is an embedding of $f$.  In non-parallel weight $\Q(f)$ contains $F$, and the conjugates $\iota(f)$ where $\iota$ restricts to another real place of $F$ are newforms of another weight, with the entries of $k$ permuted; the embeddings of $f$ are the $\iota$ that restrict to one real place of $F$, recorded with the eigenvalues.
 
-    The label of an embedding is the label of $f$ followed by $c.j$, as in 2.2.5.1-31.1-2.2-a-a-1.1: the character of $\iota(f)$ is the {{ KNOWL('character.hecke', 'Hecke character') }} with label (character orbit label).$c$, and $j = 1, 2, \dots$ orders the embeddings with the same character by the vector $(\iota(a_\mathfrak{p}))$ over the primes in label order, comparing real parts, then imaginary parts.  The **dual** embedding is the one with the complex conjugate eigenvalues: $\overline{\iota(f)}$ is the twist of $\iota(f)$ by $\chi^{-1}$.
+    The label of an embedding is the label of $f$ followed by $c.j$, as in 2.2.5.1-31.1-2.2-a-a-1.1: the character of $\iota(f)$ is the {{ KNOWL('character.hecke', 'Hecke character') }} with label (character orbit label).$c$, and $j = 1, 2, \dots$ orders the embeddings with the same character by the vector $(\iota(a_\mathfrak{p}))$ over the primes in label order, comparing real parts, then imaginary parts.  The embedding page gives $\iota(\beta)$, for the root $\beta$ of the polynomial defining the coefficient field on the newform page.  The **dual** embedding is the one with the complex conjugate eigenvalues: $\overline{\iota(f)}$ is the twist of $\iota(f)$ by $\chi^{-1}$.
 
 - id: mf.hilbert.satake_parameters
   title: Satake parameters of a Hilbert newform
@@ -237,3 +237,10 @@
     The {{ KNOWL('mf.hilbert.eisenstein', 'Eisenstein series') }} $E_k(\eta, \psi)$ of parallel weight $k$ attached to primitive {{ KNOWL('character.hecke', 'Hecke characters') }} $\eta$ and $\psi$ has $a_\mathfrak{p} = \eta(\mathfrak{p}) + \psi(\mathfrak{p}) \mathrm{N}(\mathfrak{p})^{k-1}$, so its L-function, in the arithmetic normalisation, is the product of Hecke L-functions $L(E, s) = L(\eta, s)\, L(\psi, s - k + 1)$.  The L-function of the trivial character is the Dedekind zeta function of the field.
 
     The newform page links the L-function of each character.  When one of $\eta$, $\psi$ is a single character (its Galois orbit has one element), the Eisenstein series of the orbit are the pairs listed.  Otherwise the orbit consists of the Galois conjugates of one pair: $\eta$ and $\psi$ run through their orbits together, and the page lists both orbits.
+
+- id: mf.hilbert.lfunction_computation
+  title: Computation of the L-functions of Hilbert newforms
+  content: |
+    The L-function of an {{ KNOWL('mf.hilbert.embedding', 'embedding') }} $\iota(f)$ of a Hilbert newform over a field $F$ of degree $n$, with level $\mathfrak{N}$ and weight $k$, is the degree $2n$ L-function over $\Q$ with Dirichlet coefficients $\sum_{\mathrm{N}(\mathfrak{n}) = m} \iota(a_\mathfrak{n})$, conductor $d_F^2\, \mathrm{N}(\mathfrak{N})$ and $\Gamma$-factors $\prod_v \Gamma_\C(s + (k_v - 1)/2)$, in the {{ KNOWL('lfunction.normalization', 'analytic normalization') }}.
+
+    Its zeros, sign, leading Taylor coefficient and analytic rank are computed with the certified L-function calculator of Platt and Costa from the stated number of Dirichlet coefficients; each zero shown is certified to the digits given.  The calculator also checks with Turing's method that no zero is missing in the range computed; at present it does not confirm this for any L-function of degree at least $3$, which includes every Hilbert newform L-function over a field of degree $2$ or more.

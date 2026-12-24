@@ -9,20 +9,14 @@
   <tr><td>Level:</td><td>{{ info.level | safe }}</td></tr>
   <tr><td>Weight:</td><td>{{ info.weight | safe }}</td></tr>
   <tr><td>Character:</td><td><a href="{{ info.char_url }}">{{ info.e.char_label }}</a></td></tr>
-  <tr><td>Root:</td><td>\(\iota(\beta) = {{ info.root }}\), for the root \(\beta\) of the polynomial defining the
-    {{ KNOWL('mf.hilbert.coefficient_field', 'coefficient field') }} on the newform page</td></tr>
+  <tr><td>{{ KNOWL('mf.hilbert.embedding', 'Root') }}:</td><td>\(\iota(\beta) = {{ info.root }}\)</td></tr>
   {% if info.dual_url %}<tr><td>{{ KNOWL('mf.hilbert.embedding', 'Dual embedding') }}:</td><td><a href="{{ info.dual_url }}">{{ info.e.dual_label }}</a></td></tr>{% endif %}
 </table>
 
 <h2> {{ KNOWL('mf.hilbert.eigenvalue', 'Hecke eigenvalues') }} and {{ KNOWL('mf.hilbert.satake_parameters', 'Satake parameters') }} </h2>
-<p>With \(k_0 = {{ info.f.weight | max }}\) the largest weight, the normalized eigenvalue is
-\(a_\mathfrak{p} / \mathrm{N}(\mathfrak{p})^{(k_0-1)/2}\), and at the primes not dividing the level the
-Satake parameters \(\alpha_\mathfrak{p}, \beta_\mathfrak{p}\) are the roots of
-\(x^2 - \bigl(a_\mathfrak{p}/\mathrm{N}(\mathfrak{p})^{(k_0-1)/2}\bigr) x + \chi(\mathfrak{p})\), with \(\alpha_\mathfrak{p} = e^{2\pi i \theta_\mathfrak{p}}\)
-for the smaller angle \(\theta_\mathfrak{p} \in (-1/2, 1/2]\).</p>
 <table class="ntdata">
   <thead><tr><th>\(\mathfrak{p}\)</th><th>\(\mathrm{N}(\mathfrak{p})\)</th><th>\(\iota(a_\mathfrak{p})\)</th>
-    <th>normalized</th><th>\(\alpha_\mathfrak{p}\)</th><th>\(\theta_\mathfrak{p}\)</th></tr></thead>
+    <th>\(\iota(a_\mathfrak{p}) / \mathrm{N}(\mathfrak{p})^{ {{ (info.f.weight | max) - 1 }}/2}\)</th><th>\(\alpha_\mathfrak{p}\)</th><th>\(\theta_\mathfrak{p}\)</th></tr></thead>
   <tbody>
   {% for r in info.rows %}
     <tr><td>{{ r.p }}</td><td class="right">\({{ r.norm }}\)</td><td class="right">\({{ r.ap }}\)</td>
@@ -35,10 +29,8 @@ for the smaller angle \(\theta_\mathfrak{p} \in (-1/2, 1/2]\).</p>
 
 {% if info.L %}{% set L = info.L %}
 <h2> L-function </h2>
-<p>The {{ KNOWL('lfunction.normalization', 'analytically normalized') }} L-function of this embedding,
-\(L(s) = \sum a_\mathfrak{n}\, \mathrm{N}(\mathfrak{n})^{-s - {{ L.motivic_weight }}/2}\), with \(\Lambda(s) = {{ L.conductor }}^{s/2}\, {{ L.gamma }}\, L(s)\).
-{% if L.url %}It is the L-function <a href="{{ L.url }}">{{ L.label }}</a> of the LMFDB.{% else %}It is not yet in the LMFDB's L-function database.{% endif %}
-{% if not L.url %}Its <a href="{{ L.page }}">page</a> has the Euler factors and the rest of its data.{% endif %}</p>
+<p>\(\Lambda(s) = {{ L.conductor }}^{s/2}\, {{ L.gamma }}\, L(s)\), \(L(s) = \sum a_\mathfrak{n}\, \mathrm{N}(\mathfrak{n})^{-s - {{ L.motivic_weight }}/2}\) ({{ KNOWL('lfunction.normalization', 'analytic normalization') }})</p>
+<p>{% if L.url %}LMFDB label: <a href="{{ L.url }}">{{ L.label }}</a>{% else %}Not yet in the LMFDB's L-function database; <a href="{{ L.page }}">its page</a>{% endif %}</p>
 <table>
   <tr><td>{{ KNOWL('lfunction.degree', 'Degree') }}:</td><td>\({{ L.degree }}\)</td></tr>
   <tr><td>{{ KNOWL('lfunction.conductor', 'Conductor') }}:</td><td>\({{ L.conductor }}\)</td></tr>
@@ -52,10 +44,8 @@ for the smaller angle \(\theta_\mathfrak{p} \in (-1/2, 1/2]\).</p>
 </table>
 {% if L.plot %}<p>{{ KNOWL('lfunction.zfunction', 'Z-function') }} on the critical line:</p>
 <div>{{ L.plot | safe }}</div>{% endif %}
-<p>Computed with the certified L-function calculator of Platt and Costa from {{ L.nmax }} Dirichlet
-coefficients. Each zero is certified to the digits shown.
-{% if L.rh_unconfirmed %}Turing's method did not confirm that no zero is missing in the range computed: the
-calculator reports this for every L-function of degree at least 3 at present.{% endif %}
+<p>{{ KNOWL('mf.hilbert.lfunction_computation', 'Computed') }} from {{ L.nmax }} Dirichlet coefficients.
+{% if L.rh_unconfirmed %}Turing's method did not confirm that no zero is missing.{% endif %}
 {% if L.other_errors %}The calculator reported other errors (flags {{ L.other_errors }}).{% endif %}</p>
 {% endif %}
 
