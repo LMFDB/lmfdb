@@ -1063,6 +1063,24 @@ class SmfTest(LmfdbTest):
         data = self.tc.get("/ModularForm/GSp/Q/download_embedded_newform/2.K.61.3.0.a.a.1.1").get_data(as_text=True)
         assert "lambda_p_normalized" in data and "lambda_p_square_normalized" in data
 
+    def test_inner_twist_property(self):
+        """
+        The properties box shows the inner twist count when it is known (a positive count), as
+        for classical newforms, and nothing when it is NULL or negative (not known)
+        """
+        r = db.smf_newforms.lucky({'inner_twist_count': {'$gte': 1}}, ['label', 'inner_twist_count']) \
+            if 'inner_twist_count' in db.smf_newforms.search_cols else None
+        if r is None:
+            self.skipTest("no inner twist counts on this database")
+        g, F, N, k, j, c, x = r['label'].split('.')
+        data = self.tc.get("/ModularForm/GSp/Q/%s/%s/%s/%s.%s/%s/%s/" % (g, F, N, k, j, c, x)).get_data(as_text=True)
+        assert '<td class="label">Inner twists</td>' in data, r['label']
+        u = db.smf_newforms.lucky({'inner_twist_count': {'$lt': 1}}, ['label'])
+        if u is not None:
+            g, F, N, k, j, c, x = u['label'].split('.')
+            data = self.tc.get("/ModularForm/GSp/Q/%s/%s/%s/%s.%s/%s/%s/" % (g, F, N, k, j, c, x)).get_data(as_text=True)
+            assert '<td class="label">Inner twists</td>' not in data, u['label']
+
     def test_analytic_conductor_and_rank(self):
         """
         Analytic conductor N (exp(psi(1/2 + nu))/(2 pi))^2 over nu = (j+1)/2, w/2: at level 61,
