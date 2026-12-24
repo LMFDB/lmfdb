@@ -29,6 +29,7 @@ from lmfdb.siegel_modular_forms.web_newform import (
     WebNewform, LABEL_RE, HAS_TWISTS,
     cyc_display, field_display_gen, quad_field_knowl)
 from lmfdb.siegel_modular_forms import smf_page
+from lmfdb.siegel_modular_forms import legacy
 from lmfdb.siegel_modular_forms.web_space import (
     aut_rep_type_sort_key, family_str_to_char, family_char_to_str,
     WebNewformSpace, WebGamma1Space, DimGrid, convert_spacelabel_from_conrey,
@@ -536,6 +537,52 @@ def render_full_gamma1_space_webpage(label):
                            learnmore=learnmore_list(),
                            title=space.title,
                            friends=space.friends)
+
+# URLs of the old Siegel modular forms pages (samples and families): see legacy.py
+OLD_FAMILIES = ['Sp4Z', 'Sp4Z_2', 'Sp4Z_j', 'Kp', 'Gamma_2', 'Gamma0_2', 'Gamma1_2', 'Gamma0_3',
+                'Gamma0_3_psi_3', 'Gamma0_4', 'Gamma0_4_psi_4', 'Gamma0_4_half', 'Sp6Z', 'Sp8Z']
+
+
+@smf_page.route("/<old_label>")
+@smf_page.route("/<old_label>/")
+def by_old_label(old_label):
+    family = old_label.split('.')[0]
+    if family not in OLD_FAMILIES:
+        return abort(404, "No Siegel modular form page %s" % old_label)
+    if '.' in old_label:
+        return legacy.redirect_sample(old_label)
+    return legacy.redirect_family(family)
+
+
+@smf_page.route("/Sp4Z_j")
+@smf_page.route("/Sp4Z_j/")
+def old_Sp4Z_j():
+    return legacy.redirect_family('Sp4Z_j')
+
+
+@smf_page.route("/Sp4Z_j/<int:k>/<int:j>")
+@smf_page.route("/Sp4Z_j/<int:k>/<int:j>/")
+def old_Sp4Z_j_space(k, j):
+    return legacy.redirect_space(k, j)
+
+
+@smf_page.route("/Sp4Z/<int:k>")
+@smf_page.route("/Sp4Z/<int:k>/")
+def old_Sp4Z_space(k):
+    return legacy.redirect_space(k, 0)
+
+
+@smf_page.route("/Sp4Z_2/<int:k>")
+@smf_page.route("/Sp4Z_2/<int:k>/")
+def old_Sp4Z_2_space(k):
+    return legacy.redirect_space(k, 2)
+
+
+@smf_page.route("/Sp4Z/<int:k>/<orbit>")
+@smf_page.route("/Sp4Z/<int:k>/<orbit>/")
+def old_Sp4Z_form(k, orbit):
+    return legacy.redirect_sample('Sp4Z.%d_%s' % (k, orbit))
+
 
 @smf_page.route("/data/<label>")
 def mf_data(label):
