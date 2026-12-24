@@ -355,7 +355,7 @@ class HMFSpacesTest(LmfdbTest):
         # weight 2, level 31.1 prime: w = +1, so a_31 = -1, and the Fricke sign is +1
         t = self.text(BASE + "2.2.5.1/31.1/2.2/a/a/")
         assert "Atkin&ndash;Lehner eigenvalues" in t
-        assert "Their product is the Fricke sign" in t
+        assert 'knowl="mf.hilbert.fricke" kwargs="">Fricke sign</a>: \\(+1\\)' in t
         # nontrivial character: no Atkin-Lehner section
         assert "Atkin&ndash;Lehner" not in self.text(BASE + "2.2.5.1/49.1/3.3/b/c/")
 
@@ -387,7 +387,7 @@ class HMFSpacesTest(LmfdbTest):
     def test_eisenstein_newform(self):
         # E_2(eta, eta) for the sign character eta of level 1 over Q(sqrt3): a_p = -(1 + N(p)) at 2.1 and 3.1
         t = self.text(BASE + "2.2.12.1/1.1/2.2/E-a/a/")
-        assert "This is the Eisenstein series" in t
+        assert r"\(E_k(\eta, \psi)\) with \(k = 2\)" in t
         assert 'href="/Character/Hecke/2.2.12.1/1.1/b"' in t
         assert r"\(-3\)" in t and r"\(-4\)" in t
         assert "Atkin&ndash;Lehner" not in t
