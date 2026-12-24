@@ -326,12 +326,24 @@ space_columns = SearchColumns([
 ])
 
 
+def has_nk2(table):
+    """Whether the table has the stored nk2 column (N(n) prod k_i^2)."""
+    return table in db.tablenames and "nk2" in db[table].search_cols
+
+
+def nk2_box():
+    return TextBox(name="nk2", label=r"\(\mathrm{N}(\mathfrak{n}) \prod k_i^2\)", knowl="mf.hilbert.analytic_conductor",
+                   example="100", example_span="100 or 1-500: the level norm times the squares of the weights")
+
+
 class SpaceSearchArray(SearchArray):
     has_diagram = False
     noun = "space"
     plural_noun = "spaces"
     sorts = [("", "level", ["field_label", "level_norm", "level_label", "weight", "char_orbit_letters"]),
              ("dim", "new dimension", ["new_dim", "field_label", "level_norm", "level_label", "weight", "char_orbit_letters"])]
+    if has_nk2(SPACE_TABLE):
+        sorts = sorts + [("nk2", "N(𝔫) ∏ kᵢ²", ["nk2", "field_label", "level_norm", "level_label", "weight", "char_orbit_letters"])]
     jump_example = "2.2.5.1-31.1-2.2-a-a"
     jump_egspan = "e.g. 2.2.5.1-31.1-2.2-a or 2.2.5.1-31.1-2.2-a-a"
 
@@ -349,8 +361,12 @@ class SpaceSearchArray(SearchArray):
                        example="2.2.5.1-20.1-b", example_span="a Hecke character orbit label, e.g. 2.2.5.1-20.1-b")
         cusp = cuspidal_box()
         count = CountBox()
-        self.browse_array = [[field, level], [weight, order], [dim, cusp], [char], [count]]
+        self.browse_array = [[field, level], [weight, order], [dim, cusp], [char]]
         self.refine_array = [[field, level, weight], [order, dim, cusp], [char]]
+        if has_nk2(SPACE_TABLE):
+            self.browse_array[-1].append(nk2_box())
+            self.refine_array[-1].append(nk2_box())
+        self.browse_array.append([count])
 
 
 FIELD_RE = re.compile(r"^\d+\.\d+\.\d+\.\d+$")
@@ -400,6 +416,8 @@ def parse_common(info, query):
             raise SearchParsingError("%s is not a valid weight; use e.g. 2,2" % info["weight"])
     parse_ints(info, query, "level_norm")
     parse_ints(info, query, "char_order")
+    if info.get("nk2"):
+        parse_ints(info, query, "nk2")
     # exact character orbit, as linked from the Hecke character pages
     if info.get("char_orbit_label"):
         lab = info["char_orbit_label"].strip()
@@ -489,6 +507,8 @@ class NewformSearchArray(SearchArray):
     plural_noun = "newforms"
     sorts = [("", "level", ["field_label", "level_norm", "level_label", "weight", "char_orbit_label", "orbit_index"]),
              ("dim", "dimension", ["dim", "field_label", "level_norm", "level_label", "weight", "char_orbit_label", "orbit_index"])]
+    if has_nk2(FORM_TABLE):
+        sorts = sorts + [("nk2", "N(𝔫) ∏ kᵢ²", ["nk2", "field_label", "level_norm", "level_label", "weight", "char_orbit_label", "orbit_index"])]
     jump_example = "2.2.5.1-31.1-2.2-a-a"
     # stored for every cusp form: the nulls are the Eisenstein series, which have none
     null_column_explanations = {"inner_twist_count": False}
@@ -524,6 +544,9 @@ class NewformSearchArray(SearchArray):
                              [cusp], [haslf, rank]]
         self.refine_array = [[field, level, weight, order, cusp], [dim, cfield, galinv, fricke], [cm, bc, char, al],
                              [haslf, rank]]
+        if has_nk2(FORM_TABLE):
+            self.browse_array[6].append(nk2_box())
+            self.refine_array[0].append(nk2_box())
         if has_inner_twists():
             inner = YesNoBox(name="has_inner_twist", label="Inner twists", knowl="mf.hilbert.inner_twist")
             ntw = TextBox(name="inner_twist_count", label="Inner twist count", knowl="mf.hilbert.inner_twist",

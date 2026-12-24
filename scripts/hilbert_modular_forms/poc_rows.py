@@ -59,6 +59,14 @@ from lmfdb.nfutils.psort import primes_iter, prime_label, ideal_label
 POLREDABS_MAX = 16   # polredabs up to this degree, polredbest above it, as in the classical tables
 
 
+
+def nk2(level_norm, weight):
+    """N(n) prod k_i^2, the analogue of N k^2 for classical forms (see hmf_spaces.nk2)."""
+    r = int(level_norm)
+    for k in weight:
+        r *= int(k) ** 2
+    return r
+
 def reduce_poly(pol, dim):
     """A defining polynomial of the coefficient field, and whether it is polredabs-reduced."""
     if dim == 1:
@@ -263,7 +271,7 @@ def main(field_label, char_file, outdir, export_files):
             "label": slabel,
             "field_label": field_label,
             "level_label": r["level_label"],
-            "level_norm": r["level_norm"],
+            "level_norm": r["level_norm"], "nk2": nk2(r["level_norm"], weight),
             "weight": weight,
             "is_parallel": len(set(weight)) == 1,
             "char_orbit_label": co["label"],
@@ -317,7 +325,7 @@ def main(field_label, char_file, outdir, export_files):
                 "space_label": slabel,
                 "field_label": field_label,
                 "level_label": r["level_label"],
-                "level_norm": r["level_norm"],
+                "level_norm": r["level_norm"], "nk2": nk2(r["level_norm"], weight),
                 "weight": weight,
                 "char_orbit_label": co["label"],
                 "char_order": co["order"],
@@ -396,7 +404,7 @@ def main(field_label, char_file, outdir, export_files):
         hp = plabels[:np_]
         spaces.append({
             "label": slabel, "field_label": field_label, "level_label": r["level_label"],
-            "level_norm": r["level_norm"], "weight": weight, "is_parallel": True,
+            "level_norm": r["level_norm"], "nk2": nk2(r["level_norm"], weight), "weight": weight, "is_parallel": True,
             "char_orbit_label": co["label"], "char_orbit_letters": letters, "char_order": co["order"],
             "char_conductor_label": co["conductor_label"], "char_is_trivial": co["is_trivial"],
             "is_cuspidal": False, "cusp_dim": None, "eis_dim": r["eis_dim"],
@@ -416,7 +424,7 @@ def main(field_label, char_file, outdir, export_files):
                         for c in (f["eta"], f["psi"])]
             forms.append({
                 "label": flabel, "space_label": slabel, "field_label": field_label,
-                "level_label": r["level_label"], "level_norm": r["level_norm"], "weight": weight,
+                "level_label": r["level_label"], "level_norm": r["level_norm"], "nk2": nk2(r["level_norm"], weight), "weight": weight,
                 "char_orbit_label": co["label"], "char_order": co["order"], "is_cuspidal": False,
                 "orbit_index": i + 1, "dim": f["dim"],
                 "field_poly": [int(c) for c in PolynomialRing(QQ, "x")(red).list()],

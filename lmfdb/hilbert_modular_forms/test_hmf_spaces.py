@@ -144,6 +144,21 @@ class HMFSpacesTest(LmfdbTest):
         t = self.text(BASE + "newforms/?field_label=2.2.5.1&level_norm=31&showcol=analytic_conductor.nk2")
         assert "0.049" in t and "496" in t
 
+    def test_nk2_search(self):
+        from lmfdb.hilbert_modular_forms.hmf_spaces import has_nk2, FORM_TABLE, SPACE_TABLE
+        if not (has_nk2(FORM_TABLE) and has_nk2(SPACE_TABLE)):
+            self.skipTest("no nk2 column")
+        # 31 * 2^2 * 2^2 = 496
+        t = self.text(BASE + "newforms/?field_label=2.2.5.1&nk2=496&search_type=List")
+        assert "2.2.5.1-31.1-2.2-a-a" in t and "2.2.5.1-41.1-2.2-a-a" not in t
+        t = self.text(BASE + "spaces/?field_label=2.2.5.1&nk2=496")
+        assert "2.2.5.1-31.1-2.2-a" in t
+        # sorting by nk2 puts 19.1-2.4-a-a (1216) before 5.1-4.4-a-a (1280), the reverse of the level order
+        t = self.text(BASE + "newforms/?field_label=2.2.5.1&nk2=1200-2400&sort_order=nk2&search_type=List")
+        assert t.index("2.2.5.1-19.1-2.4-a-a") < t.index("2.2.5.1-5.1-4.4-a-a")
+        t = self.text(BASE + "newforms/?field_label=2.2.5.1&nk2=1200-2400&search_type=List")
+        assert t.index("2.2.5.1-5.1-4.4-a-a") < t.index("2.2.5.1-19.1-2.4-a-a")
+
     def test_lfunction_page(self):
         # L-function pages are at /L/ followed by the object's path, as elsewhere in the LMFDB
         LB = "/L" + BASE
