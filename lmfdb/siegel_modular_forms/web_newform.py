@@ -582,7 +582,8 @@ class WebNewform():
 
 #        if self.is_self_dual != 0:
 #            self.properties += [('Self dual', 'yes' if self.is_self_dual == 1 else 'no')]
-#        self.properties += [('Analytic conductor', '$%.3f$' % self.analytic_conductor)]
+        if data.get('analytic_conductor') is not None:
+            self.properties += [('Analytic conductor', '$%.3f$' % data['analytic_conductor'])]
 
         if self.analytic_rank is not None:
             self.properties += [('Analytic rank', prop_int_pretty(self.analytic_rank))]

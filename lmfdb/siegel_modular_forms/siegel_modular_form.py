@@ -23,7 +23,7 @@ from lmfdb.utils import (
 from psycodict.utils import range_formatter, SearchParsingError
 from lmfdb.utils.search_parsing import search_parser
 from lmfdb.utils.interesting import interesting_knowls
-from lmfdb.utils.search_columns import SearchColumns, LinkCol, MathCol, ProcessedCol, MultiProcessedCol, ColGroup, SpacerCol
+from lmfdb.utils.search_columns import SearchColumns, LinkCol, MathCol, FloatCol, ProcessedCol, MultiProcessedCol, ColGroup, SpacerCol
 from lmfdb.api import datapage
 from lmfdb.siegel_modular_forms.web_newform import (
     WebNewform, LABEL_RE, HAS_TWISTS,
@@ -1267,7 +1267,7 @@ newform_columns = SearchColumns([
     *([ProcessedCol("multiplicity", "mf.siegel.multiplicity", "Mult", lambda m: m or 1, mathmode=True,
                     contingent=show_mult_col, default=True, align="right", short_title="multiplicity")] if HAS_MULTIPLICITY else []),
     MathCol("relative_dim", "mf.siegel.relative_dimension", "Rel. Dim", align="right", short_title="relative dimension"),
-#    FloatCol("analytic_conductor", "smf.analytic_conductor", r"$A$", default=True, align="center", short_title="analytic conductor"),
+    FloatCol("analytic_conductor", "mf.siegel.analytic_conductor", r"$A$", default=False, align="center", short_title="analytic conductor"),
     MultiProcessedCol("field", "mf.siegel.coefficient_field", "Field", ["field_poly_root_of_unity", "dim", "field_poly_is_real_cyclotomic", "nf_label", "field_poly", "field_disc_factorization"], nf_link, default=True),
 #    ProcessedCol("projective_image", "smf.projective_image", "Image",
 #                 lambda img: ('' if img=='?' else '$%s_{%s}$' % (img[:1], img[1:])),
@@ -1286,7 +1286,7 @@ newform_columns = SearchColumns([
                     lambda b: "" if b is None else ("yes" if b else "no"),
                     align="center", short_title="twist minimal", default=False)]
       if HAS_TWISTS else []),
-#    MathCol("analytic_rank", "smf.analytic_rank", "Rank*"),
+    MathCol("analytic_rank", "mf.siegel.analytic_rank", "Rank", default=False, align="center", short_title="analytic rank"),
     ColGroup("traces", "mf.siegel.trace_form", "Traces",
              [_trace_col(i) for i in range(6)],
              default=True),
@@ -1308,7 +1308,7 @@ newform_columns = SearchColumns([
                       default=True)
 ],
 #    ['analytic_conductor', 'analytic_rank', 'atkin_lehner_eigenvals', 'char_conductor', 'char_orbit_label', 'char_order', 'cm_discs', 'dim', 'relative_dim', 'field_disc_factorization', 'field_poly', 'field_poly_is_real_cyclotomic', 'field_poly_root_of_unity', 'fricke_eigenval', 'hecke_ring_index_factorization', 'inner_twist_count', 'is_cm', 'is_rm', 'is_self_dual', 'label', 'level', 'nf_label', 'prim_orbit_index', 'projective_image', 'qexp_display', 'rm_discs', 'sato_tate_group', 'trace_display', 'weight'],
-    ['degree', 'weight', 'family', 'field_disc', 'field_poly', 'label', 'qexp_display', 'char_orbit_label', 'char_order', 'char_conductor', 'dim', 'relative_dim', 'field_disc_factorization', 'nf_label', 'level', 'prim_orbit_index', 'field_poly_is_real_cyclotomic', 'field_poly_root_of_unity', 'trace_lambda_p', 'hecke_ring_index_factorization', 'aut_rep_type', 'atkin_lehner_eigenvals', 'fricke_eigenval']
+    ['degree', 'weight', 'family', 'field_disc', 'field_poly', 'label', 'qexp_display', 'char_orbit_label', 'char_order', 'char_conductor', 'dim', 'relative_dim', 'field_disc_factorization', 'nf_label', 'level', 'prim_orbit_index', 'field_poly_is_real_cyclotomic', 'field_poly_root_of_unity', 'trace_lambda_p', 'hecke_ring_index_factorization', 'aut_rep_type', 'atkin_lehner_eigenvals', 'fricke_eigenval', 'analytic_conductor', 'analytic_rank']
     + (['sato_tate_group'] if 'sato_tate_group' in db.smf_newforms.search_cols else [])
     + (['is_self_twist', 'self_twist_discs', 'inner_twist_count', 'is_twist_minimal'] if HAS_TWISTS else [])
     + (['multiplicity'] if HAS_MULTIPLICITY else []),
@@ -1704,7 +1704,7 @@ def dimension_space_search(info, query):
 
 space_columns = SearchColumns([
     LinkCol("label", "mf.siegel.label", "Label", url_for_label, default=True),
-#    FloatCol("analytic_conductor", "smf.analytic_conductor", r"$A$", default=True, short_title="analytic conductor", align="left"),
+    FloatCol("analytic_conductor", "mf.siegel.analytic_conductor", r"$A$", default=False, short_title="analytic conductor", align="left"),
     MultiProcessedCol("character", "mf.siegel.character", r"$\chi$", ["level", "conrey_indexes"],
                       lambda level,indexes: r'<a href="%s">\( \chi_{%s}(%s, \cdot) \)</a>' % (url_for("characters.render_Dirichletwebpage", modulus=level, number=indexes[0]), level, indexes[0]),
                       short_title="character", default=True),
@@ -2140,6 +2140,20 @@ class SMFSearchArray(SearchArray):
             knowl='mf.siegel.twist_minimal',
             label='Is twist minimal')
 
+        analytic_conductor = TextBox(
+            name='analytic_conductor',
+            knowl='mf.siegel.analytic_conductor',
+            label='Analytic conductor',
+            example='0.1-0.5',
+            example_span='0.1-0.5, 1-')
+
+        analytic_rank = TextBox(
+            name='analytic_rank',
+            knowl='mf.siegel.analytic_rank',
+            label='Analytic rank',
+            example='1',
+            example_span='0, 1-')
+
         self.browse_array = [
             [degree, family],
             [level, weight],
@@ -2148,17 +2162,19 @@ class SMFSearchArray(SearchArray):
             [dim, coefficient_field],
             [coefficient_ring_index, hecke_ring_generator_nbound],
             [results, Nk2],
-            [aut_type, sato_tate_group]
+            [aut_type, sato_tate_group],
+            [analytic_conductor, analytic_rank]
         ] + ([[self_twist, self_twist_discs], [inner_twist_count, is_twist_minimal]] if HAS_TWISTS else [])
         self.refine_array = [
             [degree, family, level, weight],
             [level_primes, character, char_primitive, char_order, coefficient_field],
             [coefficient_ring_index, hecke_ring_generator_nbound, Nk2, dim, aut_type],
-            [sato_tate_group] + ([self_twist, self_twist_discs, inner_twist_count, is_twist_minimal] if HAS_TWISTS else [])
+            [sato_tate_group, analytic_conductor, analytic_rank] + ([self_twist, self_twist_discs, inner_twist_count, is_twist_minimal] if HAS_TWISTS else [])
         ]
         self.space_array = [
             [degree, family, level, weight, Nk2],
-            [level_primes, character, char_primitive, char_order, space_dim]
+            [level_primes, character, char_primitive, char_order, space_dim],
+            [analytic_conductor]
         ]
 
         self.sd_array = [
