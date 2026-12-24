@@ -144,4 +144,19 @@ function show_qexp(qstyle) {
 
 {% endif %}
 
+{% if space.oldspace_status in ['ok', 'missing', 'mismatch'] %}
+<h2> {{ KNOWL('mf.siegel.newspace', title='Decomposition') }} of \({{ space.cusp_old_latex() }}\) into lower level spaces</h2>
+
+{% if space.oldspace_status == 'ok' %}
+<div class="center">
+  \( {{ space.cusp_old_latex() }} \simeq \) {{ space.oldspace_decomposition() | safe }}
+</div>
+<p>Here \(S_{k,j}^{\mathrm{new}}(K(M))_{T}\) is the span of the newforms of level \(M\) and {{ KNOWL('mf.siegel.automorphic_type', title='automorphic type') }} \(T\). Over each prime \(p\) dividing \(N/M\), with \(c = v_p(M)\) and \(n = v_p(N)\), a newform of general type (G) occurs \(\lfloor (n-c+2)^2/4 \rfloor\) times and a Saito-Kurokawa lift (P) \(\lfloor (n-c)/2 \rfloor + 1\) times; the multiplicity is the product over these primes.</p>
+{% elif space.oldspace_status == 'missing' %}
+<p>The decomposition is not available: the newforms of some level \(M\) properly dividing \(N\) are not all in the database.</p>
+{% else %}
+<p>The decomposition is not available: the dimensions of the newspaces of lower level do not add up to the dimension of the old subspace.</p>
+{% endif %}
+{% endif %}
+
 {% endblock %}

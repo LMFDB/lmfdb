@@ -314,6 +314,62 @@ class DimGrid():
        
         return DimGrid(grid)
 
+OLD_TYPES = ('G', 'P', 'Y')
+
+
+def old_multiplicity(T, M, N):
+    """The number of copies of a newform of level M and automorphic type T in S_{k,j}(K(N)), M | N:
+    a product over the primes p | N/M with c = v_p(M), n = v_p(N).  General type (G, generic
+    local components): floor((n-c+2)^2/4), the dimension of the paramodular vectors of level p^n
+    in a generic representation of conductor p^c (Roberts-Schmidt).  Saito-Kurokawa lifts (P):
+    floor((n-c)/2)+1, the number of d with d^2 | N/M (the index-raising operators U_d on Jacobi
+    forms, Skoruppa-Zagier).  Yoshida lifts (Y) are not paramodular."""
+    m = 1
+    for p, n in ZZ(N).factor():
+        c = ZZ(M).valuation(p)
+        if n == c:
+            continue
+        if T == 'G':
+            m *= (n - c + 2)**2 // 4
+        elif T == 'P':
+            m *= (n - c) // 2 + 1
+        else:
+            return 0
+    return m
+
+
+def oldspace_terms(data):
+    """([(M, T, dim, mult)], status) for the old cuspidal subspace of a paramodular space with
+    trivial character: the newforms of type T of S_{k,j}(K(M)), M a proper divisor of N, of total
+    dimension dim, each occurring mult times.  status: 'ok'; 'none' (no old forms or not a
+    paramodular space); 'missing' (a space of lower level is not in the database, or the old
+    dimensions of this one are not all computed);
+    'mismatch' (the terms do not add up to the stored old dimensions)."""
+    N = data.get('level')
+    if data.get('family') != 'K' or data.get('char_orbit_index', 1) != 1:
+        return [], 'none'
+    if not data.get('old_cusp_dim') and not any(data.get('old_cusp_%s_dim' % T) for T in OLD_TYPES):
+        return [], 'none'
+    if data.get('old_cusp_dim') is None or any(data.get('old_cusp_%s_dim' % T) is None for T in OLD_TYPES):
+        return [], 'missing'      # the old dimensions are not all computed (567 spaces of non-squarefree level)
+    divs = [M for M in ZZ(N).divisors() if M != N]
+    cols = ['level'] + ['new_cusp_%s_dim' % T for T in OLD_TYPES]
+    rows = {r['level']: r for r in db.smf_newspaces.search(
+        {'family': 'K', 'weight': data['weight'], 'char_orbit_index': 1, 'level': {'$in': divs}}, cols)}
+    if any(M not in rows or any(rows[M].get('new_cusp_%s_dim' % T) is None for T in OLD_TYPES) for M in divs):
+        return [], 'missing'
+    terms = []
+    for M in divs:
+        for T in OLD_TYPES:
+            dim = rows[M]['new_cusp_%s_dim' % T]
+            if dim:
+                terms.append((M, T, dim, old_multiplicity(T, M, N)))
+    for T in OLD_TYPES:
+        if sum(d * m for M, TT, d, m in terms if TT == T) != (data.get('old_cusp_%s_dim' % T) or 0):
+            return [], 'mismatch'
+    return terms, 'ok'
+
+
 class WebNewformSpace():
     def __init__(self, data):
         # Need to set mf_dim, eis_dim, cusp_dim, new_dim, old_dim
@@ -334,11 +390,10 @@ class WebNewformSpace():
         self.newforms = list(db.smf_newforms.search({'space_label':self.label}, projection=2))
         # in label order: the labels already follow the order of the types, then (dim, traces)
         self.newforms = sorted(self.newforms, key=lambda f : f['hecke_orbit'])
-#        oldspaces = db.mf_subspaces.search({'label':self.label, 'sub_level':{'$ne':self.level}}, ['sub_level', 'sub_char_orbit_index', 'sub_conrey_indexes', 'sub_mult'])
-#        self.oldspaces = [(old['sub_level'], old['sub_char_orbit_index'], old['sub_conrey_indexes'][0], old['sub_mult']) for old in oldspaces]
         self.dim_grid = DimGrid.from_db(data)
 #        self.plot =  db.mf_newspace_portraits.lookup(self.label, projection = "portrait")
         self.is_display_decomp = ((self.cusp_dim or 0) > 0) or ((data.get('total_dim') or 0) > 0)
+        self.oldspace_terms, self.oldspace_status = oldspace_terms(data)
 
         # Properties
         self.properties = [('Label',self.label)]
@@ -471,12 +526,18 @@ class WebNewformSpace():
         return common_latex(self.family, "M", self.weight, self.conrey_indexes[0], "S", 0, "new" if new else "", symbolic_chi=True)
 
     def oldspace_decomposition(self):
-        # Returns a latex string giving the decomposition of the old part.  These come from levels M dividing N, with the conductor of the character dividing M.
+        """The decomposition of the old cuspidal subspace as a latex/html string, or None (see
+        oldspace_terms)."""
+        terms = self.oldspace_terms
+        if not terms:
+            return None
         template = r"<a href={url}>\({old}\)</a>\(^{{\oplus {mult}}}\)"
-        return r"\(\oplus\)".join(template.format(old=common_latex(self.family, N, self.weight, conrey, typ="new"),
-                                                  url=url_for(".by_url_space_label",level=N,weight=self.weight,char_orbit_label=cremona_letter_code(i-1)),
-                                                  mult=mult)
-                                  for N, i, conrey, mult in self.oldspaces)
+        return r"\(\oplus\)".join(
+            template.format(old=common_latex(self.family, M, ",".join(str(w) for w in self.weight), typ="new") + r"_{\mathrm{%s}}" % T,
+                            url=url_for(".by_url_space_label", degree=2, family=self.family, level=M,
+                                        weight=".".join(str(w) for w in self.weight), char_orbit_label="a"),
+                            mult=mult)
+            for M, T, dim, mult in terms)
 
     def ALdim_table(self):
         return ALdim_table(self.ALdims, self.ALdims_G, self.level, self.weight)
