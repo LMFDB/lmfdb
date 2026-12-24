@@ -126,7 +126,7 @@ class HMFSpacesTest(LmfdbTest):
         assert "2.2.12.1-13.1-2.2-a-a" not in self.text(S + "&has_inner_twist=no")
         # the newform page lists them
         t = self.text(BASE + "2.2.12.1/13.1/2.2/a/a/")
-        assert "Inner twists" in t and "2.2.12.1-1.1-b" in t and "not proven" in t
+        assert 'id="inner_twists"' in t and "2.2.12.1-1.1-b" in t
 
     def test_analytic_conductor(self):
         from lmfdb.hilbert_modular_forms.hmf_spaces import analytic_conductor, nk2
@@ -185,14 +185,14 @@ class HMFSpacesTest(LmfdbTest):
     def test_eisenstein_lfunctions(self):
         # E = zeta_F(s) zeta_F(s - 1)
         t = self.text(BASE + "2.2.5.1/1.1/2.2/E-a/a/")
-        assert "Dedekind zeta" in t and "/L/NumberField/2.2.5.1/" in t and "L(\\psi, s - 1)" in t
+        assert "/L/NumberField/2.2.5.1/" in t and "L(\\psi, s - 1)" in t
         # eta trivial, psi in an orbit of order 3: one pair per psi
         t = self.text(BASE + "2.2.5.1/49.1/2.2/E-c/a/")
         assert "2.2.5.1-49.1-c.1" in t and "2.2.5.1-49.1-c.2" in t
         assert "/L/Character/Hecke/2.2.5.1/49.1/c/1/" in t
         # both characters of order 4: the pairs are left to Galois conjugation
         t = self.text(BASE + "2.2.40.1/9.1/2.2/E-a/a/")
-        assert "Galois conjugates" in t and "2.2.40.1-3.1-c.1" in t
+        assert "2.2.40.1-3.1-c.1" in t and "2.2.40.1-3.1-c.2" in t
 
     def test_related_objects(self):
         # the isogeny class matched by traces; ec_nfcurves labels the conductor (w+7) 55.2, we 55.1

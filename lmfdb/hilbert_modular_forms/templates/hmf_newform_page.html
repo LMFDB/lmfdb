@@ -146,9 +146,8 @@ Coefficients are stored for the ideals of norm up to \({{ info.qexp.bound }}\).<
 </table>
 {% elif info.lfunctions %}
 <h2> {{ KNOWL('lfunction', 'L-functions') }} </h2>
-<p>The L-functions of the embeddings of this newform, by embedding label:</p>
 <table class="ntdata">
-  <thead><tr><th>Embedding</th><th>{{ KNOWL('lfunction', 'L-function') }}</th><th>{{ KNOWL('lfunction.analytic_rank', 'Rank') }}</th></tr></thead>
+  <thead><tr><th>{{ KNOWL('mf.hilbert.embedding', 'Embedding') }}</th><th>{{ KNOWL('lfunction', 'L-function') }}</th><th>{{ KNOWL('lfunction.analytic_rank', 'Rank') }}</th></tr></thead>
   <tbody>
   {% for L in info.lfunctions %}
     <tr><td>{{ L.embedding }}</td><td>{% if L.url %}<a href="{{ L.url }}">{{ L.label }}</a>{% else %}<a href="{{ L.page }}">L-function</a>{% endif %}</td><td class="center">{{ L.rank if L.rank is not none else '' }}</td></tr>
@@ -159,10 +158,8 @@ Coefficients are stored for the ideals of norm up to \({{ info.qexp.bound }}\).<
 
 {% if info.eis_lfunctions %}
 {% set E = info.eis_lfunctions %}
-<h2> {{ KNOWL('lfunction', 'L-functions') }} </h2>
-<p>The L-function of the Eisenstein series of characters \((\eta, \psi)\) is
-\[ L(E, s) = L(\eta, s)\, L(\psi, s - {{ E.k - 1 }}) \]
-in the arithmetic normalisation, a product of {{ KNOWL('character.hecke', 'Hecke') }} L-functions{% if E.eta[0][0].endswith('-1.1-a.1') or E.psi[0][0].endswith('-1.1-a.1') %} (that of the trivial character is the Dedekind zeta function of the field){% endif %}.</p>
+<h2> {{ KNOWL('mf.hilbert.eisenstein_lfunction', 'L-functions') }} </h2>
+<p>\[ L(E, s) = L(\eta, s)\, L(\psi, s - {{ E.k - 1 }}) \]</p>
 {% if E.pairs %}
 <table class="ntdata">
   <thead><tr><th>\(\eta\)</th><th>\(\psi\)</th><th>\(L(\eta, s)\)</th><th>\(L(\psi, s)\)</th></tr></thead>
@@ -174,19 +171,17 @@ in the arithmetic normalisation, a product of {{ KNOWL('character.hecke', 'Hecke
   </tbody>
 </table>
 {% else %}
-<p>The pairs \((\eta, \psi)\) of the orbit are Galois conjugates, with \(\eta\) among
-{% for e in E.eta %}<a href="{{ e[1] }}">{{ e[0] }}</a> (<a href="{{ e[2] }}">L-function</a>){{ ", " if not loop.last }}{% endfor %}
-and \(\psi\) among
-{% for p in E.psi %}<a href="{{ p[1] }}">{{ p[0] }}</a> (<a href="{{ p[2] }}">L-function</a>){{ ", " if not loop.last }}{% endfor %}.</p>
+<p>\(\eta\):
+{% for e in E.eta %}<a href="{{ e[1] }}">{{ e[0] }}</a> (<a href="{{ e[2] }}">L-function</a>){{ ", " if not loop.last }}{% endfor %}<br>
+\(\psi\):
+{% for p in E.psi %}<a href="{{ p[1] }}">{{ p[0] }}</a> (<a href="{{ p[2] }}">L-function</a>){{ ", " if not loop.last }}{% endfor %}</p>
 {% endif %}
 {% endif %}
 
 {% if info.inner_twists and info.f.inner_twist_count > 1 %}
 <h2 id="inner_twists"> {{ KNOWL('mf.hilbert.inner_twist', 'Inner twists') }} </h2>
-<p>The pairs \((\sigma, \chi)\), \(\sigma\) an automorphism of the coefficient field and \(\chi\) a Hecke character, with \(\sigma(a_\mathfrak{p}) = \chi(\mathfrak{p})\, a_\mathfrak{p}\) for the primes \(\mathfrak{p}\) not dividing the level, by the Galois orbit of the primitive character inducing \(\chi\); the multiplicity is the number of pairs with \(\chi\) in that orbit.
-{% if not info.f.inner_twist_proved %}They are determined from the Hecke eigenvalues at the first {{ info.f.hecke_primes|length }} primes, not proven.{% endif %}</p>
 <table class="ntdata">
-  <thead><tr><th>Character orbit</th><th>Order</th><th>Multiplicity</th><th>Type</th></tr></thead>
+  <thead><tr><th>Character orbit</th><th>Order</th><th>{{ KNOWL('mf.hilbert.inner_twist', 'Multiplicity') }}</th><th>{{ KNOWL('mf.hilbert.self_twist', 'Type') }}</th></tr></thead>
   <tbody>
   {% for t in info.inner_twists %}
     <tr><td><a href="{{ t.url }}">{{ t.orbit }}</a></td><td class="center">\({{ t.order }}\)</td><td class="center">\({{ t.mult }}\)</td>
