@@ -96,6 +96,15 @@ class HeckeCharacterTest(LmfdbTest):
         t = self.text(BASE + "?modulus_norm=45")
         assert "2.2.5.1-45.1-f" in t
 
+    def test_signature_search(self):
+        # modulus 31 over Q(sqrt5): the quadratic characters at 31.1 and 31.2 have signatures +- and -+
+        t = self.text(BASE + "?field_label=2.2.5.1&modulus_norm=31&signature=%2B-")
+        assert "2.2.5.1-31.1-b" in t and "2.2.5.1-31.2-b" not in t and "2.2.5.1-31.1-a" not in t
+        t = self.text(BASE + "?field_label=2.2.5.1&modulus_norm=31&signature=(-,%2B)")
+        assert "2.2.5.1-31.2-b" in t and "2.2.5.1-31.1-b" not in t
+        assert "of 183 matches" in self.text(BASE + "?field_label=2.2.5.1&signature=%2B-")
+        assert "is not a signature" in self.text(BASE + "?signature=odd")
+
     def test_jump(self):
         r = self.tc.get(BASE + "?jump=2.2.5.1-31.1-b.1")
         assert r.status_code == 302 and r.location.endswith("/Character/Hecke/2.2.5.1/31.1/b/1")

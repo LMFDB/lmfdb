@@ -16,6 +16,7 @@ from lmfdb import db
 from lmfdb.utils import (
     to_dict, flash_error, SearchArray, TextBox, YesNoBox, CountBox,
     parse_bool, parse_ints, search_wrap)
+from lmfdb.utils.search_parsing import SearchParsingError
 from lmfdb.utils.search_columns import SearchColumns, MathCol, LinkCol, CheckCol, ProcessedCol
 from lmfdb.number_fields.web_number_field import field_pretty, nf_display_knowl
 from lmfdb.characters import characters_page
@@ -174,9 +175,11 @@ class HeckeSearchArray(SearchArray):
                         example="3", example_span="3 or 2-6")
         primitive = YesNoBox(name="is_primitive", label="Primitive", knowl="character.hecke")
         real = YesNoBox(name="is_real", label="Real", knowl="character.hecke")
+        signature = TextBox(name="signature", label="Signature", knowl="character.hecke",
+                            example="+-", example_span="+- or ++: the sign at each real place, in order")
         count = CountBox()
-        self.browse_array = [[field, modulus], [conductor, order], [primitive, real], [count]]
-        self.refine_array = [[field, modulus, conductor, order], [primitive, real]]
+        self.browse_array = [[field, modulus], [conductor, order], [primitive, real], [signature], [count]]
+        self.refine_array = [[field, modulus, conductor, order], [primitive, real, signature]]
 
 
 def hecke_jump(info):
@@ -204,6 +207,13 @@ def hecke_search(info, query):
     parse_ints(info, query, "order")
     parse_bool(info, query, "is_primitive")
     parse_bool(info, query, "is_real")
+    if info.get("signature"):
+        # the signs at the real places, as stored: e.g. +- for [1, -1]
+        sig = re.sub(r"[\s,()\[\]]", "", info["signature"])
+        if not sig or not set(sig) <= set("+-"):
+            flash_error("%s is not a signature; give the sign at each real place, e.g. +-", info["signature"])
+            raise SearchParsingError("%s is not a signature" % info["signature"])
+        query["signature"] = [1 if c == "+" else -1 for c in sig]
 
 
 @characters_page.route("/Hecke/")
