@@ -30,7 +30,7 @@
         </div>
       </th>
       {% endif %}
-      <th class="sticky-col border-right" style="left:25px;">{{k}}</th>
+      <th class="sticky-col border-right" style="left:25px;">{% if info.degree > 2 %}{{k[0]}}{% else %}{{k}}{% endif %}</th>
       {% for N in info.level_list %}
       <td class="center">
 	{% set g = info.degree %}

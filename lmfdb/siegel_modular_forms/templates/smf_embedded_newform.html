@@ -1,7 +1,7 @@
 {% extends 'smf_newform.html' %}
 
 {% block subcontent %}
-{% set w = 2 * newform.weight[0] + newform.weight[1] - 3 %}
+{% set w = newform.motivic_weight %}
 
 <form id='complex_embeddings'>
   <table>
@@ -16,7 +16,7 @@
 {% set evs = newform.display_embedded_eigenvalues(prec=info.emb_prec) %}
 {% if evs %}
 <h2 id="embedded_eigenvalues">Normalized {{ KNOWL('mf.siegel.hecke_operator', title='Hecke eigenvalues') }}</h2>
-<p>The images under this {{ KNOWL('nf.embedding', title='embedding') }} \( \iota \) of the eigenvalues \( \lambda_p \) of \( T(p) \) and \( \lambda_{p^2} \) of \( T(p^2) \), normalized by \( p^{w/2} \) and \( p^{w} \) respectively, where \( w = 2k + j - 3 = {{ w }} \), at the primes \( p < 100 \) not dividing the level (the values at \( p^2 < 100 \) only for \( T(p^2) \)).{% if newform.aut_rep_type == 'Y' %} For a Yoshida lift, as this one, \( L_{\rm spin}(f, s) = L(g, s)\, L(h, s - k + 2) \) for classical newforms \( g \) of weight \( 2k + j - 2 \) and \( h \) of weight \( j + 2 \), so \( |\iota(\lambda_p)/p^{w/2}| \le 4 \) (the Ramanujan bound, by Deligne's theorem for \( g \) and \( h \)).{% elif newform.ramanujan_proved %} For a form of general type and weight \( k \ge 3 \), as this one, \( |\iota(\lambda_p)/p^{w/2}| \le 4 \) (the Ramanujan bound, a theorem of Weissauer).{% elif newform.aut_rep_type == 'G' %} For a form of general type the Ramanujan bound \( |\iota(\lambda_p)/p^{w/2}| \le 4 \) is expected, but in weight \( k = 2 \) it is not proved in general.{% endif %} The exact eigenvalues, where known, are on the page of the <a href="{{ url_for('smf.by_url_newform_label', degree=newform.degree, family=newform.family, level=newform.level, weight=newform.weight|join('.'), char_orbit_label=newform.char_orbit_label, hecke_orbit=newform.hecke_orbit_label) }}">newform orbit</a>.</p>
+<p>The images under this {{ KNOWL('nf.embedding', title='embedding') }} \( \iota \) of the eigenvalues \( \lambda_p \) of \( T(p) \) and \( \lambda_{p^2} \) of \( T(p^2) \), normalized by \( p^{w/2} \) and \( p^{w} \) respectively, where \( w = {% if newform.higher_degree %}{{ newform.degree }}k - {{ newform.degree * (newform.degree + 1) // 2 }}{% else %}2k + j - 3{% endif %} = {{ w }} \), at the primes \( p < 100 \) not dividing the level (the values at \( p^2 < 100 \) only for \( T(p^2) \)).{% if newform.aut_rep_type == 'Y' %} For a Yoshida lift, as this one, \( L_{\rm spin}(f, s) = L(g, s)\, L(h, s - k + 2) \) for classical newforms \( g \) of weight \( 2k + j - 2 \) and \( h \) of weight \( j + 2 \), so \( |\iota(\lambda_p)/p^{w/2}| \le 4 \) (the Ramanujan bound, by Deligne's theorem for \( g \) and \( h \)).{% elif newform.ramanujan_proved %} For a form of general type and weight \( k \ge 3 \), as this one, \( |\iota(\lambda_p)/p^{w/2}| \le 4 \) (the Ramanujan bound, a theorem of Weissauer).{% elif newform.aut_rep_type == 'G' %} For a form of general type the Ramanujan bound \( |\iota(\lambda_p)/p^{w/2}| \le 4 \) is expected, but in weight \( k = 2 \) it is not proved in general.{% endif %} The exact eigenvalues, where known, are on the page of the <a href="{{ url_for('smf.by_url_newform_label', degree=newform.degree, family=newform.family, level=newform.level, weight=newform.weight|join('.'), char_orbit_label=newform.char_orbit_label, hecke_orbit=newform.hecke_orbit_label) }}">newform orbit</a>.</p>
 {{ evs | safe }}
 {% endif %}
 

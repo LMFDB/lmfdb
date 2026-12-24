@@ -8,6 +8,14 @@
 <h2> {{KNOWL('mf.siegel.newspace',title='Newspace')}} parameters </h2>
 
 <table>
+  {% if newform.degree > 2 %}
+  <tr>
+    <td> {{ KNOWL('mf.siegel.degree', title='Degree') }}: </td>
+    <td> \( n \) </td>
+    <td>\(=\)</td>
+    <td>\( {{ newform.degree }} \)</td>
+  </tr>
+  {% endif %}
   <tr>
     <td> {{ KNOWL('mf.siegel.family', title='Family') }}: </td>
     <td>{{ newform.family_str }}</td>
@@ -20,7 +28,7 @@
   </tr>
   <tr>
     <td> {{ KNOWL('mf.siegel.weight_k_j', title='Weight') }}: </td>
-    <td> \( (k,j) \) </td>
+    <td> \( {% if newform.degree > 2 %}k{% else %}(k,j){% endif %} \) </td>
     <td>\(=\)</td>
     <td>\( {{ newform.weight_str }} \)</td>
   </tr>
@@ -82,10 +90,12 @@
     <td> {{ newform.ring_index_display() | safe }}</td>
   </tr>
   {% endif %}
+  {% if not newform.higher_degree %}
   <tr>
     <td> {{ KNOWL('mf.siegel.sato_tate_group', title='Sato-Tate group') }}: </td>
     <td> {{ newform.sato_tate_display() | safe }}</td>
   </tr>
+  {% endif %}
   {% if newform.is_self_twist %}
   <tr>
     <td> {{ KNOWL('mf.siegel.self_twist', title='Self-twists') }}: </td>
@@ -254,7 +264,7 @@ function show_qexp(qstyle) {
     {{ newform.order_basis() | safe}}
   {% endif %}
 </div>
-{% else %}
+{% elif not newform.higher_degree %}
 <h2 id="qexp-anchor"> {{ KNOWL('lfunction.dirichlet_series',title='Dirichlet series')}}</h2>
 <p>The dimension is sufficiently large that we do not compute the $L$-series, but we have computed the trace of the $L$-series.</p>
 
@@ -281,7 +291,30 @@ function show_qexp(qstyle) {
 {{ newform.saito_kurokawa_factorization | safe }}
 {% endif %}
 
-{% if newform.has_exact_lfunc %}
+{% if newform.arthur_description %}
+<h2>{{ KNOWL('mf.siegel.arthur_parameter', title='Arthur parameter') }} and \(L\)-functions</h2>
+{# the normalization buttons of the L-function pages (lfunctions/templates/Lfunction.html) #}
+<script>
+  function show_normalization(normstyle) {
+    $('.analytic').hide();
+    $('.arithmetic').hide();
+    $('.'+normstyle).show();
+    $('button.analytic').show();
+    $('button.arithmetic').show();
+    var on = normstyle == 'analytic' ? 'analytic' : 'arithmetic';
+    var off = normstyle == 'analytic' ? 'arithmetic' : 'analytic';
+    $('button.'+on).css('background', '{{color.lf_an_button_bkg}}');
+    $('button.'+on).css('border', '2px solid {{color.lf_an_button_brd}}');
+    $('button.'+off).css('background', '{{color.lf_ar_button_bkg}}');
+    $('button.'+off).css('border', '1px solid {{color.lf_ar_button_brd}}');
+  }
+</script>
+<div>{{ KNOWL('lfunction.normalization', title='Normalization') }}: &nbsp; <button class='arithmetic active' onclick="show_normalization('arithmetic'); return false">arithmetic</button>
+  <button class='analytic inactive' onclick="show_normalization('analytic'); return false">analytic</button></div>
+{{ newform.arthur_description | safe }}
+{% endif %}
+
+{% if newform.has_hecke_table %}
 <h2>Hecke eigenvalues</h2>
 <div class="table-scroll-wrapper">
 <table class="ntdata complex-cols">
@@ -319,6 +352,9 @@ function show_qexp(qstyle) {
   </tbody>
 </table>
 </div>
+{% if newform.higher_degree %}
+<p>The {{ KNOWL('mf.siegel.hecke_operator', title='Hecke operator') }} \(T(p)\) is normalized as \(p^{ {{ newform.degree }}k - {{ newform.degree * (newform.degree + 1) // 2 }} }\) times the sum over the cosets of \(\mathrm{Sp}({{ 2 * newform.degree }}, \mathbb{Z}) \operatorname{diag}(1_{ {{ newform.degree }} }, p 1_{ {{ newform.degree }} }) \mathrm{Sp}({{ 2 * newform.degree }}, \mathbb{Z})\), so that its eigenvalue \(\lambda_p\) is the coefficient \(a_p\) of the spin \(L\)-function, of motivic weight \({{ newform.motivic_weight }}\). (The eigenvalues of the old pages of degree 4 were \(p^{6}\) times these.)</p>
+{% endif %}
 {% if newform.family == 'P' and newform.level > 1 %}
 <p>The table omits the primes \(p \mid {{ newform.level }}\): the eigenvalues of the {{ KNOWL('mf.siegel.hecke_operator', title='Hecke operators') }} at these primes are not in the database. The {{ KNOWL('lfunction.dirichlet_series', title='Dirichlet series') }} is the spin \(L\)-function of the automorphic representation, including its Euler factors at these primes.</p>
 {% endif %}
@@ -336,7 +372,7 @@ function show_qexp(qstyle) {
 {% set embeddings = newform.display_embeddings() %}
 {% if embeddings %}
 <h2>{{ KNOWL('nf.embedding', title='Embeddings') }}</h2>
-<p>For each {{ KNOWL('nf.embedding', title='embedding') }} \( \iota \) of the {{ KNOWL('mf.siegel.coefficient_field', title='coefficient field') }} into \( \mathbb{C} \), the images of the eigenvalues \( \lambda_p \) of the {{ KNOWL('mf.siegel.hecke_operator', title='Hecke operators') }} \( T(p) \). {% if newform._embeddings_normalized %} The Hecke field has degree above 20: the table gives the values normalized by \( p^{(2k+j-3)/2} \), to double precision (follow the label of an embedding for the details).{% else %} They can also be shown normalized by \( p^{(2k+j-3)/2} \).{% endif %}{% if newform.aut_rep_type == 'Y' %} A Yoshida lift satisfies the Ramanujan bound: the normalized values have absolute value at most \( 4 \) at the primes not dividing the level, since \( L_{\rm spin}(f, s) = L(g, s)\, L(h, s - k + 2) \) for classical newforms \( g \), \( h \) (Deligne).{% elif newform.ramanujan_proved %} For a form of general type and weight \( k \ge 3 \), as this one, the normalized values have absolute value at most \( 4 \) at the primes not dividing the level (the Ramanujan bound, a theorem of Weissauer).{% elif newform.aut_rep_type == 'G' %} For a form of general type the normalized values are expected to have absolute value at most \( 4 \) at the primes not dividing the level (the Ramanujan bound), but in weight \( k = 2 \) this is not proved in general.{% else %} The Saito&ndash;Kurokawa lifts and the Eisenstein series need not satisfy the Ramanujan bound \( 4 \) on the normalized values.{% endif %}{% if newform.family == 'P' and newform.level > 1 %} The primes \( p \mid {{ newform.level }} \), with no \( T(p) \) on \( \Gamma({{ newform.level }}) \), are omitted.{% endif %}</p>
+<p>For each {{ KNOWL('nf.embedding', title='embedding') }} \( \iota \) of the {{ KNOWL('mf.siegel.coefficient_field', title='coefficient field') }} into \( \mathbb{C} \), the images of the eigenvalues \( \lambda_p \) of the {{ KNOWL('mf.siegel.hecke_operator', title='Hecke operators') }} \( T(p) \). {% set wnorm = '(2k+j-3)/2' if not newform.higher_degree else '%d/2' % newform.motivic_weight %}{% if newform._embeddings_normalized %} The Hecke field has degree above 20: the table gives the values normalized by \( p^{ {{ wnorm }} } \), to double precision (follow the label of an embedding for the details).{% else %} They can also be shown normalized by \( p^{ {{ wnorm }} } \).{% endif %}{% if newform.higher_degree %} The Ikeda and Miyawaki lifts are not tempered: the normalized values need not have absolute value at most \( {{ 2 ** newform.degree }} \), the degree of the spin \(L\)-function.{% elif newform.aut_rep_type == 'Y' %} A Yoshida lift satisfies the Ramanujan bound: the normalized values have absolute value at most \( 4 \) at the primes not dividing the level, since \( L_{\rm spin}(f, s) = L(g, s)\, L(h, s - k + 2) \) for classical newforms \( g \), \( h \) (Deligne).{% elif newform.ramanujan_proved %} For a form of general type and weight \( k \ge 3 \), as this one, the normalized values have absolute value at most \( 4 \) at the primes not dividing the level (the Ramanujan bound, a theorem of Weissauer).{% elif newform.aut_rep_type == 'G' %} For a form of general type the normalized values are expected to have absolute value at most \( 4 \) at the primes not dividing the level (the Ramanujan bound), but in weight \( k = 2 \) this is not proved in general.{% else %} The Saito&ndash;Kurokawa lifts and the Eisenstein series need not satisfy the Ramanujan bound \( 4 \) on the normalized values.{% endif %}{% if newform.family == 'P' and newform.level > 1 %} The primes \( p \mid {{ newform.level }} \), with no \( T(p) \) on \( \Gamma({{ newform.level }}) \), are omitted.{% endif %}</p>
 {{ embeddings | safe }}
 {% endif %}
 

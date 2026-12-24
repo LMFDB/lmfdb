@@ -25,8 +25,16 @@ from lmfdb.number_fields.number_field import field_pretty
 from lmfdb.groups.abstract.main import abstract_group_display_knowl
 from lmfdb.sato_tate_groups.main import st_display_knowl
 from .web_space import convert_spacelabel_from_conrey, get_bread, cyc_display, family_char_to_str, common_latex
+from .arthur import (
+    is_scalar_degree, weight_display, motivic_weight,
+    classical_labels, arthur_parameter_tex, l_factors, l_factor_tex, parse_arthur_parameter)
 
 HAS_TWISTS = 'smf_twists_nf' in db.tablenames
+
+
+def cmf_url(label):
+    """The url of the classical newform N.k.a.x"""
+    return '/ModularForm/GL2/Q/holomorphic/' + '/'.join(label.split('.')) + '/'
 
 
 def smf_newform_url(label):
@@ -42,7 +50,9 @@ AUTOMORPHIC_TYPE = {'F' : 'Siegel-Eisenstein',
                     'Q' : 'Klingen-Eisenstein',
                     'Y' : 'Yoshida Lift',
                     'P' : 'Saito-Kurokawa Lift',
-                    'G' : 'General type'
+                    'G' : 'General type',
+                    'I' : 'Ikeda lift',
+                    'M' : 'Miyawaki lift'
                     }
 
 def raw_typeset_ev(coeffs,
@@ -415,6 +425,7 @@ class WebNewform():
         self.sato_tate_group = data.get('sato_tate_group')  # the column may not exist yet
         for col in ['inner_twist_count', 'self_twist_discs', 'is_self_twist', 'is_twist_minimal', 'minimal_twist']:
             setattr(self, col, data.get(col))  # nor the twist columns
+        self.arthur_parameter = data.get('arthur_parameter')  # degree > 2 (the column may not exist yet)
         self._data = data
         self.embedding_label = embedding_label
         self.embedded_minimal_twist = None  # no twists of embedded newforms yet
@@ -442,6 +453,7 @@ class WebNewform():
         self.qexp_converted = False  # set to True if the q-expansion is rewritten in terms of a root of unity
         self.single_generator = None
         self.has_exact_lfunc = False
+        self.has_hecke_table = False
         self.has_exact_qexp = False
  
         # With the normalization of mf.siegel.hecke_operator, T_0(p^2) and T_1(p^2)
@@ -450,6 +462,10 @@ class WebNewform():
         #   Yoshida (Y):            p T_0(p^2), p T_1(p^2), and p^2 T_2(p^2) when j = 0;
         #   Eisenstein (F, Q):      p T_0(p^2), and when j = 0 p^2 T_1(p^2) and p^2 T_2(p^2),
         #                           else p T_1(p^2) and T_2(p^2).
+        # the motivic weight of the spin L-function: 2k+j-3 in degree 2, nk - n(n+1)/2 in degree n
+        self.motivic_weight = motivic_weight(self.degree, self.weight)
+        # degree > 2: only the eigenvalues of T(p) are stored, no Fourier coefficients
+        self.higher_degree = is_scalar_degree(self.degree)
         self.hecke_scale = {}
         if self.weight[0] == 2 and self.aut_rep_type == 'Y':
             self.hecke_scale = {'lambda_p_square_0': 'p', 'lambda_p_square_1': 'p'}
@@ -484,7 +500,10 @@ class WebNewform():
                 self.fourier_order = list(zip(eigenvals.get('qexp_order_numerators') or [], eigenvals.get('qexp_order_denominators') or []))
                 self.fourier_ideal_index = eigenvals.get('qexp_ideal_index')
                 self.fourier_normalization_kind = eigenvals.get('qexp_normalization')
-                if (not eigenvals.get('lambda_p_square_0')):
+                if self.higher_degree:
+                    # only T(p) in degree > 2
+                    self.hecke_types = ['lambda_p']
+                elif (not eigenvals.get('lambda_p_square_0')):
                     # We don't want to display empty rows in the table
                     self.hecke_types = ['lambda_p', 'lambda_p_square']
                 if eigenvals.get('qexp'):
@@ -493,11 +512,17 @@ class WebNewform():
                     self.qexp_prec = max([k[0]+k[1] for k in self.qexp.keys()])
                 for attr in hecke_cols:
                     setattr(self, attr, eigenvals.get(attr))
-                if eigenvals.get('an'):
-                    self.has_exact_lfunc = True
+                if eigenvals.get('an') or (self.higher_degree and eigenvals.get('lambda_p')):
+                    # (degree > 2: the table of the T(p) also without the Dirichlet series)
+                    self.has_exact_lfunc = bool(eigenvals.get('an'))
+                    self.has_hecke_table = True
                     # every prime with a stored T(p); T(p^2) is stored for fewer primes (maxp_square)
-                    self.primes = prime_range((self.maxp or self.maxp_square) + 1)
-                    self.primes = self.primes[:len(self.lambda_p or [])] or prime_range(self.maxp_square + 1)
+                    if self.higher_degree:
+                        # lambda_p[i] is the eigenvalue at the i-th prime
+                        self.primes = prime_range(1000)[:len(self.lambda_p)]
+                    else:
+                        self.primes = prime_range((self.maxp or self.maxp_square) + 1)
+                        self.primes = self.primes[:len(self.lambda_p or [])] or prime_range(self.maxp_square + 1)
                     # no column for the p | N without a Hecke operator
                     self.range_evs = [i for i, p in enumerate(self.primes) if not self.no_hecke_at(p)]
                 m = self.hecke_ring_cyclotomic_generator
@@ -566,9 +591,11 @@ class WebNewform():
         else:
             self.properties = [('Label', '%s.%s' % (self.label, self.embedding_label))]
         self.family_str = family_char_to_str(self.family)
-        self.weight_str = '(' + str(self.weight)[1:-1]  + ')'
+        self.weight_str = weight_display(self.weight, self.degree)
         self.weight_parity = -1 if (self.weight[1] % 2) == 1 else 1
         self.aut_type_str = AUTOMORPHIC_TYPE[self.aut_rep_type]
+        if self.higher_degree:
+            self.properties.append(('Degree', prop_int_pretty(self.degree)))
         self.properties +=[
             ('Level', prop_int_pretty(self.level)),
             ('Family', self.family_str),
@@ -591,7 +618,7 @@ class WebNewform():
         self.properties += [('Dimension', prop_int_pretty(self.dim))]
         if (getattr(self, 'multiplicity', None) or 1) > 1:
             self.properties += [('Multiplicity', prop_int_pretty(self.multiplicity))]
-        if self.sato_tate_group:
+        if self.sato_tate_group and not self.higher_degree:
             self.properties += [('Sato-Tate group', self.sato_tate_display())]
 
 #        if self.projective_image:
@@ -704,6 +731,11 @@ class WebNewform():
                 res.append(('Minimal twist ' + self.minimal_twist, smf_newform_url(self.minimal_twist)))
             related_objects = self.related_objects
         res += names_and_urls(related_objects)
+        # degree > 2: the classical newforms of the Arthur parameter
+        for f_label in self._arthur_labels:
+            f_url = cmf_url(f_label)
+            if f_url[1:-1] not in [u.strip('/') for u in (related_objects or [])]:
+                res.append(('Modular form ' + f_label, f_url))
 
         # finally L-functions
         if self.weight[0] <= 200:
@@ -722,6 +754,78 @@ class WebNewform():
 
         return res
 
+
+    @lazy_attribute
+    def _arthur_labels(self):
+        """The labels of the classical newforms of the Arthur parameter ([] if there is none or it is invalid)"""
+        if not self.arthur_parameter:
+            return []
+        try:
+            return classical_labels(self.arthur_parameter)
+        except (ValueError, TypeError, IndexError):
+            return []
+
+    @lazy_attribute
+    def arthur_description(self):
+        """
+        HTML for a form of degree > 2 with an Arthur parameter: the parameter, with links to its
+        classical newforms, and the spin and standard L-functions as products of their
+        L-functions; None otherwise.
+        """
+        if not self.higher_degree or not self.arthur_parameter:
+            return None
+        n = self.degree
+        try:
+            parse_arthur_parameter(self.arthur_parameter, n)
+            labels = classical_labels(self.arthur_parameter)
+            names = {h: 'fghuv'[i] if i < 5 else 'f_{%d}' % (i + 1) for i, h in enumerate(labels)}
+            psi = arthur_parameter_tex(self.arthur_parameter, names)
+            norms = ('arithmetic', 'analytic')
+            spin = {nm: l_factors(self.arthur_parameter, n, self.weight, 'spin', nm) for nm in norms}
+            std = {nm: l_factors(self.arthur_parameter, n, self.weight, 'std', nm) for nm in norms}
+        except (ValueError, TypeError, IndexError, KeyError):
+            return None
+        kind = {'I': 'an ' + display_knowl('mf.siegel.lift.ikeda', 'Ikeda lift'),
+                'M': 'a ' + display_knowl('mf.siegel.lift.miyawaki', 'Miyawaki lift')}.get(self.aut_rep_type)
+        defs = []
+        for h in labels:
+            link = '<a href="%s">%s</a>' % (cmf_url(h), h)
+            Lh = r'\(L(%s, s)\)' % names[h]
+            if db.lfunc_instances.exists({'url': cmf_url(h).strip('/')}):
+                Lh = '<a href="/L%s">%s</a>' % (cmf_url(h), Lh)
+            defs.append(r'\(%s\) = %s (weight \(%s\); %s)' % (names[h], link, h.split('.')[1], Lh))
+        zeta = r'<a href="%s">\(\zeta(s)\)</a>' % url_for('l_functions.l_function_riemann_page')
+
+        def product_tex(factors):
+            return r'\,'.join(l_factor_tex(sym, shift, names) for sym, shift in factors)
+        w = self.motivic_weight
+        out = ['<p>']
+        if kind:
+            out.append(r'This form \(F\) is %s. ' % kind)
+        trivial = any(str(name) == '1' for name, _ in self.arthur_parameter)
+        out.append(r'Its %s is \[\psi = %s,\] where %s, %s\(\pi[d]\) denotes '
+                   r'\(\pi\) tensored with the \(d\)-dimensional representation of \(\mathrm{SL}(2)\).</p>'
+                   % (display_knowl('mf.siegel.arthur_parameter', 'Arthur parameter'), psi, ', '.join(defs),
+                      r'\(\mathbf{1}\) is the trivial representation and ' if trivial else 'and '))
+        # both normalizations, switched by the buttons of the template (as on the L-function pages)
+        has_zeta = any(not sym for sym, _ in spin['arithmetic'] + std['arithmetic'])
+        zeta_def = (r'%s is the Riemann zeta function and ' % zeta) if has_zeta else ''
+        out.append(r'<p>Hence its spin \(L\)-function, of degree \(%d\), and its standard \(L\)-function, of degree \(%d\), are '
+                   % (2**n, 2 * n + 1))
+        out.append(r'<span class="arithmetic">\[L(F, s, \mathrm{spin}) = %s,\] \[L(F, s, \mathrm{std}) = %s,\] '
+                   r'in the arithmetic normalization, as for degree 2: the spin \(L\)-function has motivic weight \(w = %d\) and the '
+                   r'standard \(L\)-function motivic weight \(2w = %d\) (center \(s = w + 1/2\)); here %s\(L(f, s)\) is the \(L\)-function '
+                   r'of the classical newform \(f\), of motivic weight \(k_f - 1\) (that of \(\mathrm{Sym}^a f\) is \(a(k_f - 1)\)).</span>'
+                   % (product_tex(spin['arithmetic']), product_tex(std['arithmetic']), w, 2 * w, zeta_def))
+        out.append(r'<span class="analytic nodisplay">\[L(F, s, \mathrm{spin}) = %s,\] \[L(F, s, \mathrm{std}) = %s,\] '
+                   r'in the analytic normalization: all the \(L\)-functions, %s\(L(f, s)\) and \(L(\mathrm{Sym}^a f, s)\) included, are '
+                   r'normalized to have center \(s = 1/2\).</span>'
+                   % (product_tex(spin['analytic']), product_tex(std['analytic']), (r'\(\zeta(s)\), ' if has_zeta else '')))
+        if self.dim > 1:
+            out.append(r' For an orbit of dimension \(%d\) the factorization holds for each embedding, with the corresponding '
+                       r'embeddings of the classical newforms.' % self.dim)
+        out.append('</p>')
+        return ''.join(out)
 
     @lazy_attribute
     def saito_kurokawa_factorization(self):
@@ -768,7 +872,9 @@ class WebNewform():
     @lazy_attribute
     def _std_data(self):
         """(K, basis of the coefficient ring as elements of K, {p: (a_p, a_{p^2})}) at the good primes
-        where both are known, or None"""
+        where both are known, or None (degree 2 only)"""
+        if self.higher_degree:
+            return None
         h = db.smf_hecke_nf.lucky({'hecke_orbit_code': self.hecke_orbit_code},
                                   ['field_poly', 'hecke_ring_numerators', 'hecke_ring_denominators',
                                    'lambda_p', 'lambda_p_square', 'an'])
@@ -903,7 +1009,8 @@ class WebNewform():
             downloads.append(('Trace form to text', url_for('.download_traces', label=label)))
             if self.has_cc_rows:
                 downloads.append(('Embeddings to text', url_for('.download_embeddings', label=label)))
-                downloads.append(('Satake parameters to text', url_for('.download_satake', label=label)))
+                if not self.higher_degree:
+                    downloads.append(('Satake parameters to text', url_for('.download_satake', label=label)))
             downloads.append(('All stored data to text', url_for('.download_newform', label=label)))
         else:
             label = '%s.%s'%(self.label, self.embedding_label)
@@ -1043,7 +1150,7 @@ class WebNewform():
         data = {p: v for p, v in data.items() if p < 100}
         if not data:
             return {}
-        w = 2 * self.weight[0] + self.weight[1] - 3
+        w = self.motivic_weight
         # 2 w log2(p) bits are lost to the cancellation, as many again to a double root
         bits = int(4 * w * log(max(data), 2)) + 128
         CF = ComplexField(bits)
@@ -1097,6 +1204,9 @@ class WebNewform():
         without one, 10^-15 relative): the prime is dropped unless the propagated error of every
         alpha_{p,i} is at most 10^-prec / 2 times max(1, |alpha_{p,i}|).
         """
+        if self.higher_degree:
+            # the spin Euler factor has degree 2^n: no Satake parameters of Sp(4) here
+            return None
         if self.level % p == 0 or p not in self.cc_data:
             return None
         if p in self._satake_exact:
@@ -1171,7 +1281,7 @@ class WebNewform():
     def display_embedded_eigenvalues(self, prec=6):
         """HTML table of iota(lambda_p)/p^(w/2) and iota(lambda_{p^2})/p^w at the primes p < 100
         not dividing the level with a stored value"""
-        w = 2 * self.weight[0] + self.weight[1] - 3
+        w = self.motivic_weight
         primes = self.cc_good_primes()
         if not primes:
             return None
@@ -1838,8 +1948,7 @@ function switch_basis(btype) {
         embs = self._embeddings
         if not embs:
             return None
-        k, j = self.weight
-        w = 2 * k + j - 3
+        w = self.motivic_weight
         # no column for the p | N of the principal family, which have no Hecke operator (see
         # no_hecke_at); the order of the embeddings, and so their labels, is left as it is
         primes = [p for p in sorted(embs[0][2]) if not self.no_hecke_at(p)]
@@ -2288,7 +2397,7 @@ function switch_basis(btype) {
 
     @lazy_attribute
     def has_short_qexp(self):
-        return self.weight[1] == 0 and db.smf_qexp_short.exists({'hecke_orbit_code': self.hecke_orbit_code})
+        return not self.higher_degree and self.weight[1] == 0 and db.smf_qexp_short.exists({'hecke_orbit_code': self.hecke_orbit_code})
 
     @lazy_attribute
     def _short_qexp(self):
@@ -2483,7 +2592,8 @@ function switch_basis(btype) {
 
     @lazy_attribute
     def has_fourier_coefficients(self):
-        return db.smf_qexp_coeffs.exists({'hecke_orbit_code': self.hecke_orbit_code})
+        # no Fourier coefficients of the forms of degree > 2
+        return not self.higher_degree and db.smf_qexp_coeffs.exists({'hecke_orbit_code': self.hecke_orbit_code})
 
     def q_exp_coefficients(self, num_disp=10):
         """

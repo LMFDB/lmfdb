@@ -34,8 +34,9 @@ from lmfdb.siegel_modular_forms.web_space import (
     aut_rep_type_sort_key, family_str_to_char, family_char_to_str,
     WebNewformSpace, WebGamma1Space, DimGrid, convert_spacelabel_from_conrey,
     get_bread, get_search_bread, get_dim_bread, newform_search_link,
-    ALdim_table, HAS_MULTIPLICITY, HAS_DIMS_PROVED, conjectural_mark, display_dim, NEWLABEL_RE as NEWSPACE_RE, OLDLABEL_RE as OLD_SPACE_LABEL_RE)
+    ALdim_table, HIGHER_DEGREE_TYPE_NAMES, HAS_MULTIPLICITY, HAS_DIMS_PROVED, conjectural_mark, display_dim, NEWLABEL_RE as NEWSPACE_RE, OLDLABEL_RE as OLD_SPACE_LABEL_RE)
 from lmfdb.siegel_modular_forms.download import SMF_download
+from lmfdb.siegel_modular_forms.arthur import weight_display
 from lmfdb.sato_tate_groups.main import st_display_knowl, st4_label_by_name
 
 INT_RE = re.compile("^[0-9]*$")
@@ -69,9 +70,9 @@ def degree_bound():
 @cached_function
 def weight_bound(wt_len=2, nontriv=None):
     if nontriv:
-        wts = db.smf_newforms.search({'char_order':{'$ne':1}}, 'weight')
+        wts = db.smf_newforms.search({'degree': 2, 'char_order':{'$ne':1}}, 'weight')
     else:
-        wts = db.smf_newforms.search({}, 'weight')
+        wts = db.smf_newforms.search({'degree': 2}, 'weight')
     return max([w for w in wts if len(w) == wt_len])
 
 @cached_function
@@ -81,15 +82,23 @@ def vector_weight_k_bound(j=2):
     browse range (17,j)-(k,j), which must keep j fixed.  (weight_bound(2) is the
     lexicographic maximum, whose j need not be this j.)
     """
-    wts = db.smf_newforms.search({}, 'weight')
+    wts = db.smf_newforms.search({'degree': 2}, 'weight')
     return max([17] + [w[0] for w in wts if len(w) == 2 and w[1] == j])
 
 @cached_function
 def level_bound(nontriv=None):
     if nontriv:
-        return db.smf_newforms.max('level',{'char_order':{'$ne':1}})
+        return db.smf_newforms.max('level',{'degree': 2, 'char_order':{'$ne':1}})
     else:
-        return db.smf_newforms.max('level')
+        return db.smf_newforms.max('level', {'degree': 2})
+
+@cached_function
+def higher_degree_weights():
+    """{n: sorted weights k} of the stored spaces of degree n > 2 with cusp forms (level 1)"""
+    ans = defaultdict(set)
+    for r in db.smf_newforms.search({'degree': {'$gt': 2}}, ['degree', 'weight']):
+        ans[r['degree']].add(r['weight'][0])
+    return {n: sorted(ks) for n, ks in sorted(ans.items())}
 
 #############################################################################
 # The following functions are used for processing columns in search results #
@@ -312,6 +321,7 @@ def index():
     # info["degree_list"] = ('2', '3-%d' % degree_bound())
     # info["degree_list"] = ('2')
     info["degree"] = 2
+    info["higher_degrees"] = higher_degree_weights()
     info["weight_list"] = ('2', '3', '4', '5-8', '9-16', '17-%d' % weight_bound()[0] )
     info["vector_weight_list"] = ('(3,2)', '(4,2)', '(5,2)-(8,2)', '(9,2)-(16,2)', '(17,2)-(%d,2)' % vector_weight_k_bound(2) )
     info["level_list"] = ('1', '2-10', '11-100', '101-%d' % level_bound() )
@@ -510,6 +520,10 @@ def render_space_webpage(label):
     info = {'results':space.newforms, # so we can reuse search result code
             'columns':newform_columns}
     set_info_funcs(info)
+    if space.degree > 2:
+        # the cusp forms of degree > 2 are Ikeda and Miyawaki lifts (see WebNewformSpace)
+        info["subspace_type"]['S'] = {'S_' + T: HIGHER_DEGREE_TYPE_NAMES[T] for T in space.higher_degree_types}
+        info["subspace_num"]['S'] = len(space.higher_degree_types)
     return render_template("smf_space.html",
                            info=info,
                            space=space,
@@ -1113,6 +1127,10 @@ def parse_weight(info, query, qfield='weight', fname="Weight", braces="{}"):
     return 
 
 def common_parse(info, query, na_check=False):
+    # the degree 2 forms unless a degree is asked for: the labels of the other degrees share
+    # their level and weight (2.K.1.12.0.a and 3.K.1.12.0.a)
+    if not str(info.get('degree', '')).strip():
+        info['degree'] = '2'
     parse_ints(info, query, 'degree', name="Degree")
     if 'degree' in info:
         info['degree'] = int(info['degree'])
@@ -1299,7 +1317,7 @@ newform_columns = SearchColumns([
     MathCol("level", "mf.siegel.level", "Level"),
     MathCol("degree", "mf.siegel.degree", "Degree"),
     # ProcessedCol("weight", "mf.siegel.weight", "Weight", lambda wt : '$(wt[0], wt[1])$' if wt[1] != 0 else wt[0],align="center"),
-    ProcessedCol("weight", "mf.siegel.weight", "Weight", lambda wt : (wt[0], wt[1]),align="center"),
+    MultiProcessedCol("weight", "mf.siegel.weight", "Weight", ["weight", "degree"], weight_display, download_col="weight", align="center"),
     # MathCol("weight", "mf.siegel.weight_k_j", "Weight"),
     MultiProcessedCol("character", "mf.siegel.character", "Char",
                       ["level", "char_orbit_label"],
@@ -2090,7 +2108,8 @@ class SMFSearchArray(SearchArray):
             knowl='mf.siegel.automorphic_type',
             label='Automorphic type',
             options=[('', 'any type'), ('G', '(G)'), ('Y', '(Y)'),
-                     ('P', '(P)'), ('Q', '(Q)'), ('B', '(B)'), ('F', '(F)')],
+                     ('P', '(P)'), ('Q', '(Q)'), ('B', '(B)'), ('F', '(F)'),
+                     ('I', '(I)'), ('M', '(M)')],
             )
 
         sato_tate_group = TextBox(

@@ -15,7 +15,8 @@ from flask import redirect, url_for
 from lmfdb import db
 from lmfdb.utils import flash_info
 
-# 'collection.name': (level, k, j, type, dimension, trace of lambda_2 or None); None: degree 3 or 4
+# 'collection.name': (level, k, j, type, dimension, trace of lambda_2 or None[, degree]), the degree 2
+# when it is not given; None: not in the database (the samples of degree 4 and weight 16)
 SAMPLES = {
     'Kp.2_PY2_277': (277, 2, 0, 'G', 1, '-2'),
     'Kp.2_PY2_349': (349, 2, 0, 'G', 1, '-2'),
@@ -134,22 +135,24 @@ SAMPLES = {
     'Sp4Z_2.26_C': (1, 26, 2, 'G', 8, '81251712'),
     'Sp4Z_2.28_C': (1, 28, 2, 'G', 10, '228145920'),
     'Sp4Z_2.30_C': (1, 30, 2, 'G', 11, '873326592'),
-    'Sp6Z.12_Miyawaki': None,
-    'Sp6Z.14_Miyawaki': None,
-    'Sp8Z.10_Ikeda': None,
-    'Sp8Z.12_Ikeda': None,
-    'Sp8Z.12_Miyawaki': None,
-    'Sp8Z.14_Ikeda': None,
-    'Sp8Z.14_Miyawaki': None,
+    'Sp6Z.12_Miyawaki': (1, 12, 0, 'M', 1, None, 3),
+    'Sp6Z.14_Miyawaki': (1, 14, 0, 'M', 1, None, 3),
+    'Sp8Z.10_Ikeda': (1, 10, 0, 'I', 1, None, 4),
+    'Sp8Z.12_Ikeda': (1, 12, 0, 'I', 1, None, 4),
+    'Sp8Z.12_Miyawaki': (1, 12, 0, 'M', 1, None, 4),
+    'Sp8Z.14_Ikeda': (1, 14, 0, 'I', 2, None, 4),
+    'Sp8Z.14_Miyawaki': (1, 14, 0, 'M', 1, None, 4),
     'Sp8Z.16_Ikeda': None,
     'Sp8Z.16_Miyawaki': None,
     'Sp8Z.16_Other_I': None,
     'Sp8Z.16_Other_II': None,
-    'Sp8Z.8_Ikeda': None,
+    'Sp8Z.8_Ikeda': (1, 8, 0, 'I', 1, None, 4),
 }
 
-# old family: (family, level, weight query) of the new search; missing: no counterpart
+# old family: (family, level, weight query[, degree]) of the new search; missing: no counterpart
 FAMILIES = {
+    'Sp6Z': ('K', 1, None, 3),
+    'Sp8Z': ('K', 1, None, 4),
     'Sp4Z': ('K', 1, '1-200'),
     'Sp4Z_2': ('K', 1, '(1,2)-(200,2)'),
     'Sp4Z_j': ('K', 1, None),
@@ -165,8 +168,9 @@ def resolve_sample(key):
     v = SAMPLES.get(key)
     if v is None:
         return None
-    N, k, j, typ, dim, tr = v
-    rows = list(db.smf_newforms.search({'level': N, 'family': 'K', 'weight': [k, j]},
+    N, k, j, typ, dim, tr = v[:6]
+    degree = v[6] if len(v) > 6 else 2
+    rows = list(db.smf_newforms.search({'degree': degree, 'level': N, 'family': 'K', 'weight': [k, j]},
                                        ['label', 'aut_rep_type', 'dim', 'trace_lambda_p']))
     if typ == 'G':
         rows = [r for r in rows if r['dim'] == dim and r.get('trace_lambda_p')
@@ -182,12 +186,12 @@ def label_url(label):
                    weight=k + '.' + j, char_orbit_label=c, hecke_orbit=x)
 
 
-def space_url(N, k, j):
+def space_url(N, k, j, degree=2):
     """The space page if the space is in the database, else the search for it"""
-    if db.smf_newspaces.exists({'label': '2.K.%d.%d.%d.a' % (N, k, j)}):
-        return url_for('smf.by_url_space_label', degree=2, family='K', level=N,
+    if db.smf_newspaces.exists({'label': '%d.K.%d.%d.%d.a' % (degree, N, k, j)}):
+        return url_for('smf.by_url_space_label', degree=degree, family='K', level=N,
                        weight='%d.%d' % (k, j), char_orbit_label='a')
-    return url_for('smf.index', family='K', level=N, weight='(%d,%d)' % (k, j))
+    return url_for('smf.index', degree=degree, family='K', level=N, weight='(%d,%d)' % (k, j))
 
 
 def redirect_sample(key):
@@ -197,7 +201,7 @@ def redirect_sample(key):
     v = SAMPLES.get(key)
     if v:
         flash_info("The Siegel modular form %s of the old pages is not in the database; this is its space." % key)
-        return redirect(space_url(v[0], v[1], v[2]), 302)
+        return redirect(space_url(v[0], v[1], v[2], v[6] if len(v) > 6 else 2), 302)
     flash_info("The Siegel modular form %s of the old pages is not in the database." % key)
     return redirect(url_for('smf.index'), 302)
 
@@ -207,8 +211,10 @@ def redirect_family(name):
     if f is None:
         flash_info("The family %s of the old Siegel modular forms pages is not in the database." % name)
         return redirect(url_for('smf.index'), 302)
-    fam, N, weight = f
+    fam, N, weight = f[:3]
     args = {'search_type': 'List', 'family': fam}
+    if len(f) > 3:
+        args['degree'] = f[3]
     if N is not None:
         args['level'] = N
     if weight is not None:
