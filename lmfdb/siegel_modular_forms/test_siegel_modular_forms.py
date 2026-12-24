@@ -1063,6 +1063,51 @@ class SmfTest(LmfdbTest):
         data = self.tc.get("/ModularForm/GSp/Q/download_embedded_newform/2.K.61.3.0.a.a.1.1").get_data(as_text=True)
         assert "lambda_p_normalized" in data and "lambda_p_square_normalized" in data
 
+    def test_old_page_redirects(self):
+        """
+        The URLs of the old Siegel modular forms pages (samples, families, spaces of Sp(4,Z) and the
+        L-functions of the samples) redirect to the newform, space and search pages
+        """
+        from lmfdb.app import app
+        from lmfdb.siegel_modular_forms import legacy
+
+        def url_of(key):
+            with app.test_request_context():
+                return legacy.label_url(legacy.resolve_sample(key))
+
+        def final(url):
+            for _ in range(5):
+                r = self.tc.get(url)
+                if r.status_code not in (301, 302, 308):
+                    return url, r.status_code
+                url = r.headers['Location'].replace('http://localhost', '')
+            return url, r.status_code
+
+        B = "/ModularForm/GSp/Q/"
+        self.need_forms("2.K.1.20.0.a.d")
+        target = url_of('Sp4Z.20_Ups')
+        assert target == B + "2/K/1/20.0/a/d/", target
+        for old in ["Sp4Z.20_Ups", "Sp4Z.20_Ups/", "Sp4Z/20/Ups"]:
+            assert final(B + old) == (target, 200), old
+        assert final("/L/ModularForm/GSp/Q/Sp4Z/20/Ups/1/")[0] == target
+        # by type: the stored eigenvalues of the Klingen series of weight 24 are wrong
+        assert final(B + "Sp4Z.24_Klingen")[0] == url_of('Sp4Z.24_Klingen')
+        # out of the database: the space or the search, with a notice
+        url, code = final(B + "Sp4Z.54_Ups")
+        assert code == 200 and "level=1" in url and "54" in url, url
+        url, code = final(B + "Sp8Z.10_Ikeda")
+        assert code == 200 and url.rstrip('/') == B.rstrip('/'), url
+        # families and spaces
+        url, code = final(B + "Sp4Z_2")
+        assert code == 200 and "level=1" in url and "family=K" in url, url
+        assert final(B + "Sp4Z_j/20/0")[0] == B + "2/K/1/20.0/a/"
+        assert final(B + "Sp4Z/20")[0] == B + "2/K/1/20.0/a/"
+        assert final(B + "nonsense")[1] == 404
+        # every old scalar sample of level 1 in the box (k <= 48) resolves
+        for key, v in legacy.SAMPLES.items():
+            if v and v[0] == 1 and v[2] == 0 and v[1] <= 48:
+                assert legacy.resolve_sample(key), key
+
     def test_inner_twist_property(self):
         """
         The properties box shows the inner twist count when it is known (a positive count), as

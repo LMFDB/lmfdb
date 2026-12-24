@@ -1112,6 +1112,14 @@ def l_function_maass_gln_page(group, level, char, R, ap_id):
 
 
 # L-function of Siegel modular form    #########################################
+# URLs of the L-functions of the old Siegel modular form samples (lmfdb.siegel_modular_forms.legacy)
+@l_function_page.route("/ModularForm/GSp/Q/Sp4Z/specimen/<weight>/<orbit>/<number>/")
+@l_function_page.route("/ModularForm/GSp/Q/Sp4Z/<weight>/<orbit>/<number>/")
+def l_function_smf_old_page(weight, orbit, number):
+    from lmfdb.siegel_modular_forms.legacy import redirect_lfunction
+    return redirect_lfunction(weight, orbit)
+
+
 @l_function_page.route("/ModularForm/GSp/Q/<int:degree>/<family>/<int:level>/<weight>/<char_orbit_label>/<hecke_orbit>/")
 @label_redirect_wrapper
 def l_function_smf_page(degree, family, level, weight, char_orbit_label, hecke_orbit):
