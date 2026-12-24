@@ -392,6 +392,12 @@ def render_hmf_webpage(**args):
         label = data['label']
     else:
         label = str(args['label'])
+        # a form that the new section has goes to its newform page; ?legacy=1 keeps this one
+        if not request.args.get("legacy"):
+            from lmfdb.hilbert_modular_forms.hmf_spaces import new_label_of_old, url_space
+            new = new_label_of_old(label)
+            if new:
+                return redirect(url_space(new))
         data = get_hmf(label)
     if data is None:
         flash_error("%s is not a valid Hilbert modular form label. It must be of the form (number field label) - (level label) - (orbit label) separated by dashes, such as 2.2.5.1-31.1-a", args['label'])

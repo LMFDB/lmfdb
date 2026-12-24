@@ -65,8 +65,19 @@ def url_cmf(label):
     return url_for("cmf.by_url_newform_label", level=level, weight=weight, char_orbit_label=char, hecke_orbit=orbit)
 
 
-def url_old_hmf(label):
+def url_old_hmf(label, legacy=False):
+    """The page of a form of the previous data. It redirects to the newform page when the new
+    section has the form, unless legacy is set."""
+    if legacy:
+        return url_for("hmf.render_hmf_webpage", field_label=label.split("-")[0], label=label, legacy=1)
     return url_for("hmf.render_hmf_webpage", field_label=label.split("-")[0], label=label)
+
+
+def new_label_of_old(label):
+    """The newform with this label of the previous data (its lmfdb_label), or None."""
+    if FORM_TABLE not in db.tablenames:
+        return None
+    return db[FORM_TABLE].lucky({"lmfdb_label": label}, "label")
 
 
 def url_char_orbit(label):
@@ -1111,7 +1122,7 @@ def hmf_newform(field, level, weight, char, orbit):
     friends += [("Modular form %s" % g, url) for g, url, _, _ in info["base_change"]]
     if f.get("lmfdb_label"):
         old = url_old_hmf(f["lmfdb_label"])
-        friends.append(("Hilbert newform %s" % f["lmfdb_label"], old))
+        friends.append(("Hilbert newform %s (previous data)" % f["lmfdb_label"], url_old_hmf(f["lmfdb_label"], legacy=True)))
         # the L-function and the objects sharing it (elliptic curves, ...) via the existing page,
         # as that page finds them
         Lfun = get_lfunction_by_url(old.lstrip("/"))
