@@ -421,7 +421,13 @@ newform_columns = SearchColumns([
     ProcessedCol("is_base_change", "mf.hilbert.base_change_test", "Base change",
                  lambda b: {True: "&#x2713;", False: ""}.get(b, "?"), align="center", default=False),
     ProcessedCol("traces", "mf.hilbert.trace", "Traces of \\(a_\\mathfrak{p}\\) at the first primes", traces_tex, align="left"),
-])
+] + ([MathCol("inner_twist_count", "mf.hilbert.inner_twist", "Inner twists", default=False)]
+     if FORM_TABLE in db.tablenames and "inner_twist_count" in db[FORM_TABLE].search_cols else []))
+
+
+def has_inner_twists():
+    """Whether the newform table has the inner twist columns."""
+    return FORM_TABLE in db.tablenames and "inner_twist_count" in db[FORM_TABLE].search_cols
 
 
 class NewformSearchArray(SearchArray):
@@ -460,9 +466,16 @@ class NewformSearchArray(SearchArray):
         count = CountBox()
         cusp = cuspidal_box()
         self.browse_array = [[field, level], [weight, order], [dim, cfield], [galinv, fricke], [al, char], [cm, bc],
-                             [cusp], [haslf, rank], [count]]
+                             [cusp], [haslf, rank]]
         self.refine_array = [[field, level, weight, order, cusp], [dim, cfield, galinv, fricke], [cm, bc, char, al],
                              [haslf, rank]]
+        if has_inner_twists():
+            inner = YesNoBox(name="has_inner_twist", label="Inner twists", knowl="mf.hilbert.inner_twist")
+            ntw = TextBox(name="inner_twist_count", label="Inner twist count", knowl="mf.hilbert.inner_twist",
+                          example="2", example_span="2 or 2-4; the trivial pair counts")
+            self.browse_array.append([inner, ntw])
+            self.refine_array[-1] += [inner, ntw]
+        self.browse_array.append([count])
 
 
 @search_wrap(
@@ -486,6 +499,24 @@ def newform_search(info, query):
         query["field_poly"] = coefficient_field_poly(info["coefficient_field"])
     parse_atkin_lehner(info, query)
     parse_lfunc(info, query)
+    parse_inner_twists(info, query)
+
+
+def parse_inner_twists(info, query):
+    """has_inner_twist: whether there is an inner twist besides the trivial pair (the count, which
+    includes it, is above 1); inner_twist_count: the number of pairs."""
+    if not info.get("has_inner_twist") and not info.get("inner_twist_count"):
+        return
+    if not has_inner_twists():
+        flash_error("Inner twists are not available in this database.")
+        raise SearchParsingError("no inner twists")
+    parse_ints(info, query, "inner_twist_count")
+    if info.get("has_inner_twist") in ("yes", "no"):
+        cond = {"$gt": 1} if info["has_inner_twist"] == "yes" else 1
+        if "inner_twist_count" in query:
+            query["$and"] = query.get("$and", []) + [{"inner_twist_count": cond}]
+        else:
+            query["inner_twist_count"] = cond
 
 
 AL_RE = re.compile(r"^(\d+\.\d+)\s*([+-])$")

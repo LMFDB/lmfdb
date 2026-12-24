@@ -155,7 +155,7 @@ Coefficients are stored for the ideals of norm up to \({{ info.qexp.bound }}\).<
   <tbody>
   {% for t in info.inner_twists %}
     <tr><td><a href="{{ t.url }}">{{ t.orbit }}</a></td><td class="center">\({{ t.order }}\)</td><td class="center">\({{ t.mult }}\)</td>
-      <td>{% if t.order == 1 %}trivial{% elif t.orbit in info.f.self_twists %}self-twist{% else %}inner{% endif %}</td></tr>
+      <td>{% if t.order == 1 %}trivial{% elif t.orbit in (info.f.self_twists or []) %}self-twist{% else %}inner{% endif %}</td></tr>
   {% endfor %}
   </tbody>
 </table>

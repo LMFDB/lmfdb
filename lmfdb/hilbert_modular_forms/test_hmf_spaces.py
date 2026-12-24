@@ -113,6 +113,21 @@ class HMFSpacesTest(LmfdbTest):
         t = self.text(BASE + "newforms/?has_lfunc=no&analytic_rank=1")
         assert "an analytic rank needs an L-function" in t
 
+    def test_inner_twists(self):
+        from lmfdb.hilbert_modular_forms.hmf_spaces import has_inner_twists
+        if not has_inner_twists():
+            self.skipTest("no inner twist columns")
+        S = BASE + "newforms/?field_label=2.2.12.1&level_norm=13&weight=2,2&search_type=List"
+        # 2.2.12.1-13.1-2.2-a-a twists by the character of conductor 1 nontrivial at both
+        # real places: f (x) chi is its Galois conjugate
+        t = self.text(S + "&has_inner_twist=yes")
+        assert "2.2.12.1-13.1-2.2-a-a" in t
+        assert "2.2.12.1-13.1-2.2-a-a" in self.text(S + "&inner_twist_count=2")
+        assert "2.2.12.1-13.1-2.2-a-a" not in self.text(S + "&has_inner_twist=no")
+        # the newform page lists them
+        t = self.text(BASE + "2.2.12.1/13.1/2.2/a/a/")
+        assert "Inner twists" in t and "2.2.12.1-1.1-b" in t and "not proven" in t
+
     def test_lfunction_page(self):
         # L-function pages are at /L/ followed by the object's path, as elsewhere in the LMFDB
         LB = "/L" + BASE
