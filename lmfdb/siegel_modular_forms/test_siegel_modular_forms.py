@@ -1095,8 +1095,13 @@ class SmfTest(LmfdbTest):
         # out of the database: the space or the search, with a notice
         url, code = final(B + "Sp4Z.54_Ups")
         assert code == 200 and "level=1" in url and "54" in url, url
+        # degree 4: the Ikeda lift if it is in the database, else the search of degree 4 (weight 16 is not)
         url, code = final(B + "Sp8Z.10_Ikeda")
+        assert code == 200 and (url.startswith(B + "4/K/1/10.0/a/") or "degree=4" in url), url
+        url, code = final(B + "Sp8Z.16_Ikeda")
         assert code == 200 and url.rstrip('/') == B.rstrip('/'), url
+        url, code = final(B + "Sp8Z")
+        assert code == 200 and "degree=4" in url, url
         # families and spaces
         url, code = final(B + "Sp4Z_2")
         assert code == 200 and "level=1" in url and "family=K" in url, url
@@ -1105,7 +1110,7 @@ class SmfTest(LmfdbTest):
         assert final(B + "nonsense")[1] == 404
         # every old scalar sample of level 1 in the box (k <= 48) resolves
         for key, v in legacy.SAMPLES.items():
-            if v and v[0] == 1 and v[2] == 0 and v[1] <= 48:
+            if v and len(v) == 6 and v[0] == 1 and v[2] == 0 and v[1] <= 48:
                 assert legacy.resolve_sample(key), key
 
     def test_inner_twist_property(self):
@@ -1770,3 +1775,155 @@ class SmfTest(LmfdbTest):
         ])
         self.need_spaces("2.K.1012.3.0.a")
         self.check("2/K/1012/3.0/a/", ["The decomposition is not available"])
+
+
+class SmfHigherDegreeTest(LmfdbTest):
+    """
+    Forms of degree 3 and 4 (level 1, scalar weight: Ikeda and Miyawaki lifts).  The first tests
+    need no rows of degree > 2; the others skip when there are none.
+    """
+    check = SmfTest.check
+    need_forms = SmfTest.need_forms
+
+    # the Arthur parameters of the forms of degree 3 and 4 (smf_newforms.arthur_parameter)
+    PARAMS = {
+        (3, 12, 'M'): [["1.20.a.a", 2], ["sym2:1.12.a.a", 1]],
+        (3, 14, 'M'): [["1.26.a.a", 2], ["sym2:1.12.a.a", 1]],
+        (4, 8, 'I'): [["1.12.a.a", 4], ["1", 1]],
+        (4, 12, 'I'): [["1.20.a.a", 4], ["1", 1]],
+        (4, 12, 'M'): [["1.22.a.a", 2], ["1.18.a.a", 2], ["1", 1]],
+    }
+
+    def test_weight_and_motivic_weight(self):
+        from lmfdb.siegel_modular_forms.arthur import degree_of_label, weight_display, motivic_weight
+        assert degree_of_label("3.K.1.12.0.a.a") == 3 and degree_of_label("2.K.1.12.0.a") == 2
+        assert weight_display([12, 0], 3) == "12" and weight_display([12, 0], 2) == "(12, 0)"
+        assert weight_display([10, 2], None) == "(10, 2)"
+        assert motivic_weight(2, [12, 0]) == 21 and motivic_weight(2, [10, 2]) == 19
+        assert motivic_weight(3, [12, 0]) == 3 * 12 - 6 and motivic_weight(4, [12, 0]) == 4 * 12 - 10
+
+    def test_arthur_parameter_validation(self):
+        from lmfdb.siegel_modular_forms.arthur import parse_arthur_parameter, classical_labels
+        for (n, k, T), p in self.PARAMS.items():
+            parse_arthur_parameter(p, n)
+        assert classical_labels(self.PARAMS[4, 12, 'M']) == ["1.22.a.a", "1.18.a.a"]
+        for bad, n in [([["1.20.a.a", 3], ["1", 1]], 3),          # f[3] is not orthogonal
+                       ([["1.20.a.a", 4], ["1", 1]], 3),          # dimension 9, not 7
+                       ([["1", 2], ["1.20.a.a", 2], ["1", 1]], 4),  # 1[2] is not orthogonal
+                       ([["20.a.a", 4], ["1", 1]], 4)]:           # not a label
+            try:
+                parse_arthur_parameter(bad, n)
+            except ValueError:
+                continue
+            assert False, bad
+
+    def test_l_function_factorizations(self):
+        """
+        The spin and standard L-functions read off from the Arthur parameter: degrees 2^n and
+        2n+1, the Saito-Kurokawa case of degree 2 as on the degree 2 pages, Ikeda's formula for the
+        standard L-function, and the eigenvalue lambda_2 = -47808 of Miyawaki's form F_12 of degree 3
+        """
+        from lmfdb.siegel_modular_forms.arthur import l_factors, l_degree, l_product_tex, l_coefficient_p
+        for (n, k, T), p in self.PARAMS.items():
+            assert sum(l_degree(sym) for sym, _ in l_factors(p, n, [k, 0], 'spin')) == 2**n
+            assert sum(l_degree(sym) for sym, _ in l_factors(p, n, [k, 0], 'std')) == 2 * n + 1
+        # Saito-Kurokawa lift of weight 12 of f = 1.22.a.a: L(F, s) = zeta(s-10) zeta(s-11) L(f, s)
+        sk = [["1.22.a.a", 2], ["1", 1]]
+        assert l_factors(sk, 2, [12, 0]) == [((), -10), ((), -11), ((("1.22.a.a", 1),), 0)]
+        assert l_coefficient_p(sk, 2, [12, 0], 2, {"1.22.a.a": -288}) == -288 + 2**10 + 2**11
+        # Ikeda: L(F, s, std) = zeta(s) prod_{i=1}^{4} L(f, s + 10 + 2 - i), f of weight 20
+        assert l_product_tex(self.PARAMS[4, 12, 'I'], 4, [12, 0], 'std', {"1.20.a.a": "f"}) == \
+            r"\zeta(s)\,L(f, s + 11)\,L(f, s + 10)\,L(f, s + 9)\,L(f, s + 8)"
+        assert l_product_tex(self.PARAMS[4, 12, 'I'], 4, [12, 0], 'spin', {"1.20.a.a": "f"}) == (
+            r"\zeta(s - 17)\,\zeta(s - 18)\,\zeta(s - 19)\,\zeta(s - 20)\,\zeta(s - 21)\,"
+            r"L(f, s - 8)\,L(f, s - 9)\,L(f, s - 10)\,L(f, s - 11)\,L(\mathrm{Sym}^{2} f, s)")
+        # Miyawaki: L(F, s, spin) = L(f x g, s) L(g, s - 9) L(g, s - 10), f = 1.20.a.a, g = Delta
+        names = {"1.20.a.a": "f", "1.12.a.a": "g"}
+        assert l_product_tex(self.PARAMS[3, 12, 'M'], 3, [12, 0], 'spin', names) == \
+            r"L(g, s - 9)\,L(g, s - 10)\,L(f \otimes g, s)"
+        assert l_product_tex(self.PARAMS[3, 12, 'M'], 3, [12, 0], 'std', names) == \
+            r"L(\mathrm{Sym}^{2} g, s + 11)\,L(f, s + 10)\,L(f, s + 9)"
+        assert l_coefficient_p(self.PARAMS[3, 12, 'M'], 3, [12, 0], 2, {"1.20.a.a": 456, "1.12.a.a": -24}) == -47808
+
+    def test_degree_filters(self):
+        """
+        A search without a degree is one of degree 2 (the labels 2.K.1.12.0.a and 3.K.1.12.0.a
+        share level and weight); the labels of degree 3 have their urls
+        """
+        from lmfdb.siegel_modular_forms.siegel_modular_form import common_parse, url_for_label
+        query = {}
+        info = {'level': '1', 'weight': '12'}
+        with self.app.test_request_context():
+            common_parse(info, query)
+            assert query['degree'] == 2 and info['degree'] == 2
+            query = {}
+            common_parse({'degree': '3', 'weight': '12'}, query)
+            assert query['degree'] == 3
+            assert url_for_label("3.K.1.12.0.a.a") == "/ModularForm/GSp/Q/3/K/1/12.0/a/a/"
+            assert url_for_label("4.K.1.12.0.a") == "/ModularForm/GSp/Q/4/K/1/12.0/a/"
+        self.need_forms()
+        data = self.tc.get("/ModularForm/GSp/Q/?level=1&weight=12&search_type=List").get_data(as_text=True)
+        assert "3.K.1.12" not in data and "4.K.1.12" not in data
+        data = self.tc.get("/ModularForm/GSp/Q/?level=1&weight=12&search_type=Spaces").get_data(as_text=True)
+        assert "3.K.1.12" not in data and "4.K.1.12" not in data
+
+    def test_dimension_formulas(self):
+        """
+        The dimension formulas of degree 3 and 4 against the forms of the database: Miyawaki lifts
+        of type I and II in degree 3 (weights 12, 14, 18), Ikeda and Miyawaki lifts in degree 4
+        """
+        from lmfdb.siegel_modular_forms import dimensions
+        sp6 = dimensions._dimension_Sp6Z([12, 14, 18])[1]
+        assert [(sp6[k]['Miyawaki lifts I'], sp6[k]['Miyawaki lifts II (conjectured)'], sp6[k]['Other']) for k in [12, 14, 18]] \
+            == [(1, 0, 0), (0, 1, 0), (2, 2, 0)]
+        assert [dimensions._dimension_Sp8Z(k)[:3] for k in [8, 10, 12, 14]] == [(1, 1, 0), (1, 1, 0), (2, 1, 1), (3, 2, 1)]
+        if not db.smf_newspaces.exists({'degree': {'$gt': 2}}):
+            self.skipTest("no spaces of degree > 2 in the database")
+        for r in db.smf_newspaces.search({'degree': {'$gt': 2}}, ['degree', 'weight', 'cusp_dim']):
+            k = r['weight'][0]
+            if r['degree'] == 3:
+                d = dimensions._dimension_Sp6Z([k])[1][k]
+                assert r['cusp_dim'] == d['Miyawaki lifts I'] + d['Miyawaki lifts II (conjectured)'] + d['Other'], r
+            elif r['degree'] == 4 and k <= 16:
+                assert r['cusp_dim'] == dimensions._dimension_Sp8Z(k)[0], r
+
+    def need_higher_degree(self):
+        if not db.smf_newforms.exists({'degree': {'$gt': 2}}):
+            self.skipTest("no forms of degree > 2 in the database")
+
+    def test_higher_degree_newform_pages(self):
+        """
+        The page of a form of degree 3 or 4: degree, scalar weight, the Arthur parameter with links
+        to the classical newforms, the L-functions as products; no Sato-Tate group, Satake
+        parameters, standard Euler factors or Fourier coefficients
+        """
+        self.need_higher_degree()
+        for f in db.smf_newforms.search({'degree': {'$gt': 2}}, ['label', 'degree', 'weight', 'aut_rep_type', 'arthur_parameter']):
+            n, k = f['degree'], f['weight'][0]
+            url = "%d/K/1/%d.0/a/%s/" % (n, k, f['label'].split('.')[-1])
+            data = self.check(url, ["Newform orbit %s" % f['label'], "Degree", "Hecke eigenvalues",
+                                    {'I': "Ikeda lift", 'M': "Miyawaki lift"}[f['aut_rep_type']]])
+            for absent in ["Sato-Tate group", "Satake parameters", "Fourier coefficients", "Standard L-function"]:
+                assert absent not in data, (f['label'], absent)
+            if f.get('arthur_parameter'):
+                assert "Arthur parameter" in data and r"\mathrm{spin}" in data and r"\mathrm{std}" in data
+                for name, d in f['arthur_parameter']:
+                    if name != "1":
+                        assert "/ModularForm/GL2/Q/holomorphic/%s/" % name.replace("sym2:", "").replace(".", "/") in data
+
+    def test_higher_degree_space_and_browse(self):
+        """The space pages, the search of degree n and the browse entries of degree 3 and 4"""
+        self.need_higher_degree()
+        for n in [3, 4]:
+            f = db.smf_newforms.lucky({'degree': n}, ['label', 'weight', 'space_label'])
+            if f is None:
+                continue
+            k = f['weight'][0]
+            self.check("%d/K/1/%d.0/a/" % (n, k), [
+                "Space of Siegel modular forms of degree %d, level 1 and weight %d" % (n, k),
+                r"\mathrm{Sp}(%d, \mathbb{Z})" % (2 * n), "Ikeda lifts (I)", f['label']])
+            self.check("?degree=%d" % n, [f['label']])
+            self.check("", ["degree %d" % n])
+        for old, label in [("Sp6Z.12_Miyawaki", "3.K.1.12.0.a.a"), ("Sp8Z.8_Ikeda", "4.K.1.8.0.a.a")]:
+            if db.smf_newforms.label_exists(label):
+                self.check(old, ["Newform orbit %s" % label])

@@ -5,6 +5,14 @@
 <h2> Defining parameters </h2>
 
 <table>
+  {% if space.degree > 2 %}
+  <tr>
+    <td> {{ KNOWL('mf.siegel.degree', title='Degree') }}: </td>
+    <td> \( n \) </td>
+    <td>\(=\)</td>
+    <td>\( {{ space.degree }} \)</td>
+  </tr>
+  {% endif %}
   <tr>
     <td> {{ KNOWL('mf.siegel.family', title='Family') }}: </td>
     <td>{{ space.family_str }}</td>
@@ -17,7 +25,7 @@
   </tr>
   <tr>
     <td> {{ KNOWL('mf.siegel.weight', title='Weight') }}: </td>
-    <td> \( (k,j) \) </td>
+    <td> \( {% if space.degree > 2 %}k{% else %}(k,j){% endif %} \) </td>
     <td>\(=\)</td>
     <td>\({{ space.weight_str }}\)</td>
   </tr>

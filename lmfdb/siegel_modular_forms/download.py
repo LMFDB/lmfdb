@@ -413,6 +413,8 @@ def make_data():
         unitary for the tempered forms) of every embedding at the good primes p < 100, as on the
         embedded newform pages (WebNewform.satake_parameters): null where the stored values do not
         determine them to 6 digits"""
+        if int(label.split('.')[0]) != 2:
+            return abort(404, "No Satake parameters for the Siegel modular forms of degree > 2")
         res, err = self._orbit_cc_rows(label, ['label'])
         if err is not None:
             return err

@@ -26,7 +26,10 @@ Info was: {{info}}
   </tr><tr>
     <td>By {{ KNOWL('mf.siegel.level', title="level")}}:</td>
     <td>{% for level in info.level_list %} <a href="?level={{level}}">{{level}}</a>&nbsp;&nbsp; {% endfor %}</td>
-  </tr><tr>
+  </tr>{% for n, ks in info.higher_degrees.items() %}<tr>
+    <td>{% if loop.first %}By {{ KNOWL('mf.siegel.degree', title="degree") }}:{% endif %}</td>
+    <td><a href="?degree={{n}}">degree {{n}}</a>, level 1:&nbsp; {% for k in ks %} <a href="?degree={{n}}&level=1&weight={{k}}">{{k}}</a>&nbsp; {% endfor %}</td>
+  </tr>{% endfor %}<tr>
     <td colspan="2">Some <a href="{{url_for('.interesting_newforms')}}">interesting newforms</a> or a <a href="{{url_for('.random_form')}}">random newform</a></td>
   </tr><tr>
     <td colspan="2">A <a href="?search_type=Dimensions&dim=1">table</a> of newforms with rational {{ KNOWL('mf.siegel.q-expansion', title='\(q\)-expansion') }}</td>
@@ -49,7 +52,9 @@ Info was: {{info}}
     <td colspan="2">Some <a href="{{url_for('.interesting_spaces')}}">interesting newspaces</a> or a <a href="{{url_for('.random_space')}}">random newspace</a></td>
   </tr><tr>
     <td colspan="2">Create a <a href="?search_type=Spaces">search</a> for newspaces or a <a href="?search_type=SpaceDimensions&char_order=1">table of dimensions for \(\Sp(4,\Z)\)</a> </td>
-  </tr>
+  </tr>{% for n, ks in info.higher_degrees.items() %}<tr>
+    <td colspan="2">A <a href="?search_type=SpaceDimensions&degree={{n}}&family=paramodular&level=1&weight=1-{{ks[-1]}}&char_order=1">table of dimensions for \(\Sp({{2*n}},\Z)\)</a> (degree {{n}})</td>
+  </tr>{% endfor %}
 </table>
 
 <h2> {{ KNOWL('intro.search', 'Search') }} </h2>
