@@ -71,11 +71,12 @@ def main(field_label, maxnorm, out, eis=False, lbound=114, lfunc=False):
             # export_lfunc_body.m): ceil(138.84 sqrt(d_F^2 maxnorm))
             from math import ceil, sqrt
             bound = ceil(138.84 * sqrt(K.discriminant()**2 * maxnorm))
+            # and the first prime past it, so that the body can tell that the list is long enough
             lfp = []
             for P in primes_iter(K):
+                lfp.append(P)
                 if P.norm() > bound:
                     break
-                lfp.append(P)
             fh.write("LFPRIMES := [%s];\n" % ", ".join('<"%s", %s>' % (prime_label(P), magma_ideal(P)) for P in lfp))
         fh.write("LEVELS := [%s];\n" % ", ".join('<"%s", %d, %s>' % (ideal_label(N), N.norm(), magma_ideal(N)) for N in levels))
         fh.write(body)

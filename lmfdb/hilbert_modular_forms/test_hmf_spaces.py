@@ -117,8 +117,8 @@ class HMFSpacesTest(LmfdbTest):
         # the embedding table links each embedding's L-function, when there is one
         t = self.text(BASE + "2.2.5.1/31.1/2.2/a/a/")
         assert "/L/4-775-1.1-c1e2-0-0" in t and "4-775-1.1-c1e2-0-0" in t and "Rank" in t
-        # no L-function rows: no column
-        t = self.text(BASE + "2.2.5.1/64.1/2.2/d/a/")
+        # no L-function rows yet at level norm 101: no column
+        t = self.text(BASE + "2.2.5.1/101.1/2.2/b/a/")
         assert "/L/4-" not in t and "analytic_rank" not in t
 
     def test_embeddings(self):

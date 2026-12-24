@@ -127,8 +127,28 @@ sage -python scripts/hilbert_modular_forms/lfunctions.py 2.2.5.1 rows hmf_lfunc.
 ```
 
 This writes one row per embedding (`hmf_lfunc`) and sets `lmfdb_label` where
-`lfunc_lfunctions` has the same L-function. Loaded so far: Q(√5) at level norm ≤ 71 and
-Q(√3) at ≤ 13.
+`lfunc_lfunctions` has the same L-function. Loaded so far: Q(√5) at level norm ≤ 99 and
+122–139, and Q(√3) at ≤ 13.
+
+The stored Euler factors (`euler_factors`, at p < 114) need a_P at every prime of K above p.
+The `lfx` driver exports them, but rows built from an export made before that change lack
+the factors at inert p with p² past the calculator's range. They can be rebuilt without
+running the calculator again:
+
+```bash
+# a_P at the primes above p < 114 only; no check of the zeros, so this is fast
+magma -b out:=eu5.raw.jsonl maxnorm:=150 weights:="2,2;3,3;4,4;2,4;4,2" euleronly:=1 lfx_2.2.5.1.m
+# Euler factors only: label, prelabel, euler_factors, euler_primes
+sage -python scripts/hilbert_modular_forms/lfunctions.py 2.2.5.1 rows hmf_lfunc.exe eu5.raw.jsonl --out eu5.jsonl --euler-only
+# keep the labels of the rows being merged into, then merge; the script refuses rows
+# whose prelabel differs, factors that disagree, and Euler-only rows with no row to merge into
+python3 scripts/hilbert_modular_forms/merge_euler_factors.py rows/hmf_lfunc_2.2.5.1.jsonl eu5_kept.jsonl rows/hmf_lfunc_2.2.5.1.merged.jsonl
+```
+
+Only `euler_factors` and `euler_primes` change, so a loaded table can be updated in place,
+row by row, without deleting anything. The rows directory must be the one the L-function
+rows were built from: matching against older rows with duplicate forms fails with
+"2 matches for a form".
 
 ## 5. Load
 
