@@ -415,6 +415,8 @@ class WebNewformSpace():
             ('Character field',r'$\Q%s$' % ('' if self.char_degree==1 else r'(\zeta_{%s})' % self.char_order)),
             ('Dimension', ('?' if self.cusp_dim is None else prop_int_pretty(self.cusp_dim)) + ('' if self.dims_proved else conjectural_mark())),
         ]
+        if data.get('analytic_conductor') is not None:
+            self.properties.append(('Analytic conductor', '$%.3f$' % data['analytic_conductor']))
         if self.num_forms is not None:
             self.properties.append(('Newform subspaces', prop_int_pretty(self.num_forms)))
 #        self.properties.append(('Sturm bound', prop_int_pretty(self.sturm_bound)))

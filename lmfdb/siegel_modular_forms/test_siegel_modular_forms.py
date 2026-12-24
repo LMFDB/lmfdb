@@ -1063,6 +1063,26 @@ class SmfTest(LmfdbTest):
         data = self.tc.get("/ModularForm/GSp/Q/download_embedded_newform/2.K.61.3.0.a.a.1.1").get_data(as_text=True)
         assert "lambda_p_normalized" in data and "lambda_p_square_normalized" in data
 
+    def test_analytic_conductor_and_rank(self):
+        """
+        Analytic conductor N (exp(psi(1/2 + nu))/(2 pi))^2 over nu = (j+1)/2, w/2: at level 61,
+        weight (3,0), 61 (exp(psi(1))/(2 pi))^2 (exp(psi(2))/(2 pi))^2 = 0.0287...; shown on the
+        newform and space pages, searchable, and offered as a column.  The analytic rank of a form
+        with an L-function: 2.K.61.3.0.a.a has rank 0
+        """
+        self.need_forms("2.K.61.3.0.a.a")
+        if db.smf_newforms.lookup("2.K.61.3.0.a.a", "analytic_conductor") is None:
+            self.skipTest("analytic_conductor not filled on this database")
+        self.check("2/K/61/3.0/a/a/", ["Analytic conductor", "0.029"])
+        self.check("2/K/61/3.0/a/", ["Analytic conductor", "0.029"])
+        data = self.check("?search_type=List&level=61&weight=%283%2C0%29&analytic_conductor=0.02-0.03&showcol=analytic_conductor",
+                          ["2.K.61.3.0.a.a", "0.029"])
+        assert "No matches" not in data
+        self.check("?search_type=List&level=61&weight=%283%2C0%29&analytic_conductor=1-", "No matches")
+        if db.smf_newforms.lookup("2.K.61.3.0.a.a", "analytic_rank") == 0:
+            self.check("2/K/61/3.0/a/a/", ["Analytic rank"])
+            self.check("?search_type=List&level=61&weight=%283%2C0%29&analytic_rank=0&showcol=analytic_rank", ["2.K.61.3.0.a.a"])
+
     def test_orbit_embedding_downloads(self):
         """
         The newform page of an orbit with embeddings offers all of them and their Satake
