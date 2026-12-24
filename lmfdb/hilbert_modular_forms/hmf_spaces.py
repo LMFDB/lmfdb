@@ -42,6 +42,7 @@ QEXP_TABLE = "hmf_qexp_fields_test"
 ORBIT_TABLE = "char_hecke_orbits_test"
 CC_TABLE = "hmf_hecke_cc_test"
 LFUNC_TABLE = "hmf_lfunc_test"
+TWISTS_TABLE = "hmf_twists_test"
 ERR_RH = 1 << 34   # lfunctions flag: Turing's method did not confirm that no zero is missing
 NEMB = 20    # embeddings listed on a newform page
 
@@ -1337,6 +1338,13 @@ def hmf_newform(field, level, weight, char, orbit):
             {"label": {"$in": [o for o, _ in f["inner_twists"]]}}, ["label", "order"])}
         info["inner_twists"] = [{"orbit": o, "url": url_char_orbit(o), "mult": m, "order": orders.get(o)}
                                 for o, m in f["inner_twists"]]
+    # twists g = f (x) psi among the cusp forms of the tables (twists.py)
+    if not eis and TWISTS_TABLE in db.tablenames:
+        tw = list(db[TWISTS_TABLE].search({"source": label}, ["target", "twist_char", "multiplicity",
+                                                              "twist_char_conductor", "twist_char_order",
+                                                              "target_level_norm", "target_is_minimal"]))
+        info["twists"] = [dict(t, target_url=url_space(t["target"]), char_url=url_char_orbit(t["twist_char"]))
+                          for t in sorted(tw, key=lambda t: (t["target_level_norm"], t["target"], t["twist_char"]))]
     bcs = f.get("base_change") or []
     if any(t is None for _, t in bcs):
         # f is itself a base change: its twists that are base changes add nothing

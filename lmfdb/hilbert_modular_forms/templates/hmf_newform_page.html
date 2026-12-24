@@ -196,6 +196,25 @@ and \(\psi\) among
 </table>
 {% endif %}
 
+{% if info.twists is defined %}
+<h2 id="twists"> {{ KNOWL('mf.hilbert.twist', 'Twists') }} </h2>
+{% if info.twists %}
+<table class="ntdata">
+  <thead><tr><th>Twist</th><th>Level norm</th><th>Minimal</th><th>Character orbit</th><th>Conductor</th><th>Order</th><th>{{ KNOWL('mf.hilbert.twist', 'Multiplicity') }}</th></tr></thead>
+  <tbody>
+  {% for t in info.twists %}
+    <tr><td><a href="{{ t.target_url }}">{{ t.target }}</a></td><td class="center">\({{ t.target_level_norm }}\)</td>
+      <td class="center">{% if t.target_is_minimal %}yes{% elif t.target_is_minimal is none %}?{% else %}{% endif %}</td>
+      <td><a href="{{ t.char_url }}">{{ t.twist_char }}</a></td><td class="center">{{ t.twist_char_conductor }}</td>
+      <td class="center">\({{ t.twist_char_order }}\)</td><td class="center">\({{ t.multiplicity }}\)</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p>This newform has no twists among the cusp forms in the database, other than by its inner twists{% if info.f.is_twist_minimal is none %}; as its twist minimality is not determined, a twist may have been missed{% endif %}.</p>
+{% endif %}
+{% endif %}
+
 <h2> {{ KNOWL('mf.hilbert.eigenvalue', 'Hecke eigenvalues') }} </h2>
 <table class="ntdata">
   <thead><tr><th>Prime</th><th>\(a_\mathfrak{p}\)</th>{% if info.f.field_poly|length > 2 %}<th>Trace</th>{% endif %}</tr></thead>

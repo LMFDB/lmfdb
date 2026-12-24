@@ -211,6 +211,18 @@ class HMFSpacesTest(LmfdbTest):
         # its lift would be at K(400), which smf_newforms does not cover
         assert "/ModularForm/GSp/" not in self.text(BASE + "2.2.5.1/16.1/2.4/a/a/")
 
+    def test_twists(self):
+        # the class of 64.1-a-a: its three twists at 256.1, by the characters of conductor 16.1
+        t = self.text(BASE + "2.2.5.1/256.1/2.2/a/a/")
+        assert 'id="twists"' in t
+        for g, c in (("64.1-2.2-a-a", "16.1-d"), ("256.1-2.2-a-b", "16.1-b"), ("256.1-2.2-a-c", "16.1-c")):
+            assert "2.2.5.1-" + g in t and "2.2.5.1-" + c in t
+        # over Q(sqrt 3), the twist at the same level by the narrow class character 1.1-b
+        t = self.text(BASE + "2.2.12.1/100.1/2.2/a/a/")
+        assert "2.2.12.1-100.1-2.2-a-b" in t and "2.2.12.1-1.1-b" in t
+        # a twist-minimal form with no twists in the database
+        assert "has no twists among the cusp forms" in self.text(BASE + "2.2.5.1/31.1/2.2/a/a/")
+
     def test_lfunction_page(self):
         # L-function pages are at /L/ followed by the object's path, as elsewhere in the LMFDB
         LB = "/L" + BASE
