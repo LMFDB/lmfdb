@@ -15,6 +15,7 @@ The orbit consists of the conjugates of \((\eta, \psi)\).</p>
   <tr><td>Field:</td><td>{{ info.field | safe }}</td></tr>
   <tr><td>Level:</td><td>{{ info.level | safe }} (ideal {{ info.f.level_label }}, norm \({{ info.f.level_norm }}\))</td></tr>
   <tr><td>Weight:</td><td>{{ info.weight | safe }}</td></tr>
+  <tr><td>{{ KNOWL('mf.hilbert.analytic_conductor', 'Analytic conductor') }}:</td><td>{% if info.analytic_conductor %}{{ info.analytic_conductor | safe }} &nbsp; {% endif %}(\(\mathrm{N}(\mathfrak{n}) \prod_i k_i^2 = {{ info.nk2 }}\))</td></tr>
   <tr><td>Character:</td><td><a href="{{ info.char_url }}">{{ info.f.char_orbit_label }}</a></td></tr>
   <tr><td>Newspace:</td><td><a href="{{ info.space_url }}">{{ info.f.space_label }}</a></td></tr>
   <tr><td>Dimension:</td><td>\({{ info.f.dim }}\)</td></tr>

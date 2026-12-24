@@ -22,7 +22,7 @@ from lmfdb import db
 from lmfdb.utils import (
     to_dict, flash_error, SearchArray, TextBox, CountBox, YesNoBox, SelectBox, parse_ints, parse_bool, search_wrap)
 from lmfdb.utils.search_parsing import SearchParsingError
-from lmfdb.utils.search_columns import SearchColumns, MathCol, LinkCol, ProcessedCol
+from lmfdb.utils.search_columns import SearchColumns, MultiProcessedCol, MathCol, LinkCol, ProcessedCol
 from lmfdb.number_fields.web_number_field import field_pretty, nf_display_knowl
 from lmfdb.hilbert_modular_forms import hmf_page
 from lmfdb.hilbert_modular_forms.hmf_downloads import newform_magma, newform_sage
@@ -261,11 +261,59 @@ def coefficient_field(poly):
 # Search
 ###############################################################################
 
+def field_disc(field_label):
+    """|d_F| from a field label n.r.D.i."""
+    return int(field_label.split(".")[2])
+
+
+def nk2(level_norm, weight):
+    """N(n) prod k_i^2: the analogue of N k^2 for classical forms, proportional to the
+    analytic conductor (see analytic_conductor) up to a factor bounded in terms of the degree."""
+    r = int(level_norm)
+    for k in weight:
+        r *= int(k) ** 2
+    return r
+
+
+def analytic_conductor(field_label, level_norm, weight):
+    """The analytic conductor of the L-function of a cusp form: conductor d_F^2 N(n) and
+    Gamma-factors Gamma_C(s + (k_i - 1)/2) in the analytic normalisation, so
+    d_F^2 N(n) prod_i exp(2 psi(k_i/2)) / (2 pi)^2, about d_F^2 N(n) prod_i k_i^2 / (16 pi^2)."""
+    from lmfdb.lfunctions.LfunctionPoC import analytic_conductor as ac
+    return ac(field_disc(field_label) ** 2 * int(level_norm), [], [(int(k) - 1) / 2 for k in weight])
+
+
+def add_conductors(info, field, S, eis):
+    """N(n) prod k_i^2 for a space or newform S, and the analytic conductor of the
+    L-functions of its cusp forms."""
+    info["nk2"] = nk2(S["level_norm"], S["weight"])
+    if not eis:
+        info["analytic_conductor"] = conductor_str(analytic_conductor(field, S["level_norm"], S["weight"]))
+
+
+def conductor_props(info):
+    return [("Analytic cond.", info["analytic_conductor"])] if info.get("analytic_conductor") else []
+
+
+def conductor_str(a):
+    """TeX of an analytic conductor: three decimals, or four significant digits times a power
+    of 10 from 10^6 on."""
+    if a < 10**6:
+        return r"\(%.3f\)" % a
+    m, e = ("%.3e" % a).split("e")
+    return r"\(%s \cdot 10^{%d}\)" % (m, int(e))
+
+
 space_columns = SearchColumns([
     LinkCol("label", "mf.hilbert.newspace", "Label", url_space, align="left"),
     ProcessedCol("field_label", "nf", "Field", field_knowl, align="center"),
     ProcessedCol("level_label", "mf.hilbert.level_norm", "Level", lambda x: x, align="center"),
     ProcessedCol("weight", "mf.hilbert.weight_vector", "Weight", weight_tex, align="center"),
+    MultiProcessedCol("nk2", "mf.hilbert.analytic_conductor", r"\(\mathrm{N}(\mathfrak{n}) \prod k_i^2\)",
+                      ["level_norm", "weight"], lambda n, w: r"\(%s\)" % nk2(n, w), align="right", default=False),
+    MultiProcessedCol("analytic_conductor", "mf.hilbert.analytic_conductor", "Analytic conductor",
+                      ["field_label", "level_norm", "weight"],
+                      lambda f, n, w: conductor_str(analytic_conductor(f, n, w)), align="right", default=False),
     ProcessedCol("char_orbit_label", "character.hecke", "Character",
                  lambda c: '<a href="%s">%s</a>' % (url_char_orbit(c), c), align="center"),
     MathCol("char_order", "character.hecke", "Char. order"),
@@ -408,6 +456,11 @@ newform_columns = SearchColumns([
     ProcessedCol("field_label", "nf", "Field", field_knowl, align="center"),
     ProcessedCol("level_label", "mf.hilbert.level_norm", "Level", lambda x: x, align="center"),
     ProcessedCol("weight", "mf.hilbert.weight_vector", "Weight", weight_tex, align="center"),
+    MultiProcessedCol("nk2", "mf.hilbert.analytic_conductor", r"\(\mathrm{N}(\mathfrak{n}) \prod k_i^2\)",
+                      ["level_norm", "weight"], lambda n, w: r"\(%s\)" % nk2(n, w), align="right", default=False),
+    MultiProcessedCol("analytic_conductor", "mf.hilbert.analytic_conductor", "Analytic conductor",
+                      ["field_label", "level_norm", "weight"],
+                      lambda f, n, w: conductor_str(analytic_conductor(f, n, w)), align="right", default=False),
     ProcessedCol("char_orbit_label", "character.hecke", "Character",
                  lambda c: '<a href="%s">%s</a>' % (url_char_orbit(c), c), align="center"),
     MathCol("dim", "mf.hilbert.dimension", "Dim"),
@@ -437,6 +490,8 @@ class NewformSearchArray(SearchArray):
     sorts = [("", "level", ["field_label", "level_norm", "level_label", "weight", "char_orbit_label", "orbit_index"]),
              ("dim", "dimension", ["dim", "field_label", "level_norm", "level_label", "weight", "char_orbit_label", "orbit_index"])]
     jump_example = "2.2.5.1-31.1-2.2-a-a"
+    # stored for every cusp form: the nulls are the Eisenstein series, which have none
+    null_column_explanations = {"inner_twist_count": False}
     jump_egspan = "e.g. 2.2.5.1-31.1-2.2-a-a or 2.2.5.1-31.1-2.2-a"
 
     def __init__(self):
@@ -924,12 +979,14 @@ def hmf_space(field, level, weight, char):
         if old is not None:
             info["old"] = [(lab, url_space(lab), d, m) for lab, d, m in old]
             info["old_complete"] = sum(d * m for _, _, d, m in info["old"]) == S["old_dim"]
+    add_conductors(info, field, S, eis)
     properties = [("Label", label), ("Field", field_pretty(field)), ("Level", level),
                   ("Weight", weight_tex(S["weight"])), ("Character", S["char_orbit_label"]),
                   ("Character order", str(S["char_order"])),
                   ("Type", "Eisenstein series" if eis else "cusp forms"),
                   ("New dimension", str(S["new_dim"])), ("Old dimension", str(S["old_dim"])),
                   ("Newforms", "not computed" if S["num_forms"] is None else str(S["num_forms"]))]
+    properties += conductor_props(info)
     other = "%s-%s-%s-%s" % (field, level, weight, char[2:] if eis else "E-" + char)
     friends = [("Character %s" % S["char_orbit_label"], url_char_orbit(S["char_orbit_label"])),
                ("All spaces of level %s" % level, url_for("hmf.hmf_level", field=field, level=level))]
@@ -1190,11 +1247,13 @@ def hmf_newform(field, level, weight, char, orbit):
         # f is itself a base change: its twists that are base changes add nothing
         bcs = [(g, t) for g, t in bcs if t is None]
     info["base_change"] = [(g, url_cmf(g), t, t and url_char_orbit(t)) for g, t in bcs]
+    add_conductors(info, field, f, eis)
     properties = [("Label", label), ("Field", field_pretty(field)), ("Level", level),
                   ("Weight", weight_tex(f["weight"])), ("Character", f["char_orbit_label"]),
                   ("Type", "Eisenstein series" if eis else "cusp form"),
                   ("Dimension", str(dim)),
                   ("Galois-invariant traces", {True: "yes", False: "no", None: "n/a"}[f["is_galois_invariant"]])]
+    properties += conductor_props(info)
     if f.get("fricke_sign") is not None:
         properties.append(("Fricke sign", r"\(%s1\)" % ("+" if f["fricke_sign"] > 0 else "-")))
     if not eis:

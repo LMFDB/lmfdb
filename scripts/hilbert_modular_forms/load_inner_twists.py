@@ -59,14 +59,22 @@ def check(suffix, rows):
 
 
 def load(suffix, rows):
+    """Adds the columns if missing, then sets them on every form at once with
+    update_from_file (a single swap of the table, which reload_revert can undo)."""
+    import tempfile
+    from psycodict.encoding import copy_dumps
     forms = db["hmf_newforms" + suffix]
     for col, typ, desc in COLS:
         if col not in forms.search_cols:
             forms.add_column(col, typ, description=desc)
             print("added column %s" % col)
-    for r in rows:
-        forms.update({"label": r["label"]}, {c: r[c] for c, _, _ in COLS}, restat=False)
-    forms.stats.refresh_stats()
+    with tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False) as F:
+        F.write("|".join(["label"] + [c for c, _, _ in COLS]) + "\n")
+        F.write("|".join(["text"] + [t for _, t, _ in COLS]) + "\n\n")
+        for r in rows:
+            F.write("|".join([copy_dumps(r["label"], "text")] + [copy_dumps(r[c], t) for c, t, _ in COLS]) + "\n")
+    forms.update_from_file(F.name, "label")
+    os.remove(F.name)
     print("%s: set inner twists on %d forms" % (forms.search_table, len(rows)))
 
 

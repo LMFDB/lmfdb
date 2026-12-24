@@ -128,9 +128,28 @@ class HMFSpacesTest(LmfdbTest):
         t = self.text(BASE + "2.2.12.1/13.1/2.2/a/a/")
         assert "Inner twists" in t and "2.2.12.1-1.1-b" in t and "not proven" in t
 
+    def test_analytic_conductor(self):
+        from lmfdb.hilbert_modular_forms.hmf_spaces import analytic_conductor, nk2
+        # 2.2.5.1-31.1-2.2-a-a has the L-function 4-775-1.1-c1e2-0-0, of analytic conductor
+        # 775 (e^-gamma / 2 pi)^4 = 0.049414..., as stored in lfunc_lfunctions
+        assert abs(analytic_conductor("2.2.5.1", 31, [2, 2]) - 0.0494146719479) < 1e-9
+        assert nk2(31, [2, 4]) == 31 * 4 * 16
+        t = self.text(BASE + "2.2.5.1/31.1/2.2/a/")
+        assert "Analytic conductor" in t and "0.049" in t and "= 496" in t
+        t = self.text(BASE + "2.2.5.1/31.1/2.2/a/a/")
+        assert "Analytic conductor" in t and "0.049" in t
+        # Eisenstein spaces: only the level and weight quantity
+        t = self.text(BASE + "2.2.5.1/9.1/2.2/E-a/")
+        assert "= 144" in t
+        t = self.text(BASE + "newforms/?field_label=2.2.5.1&level_norm=31&showcol=analytic_conductor.nk2")
+        assert "0.049" in t and "496" in t
+
     def test_lfunction_page(self):
         # L-function pages are at /L/ followed by the object's path, as elsewhere in the LMFDB
         LB = "/L" + BASE
+        # rational Euler factors, rank 2 (a pair of conjugate levels, one L-function)
+        t = self.text(LB + "2.2.5.1/149.1/4.4/a/a/1/1/")
+        assert "3.0437514803" in t and "2.2.5.1-149.2-4.4-a-a" in t
         # one the LMFDB's L-function database has: the URL redirects to its page there
         r = self.tc.get(LB + "2.2.5.1/31.1/2.2/a/a/1/1/")
         assert r.status_code == 301 and r.headers["Location"].endswith("/L/4/775/1.1/c1e2/0/0")
