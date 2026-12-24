@@ -17,7 +17,7 @@ from lmfdb.utils import (
     flash_error, flash_info, to_dict, comma, display_knowl, bigint_knowl, num2letters,
     SearchArray, TextBox, SelectBox, TextBoxWithSelect,
     RowSpacer, HiddenBox, SearchButtonWithSelect,
-    SubsetBox, ParityMod, CountBox,
+    SubsetBox, ParityMod, CountBox, YesNoBox, DoubleSelectBox,
     StatsDisplay, proportioners, totaler, integer_divisors,
     redirect_no_cache)
 from psycodict.utils import range_formatter, SearchParsingError
@@ -26,7 +26,7 @@ from lmfdb.utils.interesting import interesting_knowls
 from lmfdb.utils.search_columns import SearchColumns, LinkCol, MathCol, ProcessedCol, MultiProcessedCol, ColGroup, SpacerCol
 from lmfdb.api import datapage
 from lmfdb.siegel_modular_forms.web_newform import (
-    WebNewform, LABEL_RE,
+    WebNewform, LABEL_RE, HAS_TWISTS,
     cyc_display, field_display_gen)
 from lmfdb.siegel_modular_forms import smf_page
 from lmfdb.siegel_modular_forms.web_space import (
@@ -2073,6 +2073,40 @@ class SMFSearchArray(SearchArray):
             options=[('', 'integers'),
                      ('reductions', 'reductions')])
 
+        cm = SelectBox(
+            name='cm',
+            options=[('', 'any'), ('yes', 'imaginary'), ('no', 'no imaginary')],
+            width=82)
+        rm = SelectBox(
+            name='rm',
+            options=[('', 'any'), ('yes', 'real'), ('no', 'no real')],
+            width=82)
+        self_twist = DoubleSelectBox(
+            label='Self-twists',
+            knowl='mf.siegel.self_twist',
+            select_box1=cm,
+            select_box2=rm,
+            example_col=True)
+
+        self_twist_discs = TextBox(
+            name='self_twist_discs',
+            label='Self-twist discriminant',
+            knowl='mf.siegel.self_twist',
+            example='-3',
+            example_span='-3')
+
+        inner_twist_count = TextBox(
+            name='inner_twist_count',
+            knowl='mf.siegel.inner_twist_count',
+            label='Inner twist count',
+            example='2-',
+            example_span='1, 2-, 2-3')
+
+        is_twist_minimal = YesNoBox(
+            name='is_twist_minimal',
+            knowl='mf.siegel.twist_minimal',
+            label='Is twist minimal')
+
         self.browse_array = [
             [degree, family],
             [level, weight],
@@ -2082,12 +2116,12 @@ class SMFSearchArray(SearchArray):
             [coefficient_ring_index, hecke_ring_generator_nbound],
             [results, Nk2],
             [aut_type, sato_tate_group]
-]
+        ] + ([[self_twist, self_twist_discs], [inner_twist_count, is_twist_minimal]] if HAS_TWISTS else [])
         self.refine_array = [
             [degree, family, level, weight],
             [level_primes, character, char_primitive, char_order, coefficient_field],
             [coefficient_ring_index, hecke_ring_generator_nbound, Nk2, dim, aut_type],
-            [sato_tate_group]
+            [sato_tate_group] + ([self_twist, self_twist_discs, inner_twist_count, is_twist_minimal] if HAS_TWISTS else [])
         ]
         self.space_array = [
             [degree, family, level, weight, Nk2],
