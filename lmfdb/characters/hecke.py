@@ -27,6 +27,8 @@ ORBIT_TABLE = "char_hecke_orbits_test"
 
 # Proof-of-concept Hilbert modular form spaces, whose nebentypus is a character of Cl(N oo)
 HMF_SPACE_TABLE = "hmf_newspaces_test"
+CHAR_LFUNC_TABLE = "char_hecke_lfunc_test"   # L-functions of the primitive characters
+ERR_RH = 1 << 34
 
 # Number of display primes shown in tables
 NSHOW = 12
@@ -43,18 +45,18 @@ def orbits():
 
 
 def bread(tail=[]):
-    return [("Characters", url_for(".render_characterNavigation")),
-            ("Hecke", url_for(".hecke_index"))] + tail
+    return [("Characters", url_for("characters.render_characterNavigation")),
+            ("Hecke", url_for("characters.hecke_index"))] + tail
 
 
 def url_hecke(label):
     m = LABEL_RE.match(label)
     field, modulus, orbit, index = m.groups()
     if orbit is None:
-        return url_for(".hecke_group", field=field, modulus=modulus)
+        return url_for("characters.hecke_group", field=field, modulus=modulus)
     if index is None:
-        return url_for(".hecke_orbit", field=field, modulus=modulus, orbit=orbit)
-    return url_for(".hecke_character", field=field, modulus=modulus, orbit=orbit, index=int(index))
+        return url_for("characters.hecke_orbit", field=field, modulus=modulus, orbit=orbit)
+    return url_for("characters.hecke_character", field=field, modulus=modulus, orbit=orbit, index=int(index))
 
 
 def zeta_tex(a, d):
@@ -144,6 +146,41 @@ def kernel_friends(o):
     return [("Kernel field %s" % lab, url_for("number_fields.by_label", label=lab))] if lab else []
 
 
+def lfunction_info(label):
+    """Display data for the L-function of the primitive character with this label, or None."""
+    if CHAR_LFUNC_TABLE not in db.tablenames:
+        return None
+    L = db[CHAR_LFUNC_TABLE].lookup(label)
+    if L is None:
+        return None
+    from lmfdb.hilbert_modular_forms.hmf_spaces import zplot_svg
+    eps = [float(x) for x in L["root_number"]] if L.get("root_number") else None
+    if eps is None:
+        sign = None
+    elif abs(eps[1]) < 1e-20 and abs(abs(eps[0]) - 1) < 1e-20:
+        sign = "%+d" % round(eps[0])
+    else:
+        sign = "%.10f %s %.10fi" % (eps[0], "-" if eps[1] < 0 else "+", abs(eps[1]))
+    cc = L["central_character"]
+    q, n = map(int, cc.split("."))
+    # 40-bit zeros: 12 significant digits
+    digits = lambda z: ("%.13s" % z)
+    return {"label": L.get("lmfdb_label"), "page": url_hecke_lfunction(label),
+            "url": url_for("l_functions.by_full_label", label=L["lmfdb_label"]) if L.get("lmfdb_label") else None,
+            "degree": L["degree"], "conductor": L["conductor"],
+            "gamma": r"\cdot".join(r"\Gamma_\mathbb{R}(s%s)" % ("" if a == 0 else " + %d" % a) for a in L["mu_real"]),
+            "central_character": cc,
+            "central_character_url": url_for("characters.render_Dirichletwebpage", modulus=q, number=n),
+            "sign": sign, "rank": L.get("rank"),
+            "leading": ("%.14s" % L["leading_term"]) if L.get("leading_term") else None,
+            "zeros": [digits(z) for z in (L.get("positive_zeros") or [])],
+            "dual_zeros": [digits(z) for z in (L.get("dual_zeros") or [])],
+            "self_dual": L["self_dual"], "nmax": L.get("nmax"), "target_prec": L.get("target_prec"),
+            "rh_unconfirmed": bool((L.get("errors") or 0) & ERR_RH),
+            "other_errors": (L.get("errors") or 0) & ~ERR_RH,
+            "plot": zplot_svg(L.get("plot_delta"), L.get("plot_values"))}
+
+
 def orbit_from_url(field, modulus, orbit):
     label = "%s-%s-%s" % (field, modulus, orbit)
     rec = orbits().lookup(label)
@@ -222,7 +259,7 @@ def hecke_jump(info):
     if LABEL_RE.match(label):
         return redirect(url_hecke(label))
     flash_error("%s is not a valid Hecke character label", label)
-    return redirect(url_for(".hecke_index"))
+    return redirect(url_for("characters.hecke_index"))
 
 
 @search_wrap(
@@ -258,7 +295,7 @@ def hecke_index():
         return hecke_search(info)
     info = to_dict(request.args, search_array=HeckeSearchArray())
     fields = sorted(groups().distinct("field_label"))
-    info["fields"] = [(f, field_knowl(f), url_for(".hecke_index", field_label=f)) for f in fields]
+    info["fields"] = [(f, field_knowl(f), url_for("characters.hecke_index", field_label=f)) for f in fields]
     info["norm_list"] = ["1-20", "21-50", "51-100", "101-500"]
     info["order_list"] = list(range(1, 9))
     return render_template("hecke_navigate.html", info=info, title="Hecke characters",
@@ -298,7 +335,7 @@ def hecke_group(field, modulus):
                            properties=properties,
                            friends=[("Number field %s" % field, url_for("number_fields.by_label", label=field))]
                            + hmf_friends(field, modulus),
-                           bread=bread([(field, url_for(".hecke_index", field_label=field)),
+                           bread=bread([(field, url_for("characters.hecke_index", field_label=field)),
                                         (modulus, " ")]),
                            learnmore=[])
 
@@ -347,9 +384,58 @@ def hecke_orbit(field, modulus, orbit):
                            properties=orbit_properties(o),
                            friends=[("Ray class group %s" % G["label"], url_hecke(G["label"]))]
                            + kernel_friends(o) + hmf_friends(field, modulus, o["label"]),
-                           bread=bread([(field, url_for(".hecke_index", field_label=field)),
+                           bread=bread([(field, url_for("characters.hecke_index", field_label=field)),
                                         (modulus, url_hecke(G["label"])), (orbit, " ")]),
                            learnmore=[])
+
+
+def hecke_character_lfunction(field, modulus, orbit, index):
+    """The page of the L-function of a character: that of the primitive character inducing it.
+    Served by the L-function blueprint at /L/Character/Hecke/..., as for Dirichlet characters;
+    when the LMFDB's L-function database has the same L-function, this redirects to its page."""
+    o = orbit_from_url(field, modulus, orbit)
+    label = "%s.%d" % (o["label"], index)
+    if not 1 <= index <= len(members(o)):
+        abort(404, "The orbit %s has %d characters" % (o["label"], len(members(o))))
+    if o["order"] == 1:
+        abort(404, "The L-function of the trivial character is the Dedekind zeta function of the field")
+    if not o["is_primitive"]:
+        prim = primitive_character_label(o, index)
+        return redirect(url_hecke_lfunction(prim))
+    L = db[CHAR_LFUNC_TABLE].lookup(label) if CHAR_LFUNC_TABLE in db.tablenames else None
+    if L is None:
+        abort(404, "No L-function for the character %s in the database" % label)
+    if L.get("lmfdb_label"):
+        return redirect(url_for("l_functions.by_full_label", label=L["lmfdb_label"]), 301)
+    from lmfdb.hilbert_modular_forms.poc_lfunction import render_lfunction
+    gamma = r"\cdot".join(r"\Gamma_\mathbb{R}(s%s)" % ("" if a == 0 else " + %d" % a) for a in L["mu_real"])
+    G = group_from_url(field, modulus)
+    return render_lfunction(L, "L-function of the Hecke character %s" % label, gamma,
+                            ("Hecke character", label, url_hecke(label)),
+                            bread([(field, url_for("characters.hecke_index", field_label=field)),
+                                   (modulus, url_hecke(G["label"])), (orbit, url_hecke(o["label"])),
+                                   (str(index), url_hecke(label)), ("L", " ")]),
+                            extra_friends=[("Galois orbit %s" % o["label"], url_hecke(o["label"]))],
+                            normalization=r"L(\chi, s) = \sum_{\mathfrak{n}} \chi(\mathfrak{n})\, \mathrm{N}(\mathfrak{n})^{-s}",
+                            zero_digits=12)
+
+
+def url_hecke_lfunction(label):
+    """/L/Character/Hecke/<field>/<modulus>/<orbit>/<index>/"""
+    field, modulus, orbit, index = LABEL_RE.match(label).groups()
+    return url_for("l_functions.l_function_hecke_page", field=field, modulus=modulus, orbit=orbit,
+                   index=int(index))
+
+
+def primitive_character_label(o, index):
+    """The label of the primitive character inducing the character o.index."""
+    d = o["order"]
+    k = members(o)[index - 1][0]
+    po = o if o["is_primitive"] else orbits().lookup(o["primitive_orbit_label"])
+    pmems = members(po)
+    kp = pmems[int(o["primitive_label"].rsplit(".", 1)[1]) - 1][0]
+    pidx = [i for i, m in enumerate(pmems) if m[0] == (kp * k) % d or d == 1][0] + 1
+    return "%s.%d" % (po["label"], pidx)
 
 
 @characters_page.route("/Hecke/<field>/<modulus>/<orbit>/<int:index>")
@@ -381,14 +467,19 @@ def hecke_character(field, modulus, orbit, index):
             "orbit_url": url_hecke(o["label"]),
             "primitive_label": primitive_label,
             "primitive_url": url_hecke(primitive_label),
-            "kernel_field": kernel_field_html(o)}
+            "kernel_field": kernel_field_html(o),
+            # the L-function is the primitive character's; none for the trivial character
+            "L": lfunction_info(primitive_label) if d > 1 else None,  # with "page" set below
+            "L_of": None if o["is_primitive"] else primitive_label}
     properties = [("Label", label)] + orbit_properties(o)[1:]
     return render_template("hecke_character.html", info=info, title="Hecke character %s" % label,
                            properties=properties,
                            friends=[("Galois orbit %s" % o["label"], url_hecke(o["label"])),
                                     ("Ray class group %s" % G["label"], url_hecke(G["label"]))]
-                           + kernel_friends(o) + hmf_friends(field, modulus, o["label"]),
-                           bread=bread([(field, url_for(".hecke_index", field_label=field)),
+                           + kernel_friends(o) + hmf_friends(field, modulus, o["label"])
+                           + ([("L-function", url_hecke_lfunction(primitive_label))] if info["L"] and not info["L"]["url"] else [])
+                           + ([("L-function %s" % info["L"]["label"], info["L"]["url"])] if info["L"] and info["L"]["url"] else []),
+                           bread=bread([(field, url_for("characters.hecke_index", field_label=field)),
                                         (modulus, url_hecke(G["label"])),
                                         (orbit, url_hecke(o["label"])), (str(index), " ")]),
                            learnmore=[])

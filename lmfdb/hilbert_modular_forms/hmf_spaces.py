@@ -945,6 +945,10 @@ def hmf_embedding(field, level, weight, char, orbit, c, j):
                ("Character %s" % f["char_orbit_label"], url_char_orbit(f["char_orbit_label"]))]
     if e.get("dual_label") and e["dual_label"] != label:
         friends.append(("Dual embedding %s" % e["dual_label"], info["dual_url"]))
+    if L:
+        info["L"]["page"] = url_embedding_lfunction(label)
+        if not L.get("lmfdb_label"):
+            friends.append(("L-function", info["L"]["page"]))
     if info["L"] and info["L"]["url"]:
         friends.append(("L-function %s" % info["L"]["label"], info["L"]["url"]))
     return render_template("hmf_embedding_page.html", info=info, title="Hilbert cusp form %s" % label,
@@ -954,6 +958,38 @@ def hmf_embedding(field, level, weight, char, orbit, c, j):
                                (weight, " "), (char, url_space(flabel.rsplit("-", 1)[0])),
                                (orbit, url_space(flabel)), ("%d.%d" % (c, j), " ")]),
                            learnmore=learnmore_list())
+
+
+def hmf_embedding_lfunction(field, level, weight, char, orbit, c, j):
+    """The page of the L-function of an embedding, from LFUNC_TABLE, served by the L-function
+    blueprint at /L/ followed by the embedding's own path, as for the other objects. When the
+    LMFDB's L-function database has the same L-function, this redirects to its page there."""
+    from lmfdb.hilbert_modular_forms.poc_lfunction import render_lfunction
+    flabel = "%s-%s-%s-%s-%s" % (field, level, weight, char, orbit)
+    label = "%s-%d.%d" % (flabel, c, j)
+    L = db[LFUNC_TABLE].lookup(label) if LFUNC_TABLE in db.tablenames else None
+    if L is None:
+        abort(404, "No L-function for the embedding %s in the database" % label)
+    if L.get("lmfdb_label"):
+        return redirect(url_for("l_functions.by_full_label", label=L["lmfdb_label"]), 301)
+    gamma = r"\cdot".join(r"\Gamma_\mathbb{C}(s + %s)" % (str(n // 2) if n % 2 == 0 else r"\tfrac{%d}{2}" % n)
+                          for n in L["nu_real_doubled"])
+    return render_lfunction(L, "L-function of the Hilbert cusp form %s" % label, gamma,
+                            ("Hilbert cusp form", label, url_embedding(label)),
+                            bread_field(field, [(level, url_for("hmf.hmf_level", field=field, level=level)),
+                                                (weight, " "), (char, url_space(flabel.rsplit("-", 1)[0])),
+                                                (orbit, url_space(flabel)),
+                                                ("%d.%d" % (c, j), url_embedding(label)), ("L", " ")]),
+                            extra_friends=[("Newform orbit %s" % flabel, url_space(flabel))])
+
+
+def url_embedding_lfunction(label):
+    """/L/ModularForm/GL2/TotallyReal/<field>/<level>/<weight>/<char>/<orbit>/<c>/<j>/"""
+    flabel, cj = label.rsplit("-", 1)
+    c, j = cj.split(".")
+    field, level, weight, char, orbit = SPACE_RE.match(flabel).groups()
+    return url_for("l_functions.l_function_hmf_embedding_page", field=field, level=level, weight=weight,
+                   char=char, orbit=orbit, c=int(c), j=int(j))
 
 
 @hmf_page.route("/<field>/<level>/<weight>/<char>/<orbit>/download/<download_type>")
@@ -1080,11 +1116,13 @@ def embedding_rows(f, cc, nprimes, lfuncs=None):
 
 
 def lfunc_link(L):
-    """Label, url and analytic rank of a row of LFUNC_TABLE, or None."""
-    if not L or not L.get("lmfdb_label"):
+    """For a row of LFUNC_TABLE: the url of its page here, its analytic rank, and the label and
+    url of the same L-function in the LMFDB when there is one; None without a row."""
+    if not L:
         return None
-    return {"label": L["lmfdb_label"], "rank": L.get("rank"),
-            "url": url_for("l_functions.by_full_label", label=L["lmfdb_label"])}
+    return {"page": url_embedding_lfunction(L["label"]), "rank": L.get("rank"),
+            "label": L.get("lmfdb_label"),
+            "url": url_for("l_functions.by_full_label", label=L["lmfdb_label"]) if L.get("lmfdb_label") else None}
 
 
 @hmf_page.route("/<field>/<level>/<weight>/<char>/<orbit>/")
@@ -1125,11 +1163,20 @@ def hmf_newform(field, level, weight, char, orbit):
             if CC_TABLE in db.tablenames else []
         lfuncs = {L["label"]: L for L in db[LFUNC_TABLE].search({"hecke_orbit_label": label},
                                                                  ["label", "lmfdb_label", "rank"])} \
-            if cc and LFUNC_TABLE in db.tablenames else {}
+            if LFUNC_TABLE in db.tablenames else {}
         info["embeddings"] = embedding_rows(f, cc, min(NSHOW_EMB, len(f["hecke_primes"])), lfuncs)
         info["has_lfunc"] = any(e["L"] for e in info["embeddings"])
+        # without embedding rows, the L-functions are still listed
+        info["lfunctions"] = [dict(lfunc_link(L), embedding=lab.rsplit("-", 1)[1])
+                              for lab, L in sorted(lfuncs.items())] if not cc else []
         info["nembeddings"] = dim
     info["self_twists"] = [(c, url_char_orbit(c)) for c in f.get("self_twists") or []]
+    # inner twists (sigma, chi): by the primitive orbit of chi, with multiplicity
+    if f.get("inner_twist_count") is not None:
+        orders = {o["label"]: o["order"] for o in db[ORBIT_TABLE].search(
+            {"label": {"$in": [o for o, _ in f["inner_twists"]]}}, ["label", "order"])}
+        info["inner_twists"] = [{"orbit": o, "url": url_char_orbit(o), "mult": m, "order": orders.get(o)}
+                                for o, m in f["inner_twists"]]
     bcs = f.get("base_change") or []
     if any(t is None for _, t in bcs):
         # f is itself a base change: its twists that are base changes add nothing

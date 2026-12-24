@@ -1093,6 +1093,21 @@ def l_function_hmf_redirect_2(field, label):
                                   character='0', number='0'), code=301)
 
 
+# L-function of an embedding of a Hilbert newform, from the proof of concept's tables:
+# /L/ followed by the path of the embedding's page
+@l_function_page.route("/ModularForm/GL2/TotallyReal/<field>/<level>/<weight>/<char>/<orbit>/<int:c>/<int:j>/")
+def l_function_hmf_embedding_page(field, level, weight, char, orbit, c, j):
+    from lmfdb.hilbert_modular_forms.hmf_spaces import hmf_embedding_lfunction
+    return hmf_embedding_lfunction(field, level, weight, char, orbit, c, j)
+
+
+# L-function of a Hecke character of a number field ############################
+@l_function_page.route("/Character/Hecke/<field>/<modulus>/<orbit>/<int:index>/")
+def l_function_hecke_page(field, modulus, orbit, index):
+    from lmfdb.characters.hecke import hecke_character_lfunction
+    return hecke_character_lfunction(field, modulus, orbit, index)
+
+
 # L-function of GL(2) Maass form ###############################################
 @l_function_page.route("/ModularForm/GL2/Q/Maass/<maass_id>/")
 def l_function_maass_page(maass_id):

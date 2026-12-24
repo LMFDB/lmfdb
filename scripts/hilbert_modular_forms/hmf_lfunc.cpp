@@ -16,7 +16,10 @@
 //       -lflint -lmpfr -lgmp -lprimesieve -Wl,-rpath,$LFUN/build
 // (plus -I/-L/-rpath for FLINT, e.g. Sage's local/, and primesieve).
 //
-// Usage: hmf_lfunc.exe [max_t (default 30)] [plot points (default 512)] < input
+// Usage: hmf_lfunc.exe [max_t (default 30)] [plot points (default 512)]
+//                      [target precision in bits (default DEFAULT_TARGET_PREC = 100)] < input
+// The target precision is the precision to which the calculator isolates and certifies each
+// zero (half-width 2^-(target+1)); the Hecke character L-functions use 40.
 #include <cstdio>
 #include <cstdlib>
 #include <iostream>
@@ -62,6 +65,7 @@ static void zeros_json(std::ostream &o, arb_srcptr z) {
 int main(int argc, char **argv) {
   double max_t = argc > 1 ? atof(argv[1]) : 30.0;
   uint64_t npoints = argc > 2 ? strtoull(argv[2], 0, 10) : 512;
+  int64_t target_prec = argc > 3 ? strtoll(argv[3], 0, 10) : DEFAULT_TARGET_PREC;
   uint64_t degree, conductor; double norm; int self_dual, nmus;
   std::string line;
   std::getline(std::cin, line);
@@ -79,7 +83,7 @@ int main(int argc, char **argv) {
   Lerror_t ecode = ERR_SUCCESS;
   Lparams_t P;
   P.degree = degree; P.conductor = conductor; P.normalisation = norm; P.mus = mus.data();
-  P.target_prec = DEFAULT_TARGET_PREC; P.wprec = 0; P.gprec = 0;
+  P.target_prec = target_prec; P.wprec = 0; P.gprec = 0;
   P.self_dual = self_dual; P.rank = -1; P.cache_dir = (char *)".";
   Lfunc_t L = Lfunc_init_advanced(&P, &ecode);
   uint64_t M = Lfunc_nmax(L);
@@ -89,7 +93,8 @@ int main(int argc, char **argv) {
   ecode |= Lfunc_use_all_lpolys(L, callback, NULL);
   if (!fatal_error(ecode)) ecode |= Lfunc_compute(L);
   std::ostringstream o;
-  o << "{\"nmax\":" << M << ",\"wprec\":" << Lfunc_wprec(L) << ",\"errors\":" << ecode;
+  o << "{\"nmax\":" << M << ",\"wprec\":" << Lfunc_wprec(L) << ",\"target_prec\":" << target_prec
+    << ",\"errors\":" << ecode;
   if (fatal_error(ecode)) {
     o << ",\"fatal\":true}";
     std::cout << o.str() << std::endl;

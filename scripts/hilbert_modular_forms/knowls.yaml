@@ -76,6 +76,15 @@
 
     The LMFDB lists the primitive quadratic characters of conductor dividing the level for which $a_\mathfrak{p} = 0$ exactly at every good prime among the first $30$ with $\chi(\mathfrak{p}) = -1$, there being at least three of them.
 
+- id: mf.hilbert.inner_twist
+  title: Inner twists of a Hilbert newform
+  content: |
+    An **inner twist** of a {{ KNOWL('mf.hilbert.newform', 'Hilbert newform') }} $f$ with {{ KNOWL('mf.hilbert.coefficient_field', 'coefficient field') }} $K_f$ is a pair $(\sigma, \chi)$ of an automorphism $\sigma$ of $K_f$ and a finite order {{ KNOWL('character.hecke', 'Hecke character') }} $\chi$ of $F$ with $\sigma(a_\mathfrak{p}) = \chi(\mathfrak{p})\, a_\mathfrak{p}$ at every prime $\mathfrak{p}$ not dividing the level: $f \otimes \chi$ is the Galois conjugate $\sigma(f)$.  The values of $\chi$ then lie in $K_f$ and its conductor divides the level.  The inner twists form a group, which contains the trivial pair; those with $\sigma = 1$ are the {{ KNOWL('mf.hilbert.self_twist', 'self-twists') }}.  Compare {{ KNOWL('cmf.inner_twist', 'inner twists') }} of classical newforms.
+
+    Over a field whose narrow class group is larger than its class group, a newform of trivial character can have an inner twist by a character of conductor $1$ that is nontrivial at the real places: $a_\mathfrak{p}$ is then rational at the narrowly principal primes and a rational multiple of a fixed square root at the others.
+
+    The LMFDB tests every character of modulus the level (times the real places) against every automorphism of $K_f$, on the exact Hecke eigenvalues at the first $50$ primes, so the inner twists are determined from those primes, not proven.  They are listed by the Galois orbit of the primitive character inducing $\chi$, with the number of pairs whose character lies in it.
+
 - id: mf.hilbert.base_change_test
   title: Base change from Q for Hilbert newforms
   content: |

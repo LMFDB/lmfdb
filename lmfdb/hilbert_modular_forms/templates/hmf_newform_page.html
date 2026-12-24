@@ -27,6 +27,9 @@ The orbit consists of the conjugates of \((\eta, \psi)\).</p>
   {% if info.self_twists %}
   <tr><td>{{ KNOWL('mf.hilbert.self_twist', 'Self-twists') }}:</td><td>{% for c, u in info.self_twists %}<a href="{{u}}">{{c}}</a>{% if not loop.last %}, {% endif %}{% endfor %}</td></tr>
   {% endif %}
+  {% if info.f.inner_twist_count is defined and info.f.inner_twist_count is not none %}
+  <tr><td>{{ KNOWL('mf.hilbert.inner_twist', 'Inner twists') }}:</td><td>\({{ info.f.inner_twist_count }}\){% if info.f.inner_twist_count > 1 %} (<a href="#inner_twists">below</a>){% endif %}</td></tr>
+  {% endif %}
   <tr><td>{{ KNOWL('mf.hilbert.base_change_test', 'Base change') }}:</td><td>
     {% if info.base_change %}
       {% for g, u, t, tu in info.base_change %}{% if t %}twist by <a href="{{tu}}">{{t}}</a> of the {% endif %}base change of <a href="{{u}}">{{g}}</a>{% if not loop.last %}; {% endif %}{% endfor %}
@@ -115,7 +118,7 @@ Coefficients are stored for the ideals of norm up to \({{ info.qexp.bound }}\).<
   {% for e in info.embeddings %}
     <tr><td><a href="{{ e.url }}">{{ e.label.rsplit('-', 1)[1] }}</a></td><td class="right">\({{ e.root }}\)</td>
       {% for a in e.aps %}<td class="right">\({{ a }}\)</td>{% endfor %}
-      {% if info.has_lfunc %}{% if e.L %}<td><a href="{{ e.L.url }}">{{ e.L.label }}</a></td><td class="center">{{ e.L.rank if e.L.rank is not none else '' }}</td>{% else %}<td></td><td></td>{% endif %}{% endif %}</tr>
+      {% if info.has_lfunc %}{% if e.L %}<td>{% if e.L.url %}<a href="{{ e.L.url }}">{{ e.L.label }}</a>{% else %}<a href="{{ e.L.page }}">L-function</a>{% endif %}</td><td class="center">{{ e.L.rank if e.L.rank is not none else '' }}</td>{% else %}<td></td><td></td>{% endif %}{% endif %}</tr>
   {% endfor %}
   </tbody>
 </table>
@@ -127,6 +130,32 @@ Coefficients are stored for the ideals of norm up to \({{ info.qexp.bound }}\).<
   {% for e in info.embeddings %}
     <tr><td><a href="{{ e.url }}">{{ e.label.rsplit('-', 1)[1] }}</a></td>
       {% for t in e.angles %}<td class="right">{% if t %}\({{ t }}\){% endif %}</td>{% endfor %}</tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% elif info.lfunctions %}
+<h2> {{ KNOWL('lfunction', 'L-functions') }} </h2>
+<p>The L-functions of the embeddings of this newform, by embedding label:</p>
+<table class="ntdata">
+  <thead><tr><th>Embedding</th><th>{{ KNOWL('lfunction', 'L-function') }}</th><th>{{ KNOWL('lfunction.analytic_rank', 'Rank') }}</th></tr></thead>
+  <tbody>
+  {% for L in info.lfunctions %}
+    <tr><td>{{ L.embedding }}</td><td>{% if L.url %}<a href="{{ L.url }}">{{ L.label }}</a>{% else %}<a href="{{ L.page }}">L-function</a>{% endif %}</td><td class="center">{{ L.rank if L.rank is not none else '' }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+
+{% if info.inner_twists and info.f.inner_twist_count > 1 %}
+<h2 id="inner_twists"> {{ KNOWL('mf.hilbert.inner_twist', 'Inner twists') }} </h2>
+<p>The pairs \((\sigma, \chi)\), \(\sigma\) an automorphism of the coefficient field and \(\chi\) a Hecke character, with \(\sigma(a_\mathfrak{p}) = \chi(\mathfrak{p})\, a_\mathfrak{p}\) for the primes \(\mathfrak{p}\) not dividing the level, by the Galois orbit of the primitive character inducing \(\chi\); the multiplicity is the number of pairs with \(\chi\) in that orbit.
+{% if not info.f.inner_twist_proved %}They are determined from the Hecke eigenvalues at the first {{ info.f.hecke_primes|length }} primes, not proven.{% endif %}</p>
+<table class="ntdata">
+  <thead><tr><th>Character orbit</th><th>Order</th><th>Multiplicity</th><th>Type</th></tr></thead>
+  <tbody>
+  {% for t in info.inner_twists %}
+    <tr><td><a href="{{ t.url }}">{{ t.orbit }}</a></td><td class="center">\({{ t.order }}\)</td><td class="center">\({{ t.mult }}\)</td>
+      <td>{% if t.order == 1 %}trivial{% elif t.orbit in info.f.self_twists %}self-twist{% else %}inner{% endif %}</td></tr>
   {% endfor %}
   </tbody>
 </table>

@@ -28,4 +28,27 @@
 </table>
 <p>\(\zeta_n = e^{2\pi i/n}\). Primes are given by their labels; the value is \(0\) at primes dividing the modulus.</p>
 
+{% if info.L %}{% set L = info.L %}
+<h2> {{ KNOWL('lfunction', 'L-function') }} </h2>
+<p>{% if info.L_of %}Since this character is induced from the primitive character <a href="{{ info.primitive_url }}">{{ info.L_of }}</a>, its L-function (away from the primes dividing the modulus) is that of {{ info.L_of }}. {% endif %}
+\(L(\chi, s) = \sum_\mathfrak{n} \chi(\mathfrak{n})\, \mathrm{N}(\mathfrak{n})^{-s}\) over the ideals prime to the conductor, with \(\Lambda(s) = {{ L.conductor }}^{s/2}\, {{ L.gamma }}\, L(\chi, s)\).
+{% if L.url %}It is the L-function <a href="{{ L.url }}">{{ L.label }}</a> of the LMFDB.{% else %}It is not in the LMFDB's L-function database.{% endif %}
+{% if not L.url %}Its <a href="{{ L.page }}">page</a> has the Euler factors and the rest of its data.{% endif %}</p>
+<table>
+  <tr><td>{{ KNOWL('lfunction.degree', 'Degree') }}:</td><td>\({{ L.degree }}\)</td></tr>
+  <tr><td>{{ KNOWL('lfunction.conductor', 'Conductor') }}:</td><td>\({{ L.conductor }}\)</td></tr>
+  <tr><td>{{ KNOWL('lfunction.central_character', 'Central character') }}:</td><td><a href="{{ L.central_character_url }}">{{ L.central_character }}</a></td></tr>
+  <tr><td>{{ KNOWL('lfunction.sign', 'Sign') }}:</td><td>{% if L.sign %}\({{ L.sign }}\){% else %}not determined{% endif %}</td></tr>
+  <tr><td>{{ KNOWL('lfunction.analytic_rank', 'Analytic rank') }}:</td><td>{% if L.rank is not none %}\({{ L.rank }}\){% else %}not determined{% endif %}</td></tr>
+  {% if L.leading %}<tr><td>{% if L.rank == 0 %}\(L(1/2)\){% else %}\(L^{({{ L.rank }})}(1/2)/{{ L.rank }}!\){% endif %}:</td><td>\({{ L.leading }}\ldots\)</td></tr>{% endif %}
+  <tr><td>First {{ KNOWL('lfunction.zeros', 'zeros') }}:</td><td>{{ L.zeros | join(', ') }}</td></tr>
+  {% if L.dual_zeros %}<tr><td>First zeros of the dual:</td><td>{{ L.dual_zeros | join(', ') }}</td></tr>{% endif %}
+</table>
+{% if L.plot %}<p>{{ KNOWL('lfunction.zfunction', 'Z-function') }} on the critical line:</p>
+<div>{{ L.plot | safe }}</div>{% endif %}
+<p>Computed with the certified L-function calculator of Platt and Costa from {{ L.nmax }} Dirichlet coefficients; each zero is certified to {{ L.target_prec }} bits.
+{% if L.rh_unconfirmed %}Turing's method did not confirm that no zero is missing in the range computed.{% endif %}
+{% if L.other_errors %}The calculator reported other errors (flags {{ L.other_errors }}).{% endif %}</p>
+{% endif %}
+
 {% endblock %}

@@ -106,6 +106,29 @@ class HeckeCharacterTest(LmfdbTest):
         assert "the degree 12 field defined by" in self.text(BASE + "2.2.5.1/139.1/d")
         assert "not the polredabs one" in self.text(BASE + "2.2.5.1/199.1/f")
 
+    def test_lfunction(self):
+        # the L-function of a primitive character is at /L/ followed by the character's path
+        L = "/L/Character/Hecke/2.2.5.1/"
+        # 5.1-b.1 (conductor 25 = 5 * 5): not in the LMFDB's L-function database
+        t = self.tc.get(L + "5.1/b/1/").get_data(as_text=True)
+        assert "not in the LMFDB" in t and "Gamma_\\mathbb{R}(s + 1)" in t and "40 bits" in t
+        assert "Euler product" in t and "1.1" in t
+        # 11.1-b.1 is 2-55-55.54-c0-0-0 there: its URL redirects to that page
+        r = self.tc.get(L + "11.1/b/1/")
+        assert r.status_code == 301 and r.headers["Location"].endswith("/L/2-55-55.54-c0-0-0")
+        # an imprimitive character redirects to the primitive one inducing it
+        r = self.tc.get(L + "25.1/b/1/")
+        assert r.status_code == 302 and r.headers["Location"].endswith(L + "5.1/b/1/")
+        # the trivial character's L-function is the Dedekind zeta function: no page here
+        assert self.tc.get(L + "1.1/a/1/").status_code == 404
+        # the character pages show it and link to it
+        t = self.tc.get("/Character/Hecke/2.2.5.1/5.1/b/1").get_data(as_text=True)
+        assert L + "5.1/b/1/" in t and "Analytic rank" in t
+        t = self.tc.get("/Character/Hecke/2.2.5.1/25.1/b/1").get_data(as_text=True)
+        assert "induced from the primitive character" in t and L + "5.1/b/1/" in t
+        t = self.tc.get("/Character/Hecke/2.2.5.1/11.1/b/1").get_data(as_text=True)
+        assert "/L/2-55-55.54-c0-0-0" in t
+
     def test_signature_search(self):
         # modulus 31 over Q(sqrt5): the quadratic characters at 31.1 and 31.2 have signatures +- and -+
         t = self.text(BASE + "?field_label=2.2.5.1&modulus_norm=31&signature=%2B-")
