@@ -188,3 +188,10 @@
     so that the Euler factor of $L(\iota(f), s)$ at $\mathfrak{p}$, in the analytic normalization, is $(1 - \alpha_\mathfrak{p}\mathrm{N}(\mathfrak{p})^{-s})^{-1}(1 - \beta_\mathfrak{p}\mathrm{N}(\mathfrak{p})^{-s})^{-1}$.  By the Ramanujan conjecture for Hilbert modular forms, proved by Blasius, $|\alpha_\mathfrak{p}| = |\beta_\mathfrak{p}| = 1$, and the LMFDB checks this for every stored value.
 
     The **Satake angle** is the smaller $\theta_\mathfrak{p} \in (-1/2, 1/2]$ of the two with $\alpha_\mathfrak{p}$ or $\beta_\mathfrak{p}$ equal to $e^{2\pi i\theta_\mathfrak{p}}$, as for {{ KNOWL('cmf.satake_parameters', 'classical modular forms') }}.
+
+- id: character.hecke.kernel_field
+  title: Kernel field of a Hecke character
+  content: |
+    Let $\chi$ be a finite-order {{ KNOWL('character.hecke', 'Hecke character') }} of a number field $F$, of order $d$ and modulus $\mathfrak{m}$.  By class field theory, $\chi$ is a character of the Galois group of the ray class field of $F$ of modulus $\mathfrak{m}$, and its kernel fixes a cyclic extension $L/F$ of degree $d$: the **kernel field** of $\chi$.  A prime $\mathfrak{p} \nmid \mathfrak{m}$ of $F$ splits completely in $L$ exactly when $\chi(\mathfrak{p}) = 1$.  The characters in a Galois orbit have the same kernel, so the kernel field is a property of the orbit.
+
+    The LMFDB gives $L$ as an absolute field, of degree $d[F:\Q]$, by the polynomial that Pari's polredabs returns, and links to its {{ KNOWL('nf', 'number field') }} page when the LMFDB has it.  Above degree 24 polredabs is too slow, and the polynomial is the one polredbest returns: it defines $L$, but it is not canonical, so these fields are not looked up.  For the trivial character it is $F$; for a quadratic character it is the quadratic extension of $F$ that the character cuts out, totally imaginary when the character is odd at every real place.

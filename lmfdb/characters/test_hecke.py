@@ -96,6 +96,16 @@ class HeckeCharacterTest(LmfdbTest):
         t = self.text(BASE + "?modulus_norm=45")
         assert "2.2.5.1-45.1-f" in t
 
+    def test_kernel_field(self):
+        # 5.1-b, odd at both real places with conductor (sqrt5): Q(zeta_5)
+        t = self.text(BASE + "2.2.5.1/5.1/b")
+        assert "Kernel field" in t and "4.0.125.1" in t and "/NumberField/4.0.125.1" in t
+        # signature (+,-): two real places
+        assert "4.2.775.1" in self.text(BASE + "2.2.5.1/31.1/b/1")
+        # degree 12, not in the LMFDB; degree 36, polredbest
+        assert "the degree 12 field defined by" in self.text(BASE + "2.2.5.1/139.1/d")
+        assert "not the polredabs one" in self.text(BASE + "2.2.5.1/199.1/f")
+
     def test_signature_search(self):
         # modulus 31 over Q(sqrt5): the quadratic characters at 31.1 and 31.2 have signatures +- and -+
         t = self.text(BASE + "?field_label=2.2.5.1&modulus_norm=31&signature=%2B-")

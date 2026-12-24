@@ -109,6 +109,41 @@ def members(orbit):
     return out
 
 
+def poly_tex(coeffs, var="x"):
+    """TeX for the polynomial with these coefficients, constant term first."""
+    terms = []
+    for i in range(len(coeffs) - 1, -1, -1):
+        c = int(coeffs[i])
+        if c == 0:
+            continue
+        mono = "" if i == 0 else (var if i == 1 else "%s^{%d}" % (var, i))
+        a = abs(c)
+        body = str(a) if (a != 1 or i == 0) else ""
+        terms.append(("-" if c < 0 else "+", body + mono))
+    if not terms:
+        return "0"
+    s = ("-" if terms[0][0] == "-" else "") + terms[0][1]
+    return s + "".join(" %s %s" % t for t in terms[1:])
+
+
+def kernel_field_html(o):
+    """The field cut out by the characters of the orbit: a link to its number field page when
+    the LMFDB has it, else its defining polynomial; None when not computed."""
+    lab = o.get("kernel_field_label")
+    coeffs = o.get("kernel_field_coeffs")
+    if lab:
+        return nf_display_knowl(lab, field_pretty(lab))
+    if coeffs:
+        note = "not in the LMFDB" if o.get("kernel_field_polredabs") else "a reduced polynomial, not the polredabs one"
+        return r"the degree %d field defined by \(%s\) (%s)" % (len(coeffs) - 1, poly_tex(coeffs), note)
+    return None
+
+
+def kernel_friends(o):
+    lab = o.get("kernel_field_label")
+    return [("Kernel field %s" % lab, url_for("number_fields.by_label", label=lab))] if lab else []
+
+
 def orbit_from_url(field, modulus, orbit):
     label = "%s-%s-%s" % (field, modulus, orbit)
     rec = orbits().lookup(label)
@@ -306,11 +341,12 @@ def hecke_orbit(field, modulus, orbit):
     info = {"o": o, "G": G, "rows": value_rows(G, o, mems),
             "primes": G["display_primes"][:NSHOW],
             "field": field_knowl(o["field_label"]), "modulus": modulus_tex(G),
-            "primitive_url": url_hecke(o["primitive_orbit_label"])}
+            "primitive_url": url_hecke(o["primitive_orbit_label"]),
+            "kernel_field": kernel_field_html(o)}
     return render_template("hecke_orbit.html", info=info, title="Hecke character orbit %s" % o["label"],
                            properties=orbit_properties(o),
                            friends=[("Ray class group %s" % G["label"], url_hecke(G["label"]))]
-                           + hmf_friends(field, modulus, o["label"]),
+                           + kernel_friends(o) + hmf_friends(field, modulus, o["label"]),
                            bread=bread([(field, url_for(".hecke_index", field_label=field)),
                                         (modulus, url_hecke(G["label"])), (orbit, " ")]),
                            learnmore=[])
@@ -344,13 +380,14 @@ def hecke_character(field, modulus, orbit, index):
             "conjugate_url": url_hecke("%s.%d" % (o["label"], inv_index)),
             "orbit_url": url_hecke(o["label"]),
             "primitive_label": primitive_label,
-            "primitive_url": url_hecke(primitive_label)}
+            "primitive_url": url_hecke(primitive_label),
+            "kernel_field": kernel_field_html(o)}
     properties = [("Label", label)] + orbit_properties(o)[1:]
     return render_template("hecke_character.html", info=info, title="Hecke character %s" % label,
                            properties=properties,
                            friends=[("Galois orbit %s" % o["label"], url_hecke(o["label"])),
                                     ("Ray class group %s" % G["label"], url_hecke(G["label"]))]
-                           + hmf_friends(field, modulus, o["label"]),
+                           + kernel_friends(o) + hmf_friends(field, modulus, o["label"]),
                            bread=bread([(field, url_for(".hecke_index", field_label=field)),
                                         (modulus, url_hecke(G["label"])),
                                         (orbit, url_hecke(o["label"])), (str(index), " ")]),

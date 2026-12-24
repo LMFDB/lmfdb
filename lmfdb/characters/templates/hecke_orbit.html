@@ -7,6 +7,7 @@
   <tr><td>Field:</td><td>{{ info.field | safe }}</td></tr>
   <tr><td>Modulus:</td><td>{{ info.modulus | safe }}</td></tr>
   <tr><td>Order:</td><td>\({{ info.o.order }}\); value field \(\Q(\zeta_{ {{ info.o.order }} })\)</td></tr>
+  {% if info.kernel_field %}<tr><td>{{ KNOWL('character.hecke.kernel_field', 'Kernel field') }}:</td><td>{{ info.kernel_field | safe }}</td></tr>{% endif %}
   <tr><td>Conductor:</td><td>the ideal \({{ info.o.conductor_label }}\){% if info.o.conductor_real_places|sum %} and the real places where the signature is \(-\){% endif %}</td></tr>
   <tr><td>Primitive orbit:</td><td><a href="{{ info.primitive_url }}">{{ info.o.primitive_orbit_label }}</a>{% if info.o.is_primitive %} (this orbit){% endif %}</td></tr>
 </table>
