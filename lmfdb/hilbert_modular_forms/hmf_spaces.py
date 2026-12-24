@@ -1358,17 +1358,28 @@ def hmf_newform(field, level, weight, char, orbit):
     friends = [("Newspace %s" % slabel, url_space(slabel)),
                ("Character %s" % f["char_orbit_label"], url_char_orbit(f["char_orbit_label"]))]
     friends += [("Modular form %s" % g, url) for g, url, _, _ in info["base_change"]]
+    # objects with the same L-function: the isogeny class of elliptic curves over F matched by
+    # traces (ec_class), and the other instances of the L-function in the LMFDB, found from the
+    # previous Hilbert newform page and from the LMFDB labels of our L-functions (genus 2 curves,
+    # classical newforms, ...); our own and the previous Hilbert newform pages are left out
+    related = []
+    if f.get("ec_class"):
+        nf, cond, iso = f["ec_class"].split("-")
+        related.append("EllipticCurve/%s/%s/%s" % (nf, cond, iso))
     if f.get("lmfdb_label"):
         old = url_old_hmf(f["lmfdb_label"])
         friends.append(("Hilbert newform %s (previous data)" % f["lmfdb_label"], url_old_hmf(f["lmfdb_label"], legacy=True)))
-        # the L-function and the objects sharing it (elliptic curves, ...) via the existing page,
-        # as that page finds them
         Lfun = get_lfunction_by_url(old.lstrip("/"))
         if Lfun:
-            instances = get_instances_by_Lhash_and_trace_hash(Lfun["Lhash"], Lfun["degree"], Lfun["trace_hash"])
-            friends += names_and_urls(instances, exclude={old.lstrip("/")})
+            related += get_instances_by_Lhash_and_trace_hash(Lfun["Lhash"], Lfun["degree"], Lfun["trace_hash"])
             friends.append(("L-function", url_for("l_functions.l_function_hmf_page", field=field,
                                                   label=f["lmfdb_label"], character="0", number="0")))
+    if not eis:
+        Llabels = [L["lmfdb_label"] for L in lfuncs.values() if L.get("lmfdb_label")]
+        if Llabels:
+            related += list(db.lfunc_instances.search({"label": {"$in": Llabels}}, "url"))
+    related = [u if isinstance(u, str) else u["url"] for u in related]
+    friends += names_and_urls(related, exclude={u for u in related if u.startswith("ModularForm/GL2/TotallyReal/")})
     dl = lambda t: url_for("hmf.hmf_newform_download", field=field, level=level, weight=weight, char=char,
                            orbit=orbit, download_type=t)
     downloads = [("Newform to Magma", dl("magma")), ("Eigenvalues to Sage", dl("sage")),

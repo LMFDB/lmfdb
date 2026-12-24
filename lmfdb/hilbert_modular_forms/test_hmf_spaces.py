@@ -194,6 +194,16 @@ class HMFSpacesTest(LmfdbTest):
         t = self.text(BASE + "2.2.40.1/9.1/2.2/E-a/a/")
         assert "Galois conjugates" in t and "2.2.40.1-3.1-c.1" in t
 
+    def test_related_objects(self):
+        # the isogeny class matched by traces; ec_nfcurves labels the conductor (w+7) 55.2, we 55.1
+        t = self.text(BASE + "2.2.5.1/55.1/2.2/a/a/")
+        assert "/EllipticCurve/2.2.5.1/55.2/a" in t
+        t = self.text(BASE + "2.2.5.1/31.1/2.2/a/a/")
+        assert "/EllipticCurve/2.2.5.1/31.1/a" in t
+        # through the LMFDB label of its L-function, 4-50e2-1.1-c1e2-0-1: a genus 2 curve over Q
+        t = self.text(BASE + "2.2.5.1/100.1/2.2/a/b/")
+        assert "/Genus2Curve/Q/2500/a" in t
+
     def test_lfunction_page(self):
         # L-function pages are at /L/ followed by the object's path, as elsewhere in the LMFDB
         LB = "/L" + BASE
