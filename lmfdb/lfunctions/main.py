@@ -1093,19 +1093,33 @@ def l_function_hmf_redirect_2(field, label):
                                   character='0', number='0'), code=301)
 
 
-# L-function of an embedding of a Hilbert newform, from the proof of concept's tables:
-# /L/ followed by the path of the embedding's page
+# L-functions of the Hilbert modular forms and Hecke characters proof of concept, at /L/
+# followed by the object's path; those the LMFDB has redirect to their page here
+def poc_lfunction_page(url):
+    from .LfunctionPoC import Lfunction_PoC, poc_instance
+    inst = poc_instance(url)
+    if inst is None:
+        return abort(404, "No L-function for the object %s in the database" % url)
+    if inst.get("label"):
+        return redirect(url_for_lfunction(inst["label"]), 301)
+    return render_single_Lfunction(Lfunction_PoC, {"url": url}, request)
+
+
 @l_function_page.route("/ModularForm/GL2/TotallyReal/<field>/<level>/<weight>/<char>/<orbit>/<int:c>/<int:j>/")
 def l_function_hmf_embedding_page(field, level, weight, char, orbit, c, j):
-    from lmfdb.hilbert_modular_forms.hmf_spaces import hmf_embedding_lfunction
-    return hmf_embedding_lfunction(field, level, weight, char, orbit, c, j)
+    return poc_lfunction_page("ModularForm/GL2/TotallyReal/%s/%s/%s/%s/%s/%d/%d" % (field, level, weight, char, orbit, c, j))
 
 
-# L-function of a Hecke character of a number field ############################
 @l_function_page.route("/Character/Hecke/<field>/<modulus>/<orbit>/<int:index>/")
 def l_function_hecke_page(field, modulus, orbit, index):
-    from lmfdb.characters.hecke import hecke_character_lfunction
-    return hecke_character_lfunction(field, modulus, orbit, index)
+    # an imprimitive character has the L-function of the primitive one inducing it; the
+    # trivial character the Dedekind zeta function of the field
+    from lmfdb.characters.hecke import primitive_lfunction_label, url_hecke_lfunction
+    label = "%s-%s-%s.%d" % (field, modulus, orbit, index)
+    prim = primitive_lfunction_label(label)
+    if prim != label:
+        return redirect(url_hecke_lfunction(prim))
+    return poc_lfunction_page("Character/Hecke/%s/%s/%s/%d" % (field, modulus, orbit, index))
 
 
 # L-function of GL(2) Maass form ###############################################
@@ -1349,7 +1363,8 @@ def set_bread_and_friends(info, L, request):
         info['factors_origins'] = L.factors_origins
         info['Linstances'] = L.instances
         info['downloads'] = L.downloads
-        info['downloads'].append(("Underlying data", url_for(".lfunc_data", label=L.label)))
+        if getattr(L, 'label', None):  # the rows of lfunc_lfunctions
+            info['downloads'].append(("Underlying data", url_for(".lfunc_data", label=L.label)))
 
         for elt in [info['origins'], info['friends'], info['factors_origins'], info['Linstances']]:
             if elt is not None:
@@ -1532,6 +1547,11 @@ def generateLfunctionFromUrl(*args, **kwds):
         pass
 
     # we only need to consider on the fly L-functions
+    if (args[0] == 'ModularForm' and args[1] == 'GL2' and args[2] == 'TotallyReal' and len(args) >= 10
+            and args[4] != 'holomorphic') or (args[0] == 'Character' and args[1] == 'Hecke'):
+        # the Hilbert modular forms and Hecke characters proof of concept
+        from .LfunctionPoC import Lfunction_PoC
+        return Lfunction_PoC(url='/'.join(map(str, args[:10] if args[0] == 'ModularForm' else args[:6])))
     if args[0] == 'ModularForm' and args[1] == 'GL2' and args[2] == 'TotallyReal' and args[4] == 'holomorphic':  # Hilbert modular form
         return Lfunction_HMF(label=args[5], character=args[6], number=args[7])
 

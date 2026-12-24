@@ -111,11 +111,12 @@ class HeckeCharacterTest(LmfdbTest):
         L = "/L/Character/Hecke/2.2.5.1/"
         # 5.1-b.1 (conductor 25 = 5 * 5): not in the LMFDB's L-function database
         t = self.tc.get(L + "5.1/b/1/").get_data(as_text=True)
-        assert "not in the LMFDB" in t and "Gamma_\\mathbb{R}(s + 1)" in t and "40 bits" in t
-        assert "Euler product" in t and "1.1" in t
+        assert "L-function of the Hecke character 2.2.5.1-5.1-b.1" in t
+        assert "Functional equation" in t and "Euler product" in t and "4.13290370521" in t
+        assert "/Character/Hecke/2.2.5.1/5.1/b/1" in t
         # 11.1-b.1 is 2-55-55.54-c0-0-0 there: its URL redirects to that page
         r = self.tc.get(L + "11.1/b/1/")
-        assert r.status_code == 301 and r.headers["Location"].endswith("/L/2-55-55.54-c0-0-0")
+        assert r.status_code == 301 and r.headers["Location"].endswith("/L/2/55/55.54/c0/0/0")
         # an imprimitive character redirects to the primitive one inducing it
         r = self.tc.get(L + "25.1/b/1/")
         assert r.status_code == 302 and r.headers["Location"].endswith(L + "5.1/b/1/")

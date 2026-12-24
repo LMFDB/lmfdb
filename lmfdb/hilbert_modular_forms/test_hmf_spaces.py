@@ -118,11 +118,18 @@ class HMFSpacesTest(LmfdbTest):
         LB = "/L" + BASE
         # one the LMFDB's L-function database has: the URL redirects to its page there
         r = self.tc.get(LB + "2.2.5.1/31.1/2.2/a/a/1/1/")
-        assert r.status_code == 301 and r.headers["Location"].endswith("/L/4-775-1.1-c1e2-0-0")
+        assert r.status_code == 301 and r.headers["Location"].endswith("/L/4/775/1.1/c1e2/0/0")
         # one it does not have: 2.2.5.1-124.1-2.4-a-a, rank 1
+        # rendered by the generic L-function page
         t = self.text(LB + "2.2.5.1/124.1/2.4/a/a/1/1/")
-        assert "not in the LMFDB's L-function database" in t and "Analytic rank" in t
-        assert "Euler product" in t and "Gamma_\\mathbb{C}" in t
+        assert "L-function of the Hilbert cusp form 2.2.5.1-124.1-2.4-a-a-1.1" in t
+        assert "Functional equation" in t and "Euler product" in t and "Selberg data" in t
+        assert "2.71795824004" in t and "Analytic rank" in t and "not determined" in t
+        # Origins: the embedding
+        assert BASE + "2.2.5.1/124.1/2.4/a/a/1/1" in t
+        # its zeros and Z-plot routes work too
+        assert self.tc.get("/L/Zeros" + BASE + "2.2.5.1/124.1/2.4/a/a/1/1/").status_code == 200
+        assert self.tc.get("/L/Plot" + BASE + "2.2.5.1/124.1/2.4/a/a/1/1/").status_code == 200
         # linked from the newform and embedding pages
         assert LB + "2.2.5.1/100.1/4.4/a/a/1/1/" in self.text(BASE + "2.2.5.1/100.1/4.4/a/a/")
         assert LB + "2.2.5.1/100.1/4.4/a/a/1/1/" in self.text(BASE + "2.2.5.1/100.1/4.4/a/a/1/1/")

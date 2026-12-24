@@ -960,29 +960,6 @@ def hmf_embedding(field, level, weight, char, orbit, c, j):
                            learnmore=learnmore_list())
 
 
-def hmf_embedding_lfunction(field, level, weight, char, orbit, c, j):
-    """The page of the L-function of an embedding, from LFUNC_TABLE, served by the L-function
-    blueprint at /L/ followed by the embedding's own path, as for the other objects. When the
-    LMFDB's L-function database has the same L-function, this redirects to its page there."""
-    from lmfdb.hilbert_modular_forms.poc_lfunction import render_lfunction
-    flabel = "%s-%s-%s-%s-%s" % (field, level, weight, char, orbit)
-    label = "%s-%d.%d" % (flabel, c, j)
-    L = db[LFUNC_TABLE].lookup(label) if LFUNC_TABLE in db.tablenames else None
-    if L is None:
-        abort(404, "No L-function for the embedding %s in the database" % label)
-    if L.get("lmfdb_label"):
-        return redirect(url_for("l_functions.by_full_label", label=L["lmfdb_label"]), 301)
-    gamma = r"\cdot".join(r"\Gamma_\mathbb{C}(s + %s)" % (str(n // 2) if n % 2 == 0 else r"\tfrac{%d}{2}" % n)
-                          for n in L["nu_real_doubled"])
-    return render_lfunction(L, "L-function of the Hilbert cusp form %s" % label, gamma,
-                            ("Hilbert cusp form", label, url_embedding(label)),
-                            bread_field(field, [(level, url_for("hmf.hmf_level", field=field, level=level)),
-                                                (weight, " "), (char, url_space(flabel.rsplit("-", 1)[0])),
-                                                (orbit, url_space(flabel)),
-                                                ("%d.%d" % (c, j), url_embedding(label)), ("L", " ")]),
-                            extra_friends=[("Newform orbit %s" % flabel, url_space(flabel))])
-
-
 def url_embedding_lfunction(label):
     """/L/ModularForm/GL2/TotallyReal/<field>/<level>/<weight>/<char>/<orbit>/<c>/<j>/"""
     flabel, cj = label.rsplit("-", 1)

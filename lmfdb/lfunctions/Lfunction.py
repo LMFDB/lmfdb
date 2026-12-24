@@ -136,8 +136,10 @@ def an_from_data(euler_factors,upperbound=30):
 # for L-functions of genus 2 curves.  Need to update after the
 # general data format has been specified.
 # TODO: Perhaps this should be a method of generic Lfunction class
-def makeLfromdata(L):
+def makeLfromdata(L, get_by_Lhash=None):
+    """get_by_Lhash: how to fetch the dual L-function's data, by default from lfunc_lfunctions."""
     data = L.lfunc_data
+    get_by_Lhash = get_by_Lhash or get_lfunction_by_Lhash
 
     # Mandatory properties
     L.Lhash = data.get('Lhash')
@@ -323,7 +325,7 @@ def makeLfromdata(L):
     else:
         from .main import url_for_lfunction
         dual_L_Lhash = data['conjugate']
-        dual_L_data = get_lfunction_by_Lhash(dual_L_Lhash)
+        dual_L_data = get_by_Lhash(dual_L_Lhash)
         if dual_L_data.get('label'):
             L.dual_link = url_for_lfunction(dual_L_data['label'])
         elif dual_L_data.get('origin'):
