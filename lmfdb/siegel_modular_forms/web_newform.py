@@ -615,8 +615,8 @@ class WebNewform():
 #            self.properties += [('CM/RM', 'no')]
 #        else:
 #            self.properties += [('CM', 'no')]
-#        if self.inner_twist_count >= 1:
-#            self.properties += [('Inner twists', prop_int_pretty(self.inner_twist_count))]
+        if self.inner_twist_count is not None and self.inner_twist_count >= 1:   # negative: not known
+            self.properties += [('Inner twists', prop_int_pretty(self.inner_twist_count))]
         self.title = "Newform orbit %s"%(self.label)
 
     # Breadcrumbs
