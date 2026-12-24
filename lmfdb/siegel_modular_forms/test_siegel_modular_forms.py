@@ -1063,6 +1063,29 @@ class SmfTest(LmfdbTest):
         data = self.tc.get("/ModularForm/GSp/Q/download_embedded_newform/2.K.61.3.0.a.a.1.1").get_data(as_text=True)
         assert "lambda_p_normalized" in data and "lambda_p_square_normalized" in data
 
+    def test_orbit_embedding_downloads(self):
+        """
+        The newform page of an orbit with embeddings offers all of them and their Satake
+        parameters as downloads, one entry per embedding: at level 61, weight (3,0), lambda_2 = -7,
+        so the first normalized value is -7/2^(3/2); the Satake parameters at 2 lie on the
+        unit circle. A form of degree 21 (no exact eigenvalues) gets them from the doubles
+        """
+        self.need_cc("2.K.61.3.0.a.a")
+        self.check("2/K/61/3.0/a/a/", ["Embeddings to text", "Satake parameters to text"])
+        data = self.tc.get("/ModularForm/GSp/Q/download_embeddings/2.K.61.3.0.a.a").get_data(as_text=True)
+        assert "2.K.61.3.0.a.a.1.1" in data and "-2.47487" in data
+        data = self.tc.get("/ModularForm/GSp/Q/download_satake/2.K.61.3.0.a.a").get_data(as_text=True)
+        assert "2.K.61.3.0.a.a.1.1" in data and "satake_parameters" in data
+        import json
+        import re
+        body = json.loads(re.search(r"(\{.*\})", data, re.S).group(1))
+        alphas = body["embeddings"][0]["satake_parameters"]["3"]
+        assert len(alphas) == 4 and all(abs(abs(complex(*z)) - 1) < 1e-9 for z in alphas)
+        self.need_cc("2.K.964.3.0.a.g")
+        data = self.tc.get("/ModularForm/GSp/Q/download_satake/2.K.964.3.0.a.g").get_data(as_text=True)
+        assert "2.K.964.3.0.a.g.1.21" in data
+        assert self.tc.get("/ModularForm/GSp/Q/download_embeddings/2.K.61.3.0.a.zz").status_code == 404
+
     def test_embedded_newform_large_degree(self):
         """
         A form with Hecke field of degree 21 has no smf_hecke_nf row: its embeddings come

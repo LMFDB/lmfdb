@@ -374,6 +374,71 @@ def make_data():
                           lang=lang,
                           title='Coefficient data for embedded newform %s,'%label)
 
+    def _orbit_cc_rows(self, label, cols):
+        """The newform row (label, weight, hecke_orbit_code, level) and its
+        rows of smf_hecke_cc in the order of the embeddings, or an abort response"""
+        f = db.smf_newforms.lookup(label, ['label', 'weight', 'hecke_orbit_code', 'level'])
+        if f is None:
+            return None, abort(404, "Label not found: %s" % label)
+        rows = []
+        if 'smf_hecke_cc' in db.tablenames:
+            rows = list(db.smf_hecke_cc.search({'hecke_orbit_code': f['hecke_orbit_code']}, cols, sort=['embedding_index']))
+        if not rows:
+            return None, abort(404, "No embeddings stored for %s" % label)
+        return (f, rows), None
+
+    def download_embeddings(self, label, lang='text'):
+        """All the embeddings of a newform orbit (its rows of smf_hecke_cc), as download_embedding"""
+        res, err = self._orbit_cc_rows(label, ['label', 'embedding_root_real', 'embedding_root_imag',
+                                               'lambda_p_normalized', 'lambda_p_square_normalized',
+                                               'exact', 'error_bound'])
+        if err is not None:
+            return err
+        f, rows = res
+        for r in rows:
+            root = (r.pop('embedding_root_real', None), r.pop('embedding_root_imag', None))
+            if root != (None, None):
+                r['root'] = root
+        w = 2 * f['weight'][0] + f['weight'][1] - 3
+        data = {'label': label, 'weight': f['weight'],
+                'normalization': 'lambda_p_normalized: pairs [re, im] of iota(lambda_p)/p^(%d/2) for the primes p < 100; '
+                                 'lambda_p_square_normalized: iota(lambda_{p^2})/p^%d for p^2 < 100; null where p divides the level '
+                                 'or the value is not known' % (w, w),
+                'embeddings': rows}
+        return self._wrap(Json.dumps(data), label + '.embeddings', lang=lang,
+                          title='Embeddings of newform %s,' % label)
+
+    def download_satake(self, label, lang='text'):
+        """The Satake parameters alpha_{p,1}, ..., alpha_{p,4} (pairs [re, im], normalized to be
+        unitary for the tempered forms) of every embedding at the good primes p < 100, as on the
+        embedded newform pages (WebNewform.satake_parameters): null where the stored values do not
+        determine them to 6 digits"""
+        res, err = self._orbit_cc_rows(label, ['label'])
+        if err is not None:
+            return err
+        _, rows = res
+        elabels = [r['label'][len(label) + 1:] for r in rows]
+        try:
+            form = WebNewform.by_label(label, embedding_label=elabels[0])
+        except ValueError as e:
+            return abort(404, str(e))
+        out = []
+        for el in elabels:
+            form.embedding_label = el
+            form.__dict__.pop('_satake_exact', None)       # lazy, depends on the embedding
+            form.setup_cc_data({'CC_m': [form.embedding_from_embedding_label(el)]})
+            params = {}
+            for p in form.cc_good_primes():
+                a = form.satake_parameters(p)
+                params[str(p)] = None if a is None else [[z.real, z.imag] for z in a]
+            out.append({'label': '%s.%s' % (label, el), 'satake_parameters': params})
+        data = {'label': label, 'weight': form.weight,
+                'normalization': 'alpha_{p,i}: inverse roots of Q_p(p^(-w/2) T), w = 2k + j - 3, Q_p the spin Euler factor; '
+                                 'ordered by argument, then absolute value; good primes p < 100 only',
+                'embeddings': out}
+        return self._wrap(Json.dumps(data), label + '.satake', lang=lang,
+                          title='Satake parameters of newform %s,' % label)
+
     def download_newform(self, label, lang='text'):
         data = db.smf_newforms.lookup(label)
         if data is None:

@@ -900,9 +900,9 @@ class WebNewform():
             if self.has_fourier_coefficients:
                 downloads.append(('Fourier coefficients to Sage', url_for('.download_qexp', label=label)))
             downloads.append(('Trace form to text', url_for('.download_traces', label=label)))
-            #if self.has_complex_qexp:
-            #    downloads.append(('Embeddings to text', url_for('.download_cc_data', label=label)))
-            #    downloads.append(('Satake angles to text', url_for('.download_satake_angles', label=label)))
+            if self.has_cc_rows:
+                downloads.append(('Embeddings to text', url_for('.download_embeddings', label=label)))
+                downloads.append(('Satake parameters to text', url_for('.download_satake', label=label)))
             downloads.append(('All stored data to text', url_for('.download_newform', label=label)))
         else:
             label = '%s.%s'%(self.label, self.embedding_label)
