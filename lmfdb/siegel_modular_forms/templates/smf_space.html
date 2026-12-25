@@ -5,6 +5,14 @@
 <h2> Defining parameters </h2>
 
 <table>
+  {% if space.degree > 2 %}
+  <tr>
+    <td> {{ KNOWL('mf.siegel.degree', title='Degree') }}: </td>
+    <td> \( n \) </td>
+    <td>\(=\)</td>
+    <td>\( {{ space.degree }} \)</td>
+  </tr>
+  {% endif %}
   <tr>
     <td> {{ KNOWL('mf.siegel.family', title='Family') }}: </td>
     <td>{{ space.family_str }}</td>
@@ -17,7 +25,7 @@
   </tr>
   <tr>
     <td> {{ KNOWL('mf.siegel.weight', title='Weight') }}: </td>
-    <td> \( (k,j) \) </td>
+    <td> \( {% if space.degree > 2 %}k{% else %}(k,j){% endif %} \) </td>
     <td>\(=\)</td>
     <td>\({{ space.weight_str }}\)</td>
   </tr>
@@ -51,6 +59,9 @@
 
 <p>The following table gives the dimensions of various {{ KNOWL('mf.siegel.subspaces', title='subspaces') }} of \({{space.cusp_latex()}}\).</p>
 
+{% endif %}
+
+{% if not (space.degree == 2 and (space.weight[0] == 1 or space.weight_parity * space.char_parity == -1)) %}
 
 <table class="dimgrid">
   <thead>
@@ -89,13 +100,43 @@
 
 {% endif %}
 
-{% if space.trivial_character and space.new_cusp_dim > 0 and space.ALdims %}
+{% if not space.dims_proved %}
+<p>{{ KNOWL('mf.siegel.conjectural_dimension', title='These dimensions are conjectural') }}: they have not been proved.</p>
+{% endif %}
+
+{% if space.trivial_character and space.new_cusp_dim and space.ALdims %}
 <p>The following table gives the dimensions of the cuspidal new subspaces with specified eigenvalues for the {{ KNOWL('mf.siegel.atkin-lehner',title='Atkin-Lehner operators') }}{% if space.factored_level %} and the {{ KNOWL('mf.siegel.fricke',title='Fricke involution') }}{% endif %}.</p>
 
 {{ space.ALdim_table() | safe }}
 {% endif %}
 
 {% if space.is_display_decomp %}
+
+{% if space.has_trace_form and space.traces %}
+<script>
+function show_qexp(qstyle) {
+    $('.smalloutput').hide();
+    $('.mediumoutput').hide();
+    $('.'+qstyle).show();
+    return false;
+  }
+</script>
+<h2 id="qexp-anchor"> {{ KNOWL('mf.siegel.trace_form', title='Trace form') }} </h2>
+<form id="qexp">
+  <table><tr><td>
+  <div class="smalloutput">
+    <span>\(L_{\rm spin}(\operatorname{Tr}(S),s)\) = {{ space.trace_expansion(prec_max=10) | safe }}</span>
+  </div>
+  <div class="mediumoutput nodisplay">
+    <span>\(L_{\rm spin}(\operatorname{Tr}(S),s)\) = {{ space.trace_expansion(prec_max=100) | safe }}</span>
+  </div></td></tr></table>
+  <p style="padding-left: 1ch;">
+    <a onclick="show_qexp('smalloutput'); return false" href="#" class="mediumoutput nodisplay">Show fewer terms</a>
+    <a onclick="show_qexp('mediumoutput'); return false" href="#" class="smalloutput">Show more terms</a>
+  </p>
+</form>
+<p>The sum of the {{ KNOWL('lfunction.dirichlet_series', title='Dirichlet series') }} of the spin \(L\)-functions of the newforms of the space, with multiplicity.</p>
+{% endif %}
 
 {% if space.dim_grid.has_eis_dim() %}
 
@@ -109,6 +150,21 @@
 
 {% include 'search_results_table.html' %}
 
+{% endif %}
+
+{% if space.oldspace_status in ['ok', 'missing', 'mismatch'] %}
+<h2> {{ KNOWL('mf.siegel.newspace', title='Decomposition') }} of \({{ space.cusp_old_latex() }}\) into lower level spaces</h2>
+
+{% if space.oldspace_status == 'ok' %}
+<div class="center">
+  \( {{ space.cusp_old_latex() }} \simeq \) {{ space.oldspace_decomposition() | safe }}
+</div>
+<p>Here \(S_{k,j}^{\mathrm{new}}(K(M))_{T}\) is the span of the newforms of level \(M\) and {{ KNOWL('mf.siegel.automorphic_type', title='automorphic type') }} \(T\). Over each prime \(p\) dividing \(N/M\), with \(c = v_p(M)\) and \(n = v_p(N)\), a newform of general type (G) occurs \(\lfloor (n-c+2)^2/4 \rfloor\) times and a Saito-Kurokawa lift (P) \(\lfloor (n-c)/2 \rfloor + 1\) times; the multiplicity is the product over these primes.</p>
+{% elif space.oldspace_status == 'missing' %}
+<p>The decomposition is not available: the newforms of some level \(M\) properly dividing \(N\) are not all in the database.</p>
+{% else %}
+<p>The decomposition is not available: the dimensions of the newspaces of lower level do not add up to the dimension of the old subspace.</p>
+{% endif %}
 {% endif %}
 
 {% endblock %}

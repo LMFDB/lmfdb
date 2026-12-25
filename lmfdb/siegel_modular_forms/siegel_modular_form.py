@@ -14,27 +14,30 @@ from lmfdb.utils import (
     parse_ints, parse_floats, parse_bool, parse_primes, parse_nf_string,
     parse_noop, parse_equality_constraints, integer_options, parse_subset,
     search_wrap, display_float, factor_base_factorization_latex,
-    flash_error, to_dict, comma, display_knowl, bigint_knowl, num2letters,
+    flash_error, flash_info, to_dict, comma, display_knowl, bigint_knowl, num2letters,
     SearchArray, TextBox, SelectBox, TextBoxWithSelect,
     RowSpacer, HiddenBox, SearchButtonWithSelect,
-    SubsetBox, ParityMod, CountBox,
+    SubsetBox, ParityMod, CountBox, YesNoBox, DoubleSelectBox,
     StatsDisplay, proportioners, totaler, integer_divisors,
     redirect_no_cache)
-from psycodict.utils import range_formatter
+from psycodict.utils import range_formatter, SearchParsingError
 from lmfdb.utils.search_parsing import search_parser
 from lmfdb.utils.interesting import interesting_knowls
-from lmfdb.utils.search_columns import SearchColumns, LinkCol, MathCol, ProcessedCol, MultiProcessedCol, ColGroup, SpacerCol
+from lmfdb.utils.search_columns import SearchColumns, LinkCol, MathCol, FloatCol, ProcessedCol, MultiProcessedCol, ColGroup, SpacerCol
 from lmfdb.api import datapage
 from lmfdb.siegel_modular_forms.web_newform import (
-    WebNewform, LABEL_RE,
-    cyc_display, field_display_gen)
+    WebNewform, LABEL_RE, HAS_TWISTS,
+    cyc_display, field_display_gen, quad_field_knowl)
 from lmfdb.siegel_modular_forms import smf_page
+from lmfdb.siegel_modular_forms import legacy
 from lmfdb.siegel_modular_forms.web_space import (
     aut_rep_type_sort_key, family_str_to_char, family_char_to_str,
     WebNewformSpace, WebGamma1Space, DimGrid, convert_spacelabel_from_conrey,
     get_bread, get_search_bread, get_dim_bread, newform_search_link,
-    ALdim_table, NEWLABEL_RE as NEWSPACE_RE, OLDLABEL_RE as OLD_SPACE_LABEL_RE)
+    ALdim_table, HIGHER_DEGREE_TYPE_NAMES, HAS_MULTIPLICITY, HAS_DIMS_PROVED, conjectural_mark, display_dim, NEWLABEL_RE as NEWSPACE_RE, OLDLABEL_RE as OLD_SPACE_LABEL_RE)
 from lmfdb.siegel_modular_forms.download import SMF_download
+from lmfdb.siegel_modular_forms.arthur import weight_display
+from lmfdb.sato_tate_groups.main import st_display_knowl, st4_label_by_name
 
 INT_RE = re.compile("^[0-9]*$")
 POSINT_RE = re.compile("^[1-9][0-9]*$")
@@ -67,17 +70,35 @@ def degree_bound():
 @cached_function
 def weight_bound(wt_len=2, nontriv=None):
     if nontriv:
-        wts = db.smf_newforms.search({'char_order':{'$ne':1}}, 'weight')
+        wts = db.smf_newforms.search({'degree': 2, 'char_order':{'$ne':1}}, 'weight')
     else:
-        wts = db.smf_newforms.search({}, 'weight')
+        wts = db.smf_newforms.search({'degree': 2}, 'weight')
     return max([w for w in wts if len(w) == wt_len])
+
+@cached_function
+def vector_weight_k_bound(j=2):
+    """
+    The largest k of a stored weight (k, j), and at least 17: the upper end of the
+    browse range (17,j)-(k,j), which must keep j fixed.  (weight_bound(2) is the
+    lexicographic maximum, whose j need not be this j.)
+    """
+    wts = db.smf_newforms.search({'degree': 2}, 'weight')
+    return max([17] + [w[0] for w in wts if len(w) == 2 and w[1] == j])
 
 @cached_function
 def level_bound(nontriv=None):
     if nontriv:
-        return db.smf_newforms.max('level',{'char_order':{'$ne':1}})
+        return db.smf_newforms.max('level',{'degree': 2, 'char_order':{'$ne':1}})
     else:
-        return db.smf_newforms.max('level')
+        return db.smf_newforms.max('level', {'degree': 2})
+
+@cached_function
+def higher_degree_weights():
+    """{n: sorted weights k} of the stored spaces of degree n > 2 with cusp forms (level 1)"""
+    ans = defaultdict(set)
+    for r in db.smf_newforms.search({'degree': {'$gt': 2}}, ['degree', 'weight']):
+        ans[r['degree']].add(r['weight'][0])
+    return {n: sorted(ks) for n, ks in sorted(ans.items())}
 
 #############################################################################
 # The following functions are used for processing columns in search results #
@@ -108,32 +129,130 @@ def display_AL(info):
     return all(mf['char_order'] == 1 for mf in results)
 
 def display_Fricke(info):
-    return any(mf['char_order'] == 1 for mf in info["results"])
+    # At level 1 the Fricke involution is trivial, so the column carries nothing.
+    return any(mf['char_order'] == 1 and mf['level'] > 1 for mf in info["results"])
 
 # For spaces
-def display_decomp(level, weight, char_orbit_label, hecke_orbit_dims):
-    # input: ['level', 'weight', 'char_orbit_label', 'hecke_orbit_dims']
-    if hecke_orbit_dims is None: # shouldn't happen
-        return 'unknown'
-    dim_dict = defaultdict(int)
+def _query_js(weight):
+    """
+    The values of j allowed by the weight constraint of a query, or None when
+    the constraint does not fix them (no weight, or a range of weights).
+    """
+    if isinstance(weight, dict) and '$in' in weight:
+        ws = weight['$in']
+    elif isinstance(weight, (str, list, tuple)):
+        ws = [weight]
+    else:
+        return None
+    js = set()
+    for w in ws:
+        if isinstance(w, str):
+            w = w.strip('{} ').split(',')
+        js.add(int(w[1]))
+    return js
+
+def empty_search_note(info, query):
+    """
+    Say why a search found nothing when every space it asks for is 0: the
+    element -1 of Sp(4) lies in each of the groups here and acts on
+    M_{k,j}(Gamma, chi) by chi(-1)(-1)^j, so the space is 0 unless chi(-1) = (-1)^j.
+    The note is shown only on an empty first page.
+    """
+    if info.get('number') != 0 or info.get('start', 0) != 0:
+        return
+    jpar = query.get('weight_parity')
+    js = _query_js(query.get('weight'))
+    if js:
+        pars = set((-1)**j for j in js)
+        if len(pars) > 1 or (jpar is not None and jpar not in pars):
+            return
+        jpar = pars.pop()
+    if jpar is None:
+        return
+    cpar = query.get('char_parity')
+    if cpar is None and (query.get('char_orbit_index') == 1 or query.get('char_order') == 1):
+        cpar = 1
+    if cpar is None:
+        # no condition on the character: explain only if no stored space has odd character
+        if jpar == 1 or db.smf_newspaces.exists({'char_parity': -1}):
+            return
+        cpar = 1
+        stored = " Every space in the database has even character."
+    else:
+        stored = ""
+    if cpar == jpar:
+        return
+    flash_info(r"there are no Siegel modular forms of weight \((k,j)\) with \(j\) %s and %s character, "
+               r"since \(-1_4\) acts on such a space by \(\chi(-1)(-1)^j = -1\).%s"
+               % ("odd" if jpar == -1 else "even", "even" if cpar == 1 else "odd", stored))
+
+def empty_note_postprocess(res, info, query):
+    empty_search_note(info, query)
+    return res
+
+def decomp_postprocess(res, info, query):
+    """
+    The Galois orbits of cusp forms stored in each space of the results, as
+    hecke_orbit_dims: a list of (dim, multiplicity, label).  smf_newspaces has
+    no such column, and the forms stored in a space need not fill it.
+    """
+    empty_search_note(info, query)
+    if not res:
+        return res
+    proj = ['space_label', 'dim', 'label'] + (['multiplicity'] if HAS_MULTIPLICITY else [])
+    orbits = defaultdict(list)
+    for f in db.smf_newforms.search({'space_label': {'$in': [r['label'] for r in res]}, 'is_cuspidal': True}, proj):
+        orbits[f['space_label']].append((f['dim'], f.get('multiplicity') or 1, f['label']))
+    for r in res:
+        r['hecke_orbit_dims'] = orbits.get(r['label'], [])
+    return res
+
+def space_search_fields(space_label):
+    # The search-form fields that select the space with this label, e.g.
+    # 2.P.2.10.12.a -> degree 2, family principal, level 2, weight (10,12), character 2.a.
+    degree, family, level, *weight, char_orbit_label = space_label.split('.')
+    return {'degree': degree, 'family': family_char_to_str(family), 'level': level,
+            'weight': weight[0] if len(weight) == 1 else '(%s)' % ','.join(weight),
+            'char_label': '%s.%s' % (level, char_orbit_label)}
+
+def display_decomp(level, weight, char_orbit_label, hecke_orbit_dims, new_cusp_dim, space_label=None):
+    # hecke_orbit_dims: the (dim, multiplicity, label) of the stored orbits of
+    # cusp forms (decomp_postprocess); the label may be missing.  A single
+    # orbit links to its page, several of the same dimension and multiplicity
+    # to a search for exactly those forms of the space.
+    if not hecke_orbit_dims and not new_cusp_dim:
+        return ''
+    groups = defaultdict(list)
+    for orbit in hecke_orbit_dims:
+        groups[tuple(orbit[:2])].append(orbit[2] if len(orbit) > 2 else None)
     terms = []
-    for dim in hecke_orbit_dims:
-        dim_dict[dim] += 1
-    for dim in sorted(dim_dict.keys()):
-        count = dim_dict[dim]
-        query = {'weight':weight,
-                 'char_label':'%s.%s'%(level,char_orbit_label),
-                 'cusp_dim':dim}
+    for dim, mult in sorted(groups):
+        labels = groups[(dim, mult)]
+        count = len(labels)
+        term = r'%s' % dim if mult == 1 else r'%s\times%s' % (dim, mult)
         if count > 3:
-            short = r'\({0}\)+\(\cdots\)+\({0}\)'.format(dim)
+            short = r'\({0}\)+\(\cdots\)+\({0}\)'.format(term)
             title = '%s newforms' % count
         else:
-            short = '+'.join([r'\(%s\)'%dim]*count)
-            title=None
-        if count == 1:
-            query['jump'] = 'yes'
-        link = newform_search_link(short, title=title, **query)
-        terms.append(link)
+            short = '+'.join([r'\(%s\)'%term]*count)
+            title = None
+        if count == 1 and labels[0]:
+            terms.append("<a href='%s'>%s</a>" % (url_for_label(labels[0]), short))
+            continue
+        if space_label is None and labels[0]:
+            space_label = '.'.join(labels[0].split('.')[:-1])
+        if space_label is not None:
+            # the space as visible search fields, so that refining or paging keeps it
+            query = dict(space_search_fields(space_label), dim=dim, is_cuspidal='yes')
+            if HAS_MULTIPLICITY:
+                query['multiplicity'] = mult
+        else:
+            query = {'weight': weight, 'char_label': '%s.%s' % (level, char_orbit_label), 'dim': dim}
+        terms.append(newform_search_link(short, title=title, **query))
+    # the forms not in the database
+    rest = (new_cusp_dim or 0) - sum(orbit[0] * orbit[1] for orbit in hecke_orbit_dims)
+    if rest > 0:
+        terms.append(r'\(%s\) not computed' % rest)
     return r'+'.join(terms)
 
 def show_ALdims_col(info):
@@ -144,6 +263,9 @@ def display_ALdims(level, weight, al_dims, al_dims_G):
         return ALdims_knowl(al_dims, al_dims_G, level, weight)
     else:
         return ''
+
+def show_mult_col(info):
+    return any((f.get('multiplicity') or 1) > 1 for f in info["results"])
 
 def set_info_funcs(info):
     info["mf_url"] = lambda mf: url_for_label(mf['label'])
@@ -200,8 +322,9 @@ def index():
     # info["degree_list"] = ('2', '3-%d' % degree_bound())
     # info["degree_list"] = ('2')
     info["degree"] = 2
+    info["higher_degrees"] = higher_degree_weights()
     info["weight_list"] = ('2', '3', '4', '5-8', '9-16', '17-%d' % weight_bound()[0] )
-    info["vector_weight_list"] = ('(3,2)', '(4,2)', '(5,2)-(8,2)', '(9,2)-(16,2)', '(17,2)-(%d,%d)' % (weight_bound(2)[0], weight_bound(2)[1]) )
+    info["vector_weight_list"] = ('(3,2)', '(4,2)', '(5,2)-(8,2)', '(9,2)-(16,2)', '(17,2)-(%d,2)' % vector_weight_k_bound(2) )
     info["level_list"] = ('1', '2-10', '11-100', '101-%d' % level_bound() )
     return render_template("smf_browse.html",
                            info=info,
@@ -373,10 +496,10 @@ def render_embedded_newform_webpage(newform_label, embedding_label):
     except ValueError as err:
         return abort(404, err.args)
     info['CC_m'] = [m]
-    info['CC_n'] = [0, 1000]
-    # errs.extend(parse_prec(info))
     errs = parse_prec(info)
     newform.setup_cc_data(info)
+    if not newform.has_complex_qexp:
+        return abort(404, "No complex embedding data for %s" % label)
     if errs:
         flash_error("%s", "<br>".join(errs))
     return render_template("smf_embedded_newform.html",
@@ -398,6 +521,10 @@ def render_space_webpage(label):
     info = {'results':space.newforms, # so we can reuse search result code
             'columns':newform_columns}
     set_info_funcs(info)
+    if space.degree > 2:
+        # the cusp forms of degree > 2 are Ikeda and Miyawaki lifts (see WebNewformSpace)
+        info["subspace_type"]['S'] = {'S_' + T: HIGHER_DEGREE_TYPE_NAMES[T] for T in space.higher_degree_types}
+        info["subspace_num"]['S'] = len(space.higher_degree_types)
     return render_template("smf_space.html",
                            info=info,
                            space=space,
@@ -425,6 +552,52 @@ def render_full_gamma1_space_webpage(label):
                            learnmore=learnmore_list(),
                            title=space.title,
                            friends=space.friends)
+
+# URLs of the old Siegel modular forms pages (samples and families): see legacy.py
+OLD_FAMILIES = ['Sp4Z', 'Sp4Z_2', 'Sp4Z_j', 'Kp', 'Gamma_2', 'Gamma0_2', 'Gamma1_2', 'Gamma0_3',
+                'Gamma0_3_psi_3', 'Gamma0_4', 'Gamma0_4_psi_4', 'Gamma0_4_half', 'Sp6Z', 'Sp8Z']
+
+
+@smf_page.route("/<old_label>")
+@smf_page.route("/<old_label>/")
+def by_old_label(old_label):
+    family = old_label.split('.')[0]
+    if family not in OLD_FAMILIES:
+        return abort(404, "No Siegel modular form page %s" % old_label)
+    if '.' in old_label:
+        return legacy.redirect_sample(old_label)
+    return legacy.redirect_family(family)
+
+
+@smf_page.route("/Sp4Z_j")
+@smf_page.route("/Sp4Z_j/")
+def old_Sp4Z_j():
+    return legacy.redirect_family('Sp4Z_j')
+
+
+@smf_page.route("/Sp4Z_j/<int:k>/<int:j>")
+@smf_page.route("/Sp4Z_j/<int:k>/<int:j>/")
+def old_Sp4Z_j_space(k, j):
+    return legacy.redirect_space(k, j)
+
+
+@smf_page.route("/Sp4Z/<int:k>")
+@smf_page.route("/Sp4Z/<int:k>/")
+def old_Sp4Z_space(k):
+    return legacy.redirect_space(k, 0)
+
+
+@smf_page.route("/Sp4Z_2/<int:k>")
+@smf_page.route("/Sp4Z_2/<int:k>/")
+def old_Sp4Z_2_space(k):
+    return legacy.redirect_space(k, 2)
+
+
+@smf_page.route("/Sp4Z/<int:k>/<orbit>")
+@smf_page.route("/Sp4Z/<int:k>/<orbit>/")
+def old_Sp4Z_form(k, orbit):
+    return legacy.redirect_sample('Sp4Z.%d_%s' % (k, orbit))
+
 
 @smf_page.route("/data/<label>")
 def mf_data(label):
@@ -531,6 +704,10 @@ def by_url_family_label(degree, family):
     # label = str(degree)+"."+str(family)
     # return render_family_webpage(label)
     info = to_dict(request.args, search_array=SMFSearchArray())
+    if ('degree' in info) or ('family' in info):
+        return redirect(url_for('.index', **request.args), code=307)
+    info['degree'] = degree
+    info['family'] = family
     return newform_search(info)
 
 @smf_page.route("/<int:degree>/<family>/<int:level>/")
@@ -561,6 +738,12 @@ def by_url_full_space_label(degree, family, level, weight):
     # label = ".".join([str(w) for w in [degree, family, level, weight]])
     # return render_full_space_webpage(label)
     info = to_dict(request.args, search_array=SMFSearchArray())
+    if any(key in info for key in ('degree', 'family', 'level', 'weight')):
+        return redirect(url_for('.index', **request.args), code=307)
+    info['degree'] = degree
+    info['family'] = family
+    info['level'] = level
+    info['weight'] = '(%s)' % ','.join(weight.split('.'))
     return newform_search(info)
 
 @smf_page.route("/<int:degree>/<family>/<int:level>/<weight>/<char_orbit_label>/")
@@ -581,24 +764,27 @@ def by_url_newform_label(degree, family, level, weight, char_orbit_label, hecke_
     label = ".".join(map(str, [degree, family, level, weight, char_orbit_label, hecke_orbit]))
     return render_newform_webpage(label)
 
-# Utility redirect for bread and links from embedding table
-@smf_page.route("/<int:degree>/<family>/<int:level>/<int:weight>/<char_orbit_label>/<hecke_orbit>/<embedding_label>/")
+# Utility redirect for bread and links from embedding table: .../<hecke_orbit>/<n>.<i>/
+@smf_page.route("/<int:degree>/<family>/<int:level>/<weight>/<char_orbit_label>/<hecke_orbit>/<embedding_label>/")
 def by_url_newform_conrey5(degree, family, level, weight, char_orbit_label, hecke_orbit, embedding_label):
-    # print("routed to by_url_newform_conrey5")
     if embedding_label.count('.') != 1:
         return abort(404, "Invalid embedding label: periods")
     conrey_index, embedding = embedding_label.split('.')
     if not (conrey_index.isdigit() and embedding.isdigit()):
         return abort(404, "Invalid embedding label: not integers")
-    return redirect(url_for("smf.by_url_embedded_newform_label", level=level, weight=weight, char_orbit_label=char_orbit_label, hecke_orbit=hecke_orbit, conrey_index=conrey_index, embedding=embedding), code=301)
+    return redirect(url_for("smf.by_url_embedded_newform_label", degree=degree, family=family, level=level, weight=weight,
+                            char_orbit_label=char_orbit_label, hecke_orbit=hecke_orbit,
+                            conrey_index=conrey_index, embedding=embedding), code=301)
 
-# Embedded modular form
-@smf_page.route("/<int:level>/<int:weight>/<char_orbit_label>/<hecke_orbit>/<int:conrey_index>/<int:embedding>/")
-def by_url_embedded_newform_label(level, weight, char_orbit_label, hecke_orbit, conrey_index, embedding):
-    # print("routed to by_url_embedded_newform_label")
+# Embedded modular form: label degree.family.level.k.j.char_orbit.hecke_orbit.conrey_index.embedding
+@smf_page.route("/<int:degree>/<family>/<int:level>/<weight>/<char_orbit_label>/<hecke_orbit>/<int:conrey_index>/<int:embedding>/")
+def by_url_embedded_newform_label(degree, family, level, weight, char_orbit_label, hecke_orbit, conrey_index, embedding):
     if conrey_index <= 0 or embedding <= 0:
         return abort(404, "Invalid embedding label: negative values")
-    newform_label = ".".join(map(str, [level, weight, char_orbit_label, hecke_orbit]))
+    valid_weight = check_valid_weight(weight, degree)
+    if not valid_weight[0]:
+        return abort(404, valid_weight[1])
+    newform_label = ".".join(map(str, [degree, family, level, weight, char_orbit_label, hecke_orbit]))
     embedding_label = ".".join(map(str, [conrey_index, embedding]))
     return render_embedded_newform_webpage(newform_label, embedding_label)
 
@@ -620,7 +806,7 @@ def url_for_label(label):
     elif len(slabel) == 3:
         func = "smf.by_url_level"
     elif len(slabel) == 2:
-        func = "smf.by_url_family"
+        func = "smf.by_url_family_label"
     elif len(slabel) == 1:
         func = "smf.by_url_degree"
     else:
@@ -630,6 +816,11 @@ def url_for_label(label):
         raise ValueError("Invalid label")
     keytypes_start = [POSINT_RE, ALPHACAP_RE, POSINT_RE]
     keytypes_end = [ALPHA_RE, ALPHA_RE, POSINT_RE, POSINT_RE]
+    if len(slabel) <= len(keytypes_start):
+        # degree, degree.family or degree.family.level
+        if not all(keytypes_start[i].match(x) for i, x in enumerate(slabel)):
+            raise ValueError("Invalid label")
+        return url_for(func, **{keys[i]: x for i, x in enumerate(slabel)})
     if len(keytypes_start)+len(keytypes_end)+int(slabel[0]) < len(slabel):
         raise ValueError("Invalid label")
     for i in range (len(keytypes_start)):
@@ -733,6 +924,14 @@ def download_embedded_newform(label):
     return SMF_download().download_embedding(label)
 
 
+@smf_page.route("/download_embeddings/<label>")
+def download_embeddings(label):
+    return SMF_download().download_embeddings(label)
+
+@smf_page.route("/download_satake/<label>")
+def download_satake(label):
+    return SMF_download().download_satake(label)
+
 @smf_page.route("/download_newspace/<label>")
 def download_newspace(label):
     # print("routed to download_newspace")
@@ -826,25 +1025,113 @@ newform_only_fields = {
     'inner_twist_count': 'Inner twist count',
     'analytic_rank': 'Analytic rank',
     'is_self_dual': 'Is self dual',
+    'sato_tate_group': 'Sato-Tate group',
 }
+
+VECTOR_WEIGHT_RE = re.compile(r'^\s*[\(\[]\s*(\d+)\s*(?:,\s*(\d+)\s*)?[\)\]]\s*$')
+VECTOR_WEIGHT_ITEM = r'[\(\[][^\(\)\[\]]*[\)\]]'
+VECTOR_WEIGHT_LIST_RE = re.compile(r'^\s*%s(\s*-\s*%s)?(\s*,\s*%s(\s*-\s*%s)?)*\s*,?\s*$' % ((VECTOR_WEIGHT_ITEM,) * 4))
+
+# The error messages below do not contain the input: callers flash them after escaping it.
+
+def vector_weight(s):
+    """
+    The weight (k, j) written as "(k,j)", "[k,j]", "(k)" or "[k]" (then j = 0).
+    """
+    m = VECTOR_WEIGHT_RE.match(s)
+    if m is None:
+        raise ValueError("A weight must have the form (k,j)")
+    return int(m.group(1)), int(m.group(2) or 0)
+
+def vector_weight_options(s, max_opts=200):
+    """
+    The weights (k, j) of a comma-separated list of weights (k,j) and ranges
+    (k1,j)-(k2,j) of the same j.
+    """
+    if not VECTOR_WEIGHT_LIST_RE.match(s):
+        raise ValueError("It needs to be a comma-separated list of weights (k,j) and ranges (k1,j)-(k2,j)")
+    wts = []
+    for item in re.findall(r'%s(?:\s*-\s*%s)?' % (VECTOR_WEIGHT_ITEM, VECTOR_WEIGHT_ITEM), s):
+        ends = [vector_weight(w) for w in item.split('-')]
+        if len(ends) == 1:
+            wts.append(ends[0])
+            continue
+        (k1, j1), (k2, j2) = ends
+        if j1 != j2:
+            raise ValueError("A range of weights (k1,j)-(k2,j) must keep j fixed")
+        if k2 - k1 + 1 > max_opts:
+            raise ValueError("Table too large: at most %d options for weight" % max_opts)
+        wts.extend((k, j1) for k in range(k1, k2 + 1))
+    if len(wts) > max_opts:
+        raise ValueError("Table too large: at most %d options for weight" % max_opts)
+    return wts
+
+SCALAR_WEIGHT_LIST_RE = re.compile(r'^\s*\d*\s*(-\s*\d*\s*)?(,\s*\d*\s*(-\s*\d*\s*)?)*$')
+MAX_SCALAR_WEIGHT = 200
+
+def scalar_weight_options(s, max_opts=200):
+    """
+    The scalar weights (k, 0) of a comma-separated list of integers k and ranges k1-k2.
+    An open range k1- or -k2 runs up to MAX_SCALAR_WEIGHT or down from 0.
+    """
+    if not SCALAR_WEIGHT_LIST_RE.match(s) or not re.search(r'\d', s):
+        raise ValueError("It needs to be a comma-separated list of integers k and ranges k1-k2, or of weights (k,j)")
+    ks = set()
+    for item in s.split(','):
+        item = item.strip()
+        if not item:
+            continue
+        if '-' in item:
+            a, b = (x.strip() for x in item.split('-'))
+            if not a and not b:
+                raise ValueError("A range needs at least one end")
+            a = int(a) if a else 0
+            b = int(b) if b else MAX_SCALAR_WEIGHT
+        else:
+            a = b = int(item)
+        if b - a + 1 > max_opts:
+            raise ValueError("Table too large: at most %d options for weight" % max_opts)
+        ks.update(range(a, b + 1))
+        if len(ks) > max_opts:
+            raise ValueError("Table too large: at most %d options for weight" % max_opts)
+    return [(k, 0) for k in sorted(ks)]
 
 def parse_weight(info, query, qfield='weight', fname="Weight", braces="{}"):
     if qfield in info:
-        if info[qfield][0] in ['(', '[']:
-            if '-' in info[qfield]:
-                wts = [braces[0] + w[1:-1] + braces[1] for w in info[qfield].split('-')]
-                query[qfield] = { '$gte' : wts[0], '$lte' : wts[1] }
-            else:
-                query[qfield] = str(list(eval(info[qfield]))).replace('[',braces[0]).replace(']',braces[1])
+        inp = info[qfield]
+        if inp.strip()[:1] in ['(', '[']:
+            try:
+                # the same weights as the rows of the dimension table: a range (k1,j)-(k2,j)
+                # is the weights (k,j) with k1 <= k <= k2, not an interval in the
+                # lexicographic order of the arrays, which would take in every j
+                wts = vector_weight_options(inp)
+                if len(wts) == 1:
+                    query[qfield] = braces[0] + '%d, %d' % wts[0] + braces[1]
+                else:
+                    query[qfield] = {'$in': [list(w) for w in wts]}
+            except ValueError as err:
+                flash_error("%s is not a valid input for %s. " + str(err) + ".", inp, fname)
+                info["err"] = ""
+                raise
         else:
-            parse_ints(info, query, qfield, name=fname)
-            if type(query[qfield]) == int:
-                query[qfield] = (braces[:1] + ' %d, 0 ' + braces[1:]) % query[qfield]
+            # integers are the scalar weights (k, 0)
+            try:
+                wts = scalar_weight_options(inp)
+            except ValueError as err:
+                flash_error("%s is not a valid input for %s. " + str(err) + ".", inp, fname)
+                info["err"] = ""
+                raise
+            if len(wts) == 1:
+                query[qfield] = braces[0] + '%d, %d' % wts[0] + braces[1]
             else:
-                query[qfield] = { key : (braces[:1] + ' %d, 0 ' + braces[1:]) % query[qfield][key] for key in query[qfield].keys()}
+                query[qfield] = {'$in': [list(w) for w in wts]}
     return 
 
 def common_parse(info, query, na_check=False):
+    # the degree 2 forms unless a degree is asked for: the labels of the other degrees share
+    # their level and weight (2.K.1.12.0.a and 3.K.1.12.0.a)
+    if not str(info.get('degree', '')).strip():
+        info['degree'] = '2'
     parse_ints(info, query, 'degree', name="Degree")
     if 'degree' in info:
         info['degree'] = int(info['degree'])
@@ -880,7 +1167,28 @@ def common_parse(info, query, na_check=False):
     parse_floats(info, query, 'analytic_conductor', name="Analytic conductor")
     parse_ints(info, query, 'Nk2', name=r"\(N(2k+j-3)^2(j+1)^2\)")
     parse_ints(info, query, 'char_order', name="Character order")
+    # older URLs (and the stats page links) use the quantifier names of the old search box
+    if info.get('prime_quantifier') in LEGACY_PRIME_QUANTIFIERS:
+        info['prime_quantifier'] = LEGACY_PRIME_QUANTIFIERS[info['prime_quantifier']]
     parse_primes(info, query, 'level_primes', name='Primes dividing level', mode=info.get('prime_quantifier'), radical='level_radical')
+
+ST4_LABEL_RE = r'^[1-9][0-9]*\.4\.[A-Z]+\.[1-9][0-9]*\.[1-9][0-9]*[a-z]+$'
+
+@search_parser(clean_info=True, error_is_safe=False)
+def parse_sato_tate_group(inp, query, qfield):
+    """
+    A Sato-Tate group label (3.4.A.1.1a) or the name of a group of degree 4
+    (USp(4), N(SU(2)xSU(2)), ...): the name matches the group in every weight.
+    """
+    if 'sato_tate_group' not in db.smf_newforms.search_cols:
+        raise ValueError("Sato-Tate groups are not available")
+    if re.match(ST4_LABEL_RE, inp):
+        query[qfield] = inp
+        return
+    label = st4_label_by_name(1, inp)
+    if label is None:
+        raise ValueError("%s is not the label or name of a Sato-Tate group of degree 4" % inp)
+    query[qfield] = {'$like': '%%.%s' % label.split('.', 1)[1]}
 
 def parse_discriminant(d, sign = 0):
     d = int(d)
@@ -891,6 +1199,12 @@ def parse_discriminant(d, sign = 0):
     return d
 
 def newform_parse(info, query):
+    if info.get('space_label'):
+        if not NEWSPACE_RE.match(info['space_label']):
+            raise ValueError("%s is not a valid space label" % info['space_label'])
+        # fill the visible fields from the label, so that the refine form keeps the space
+        for key, val in space_search_fields(info['space_label']).items():
+            info.setdefault(key, val)
     common_parse(info, query)
     parse_nf_string(info, query,'nf_label', name="Coefficient field")
     parse_bool(info, query, 'cm', qfield='is_cm', name='Self-twists')
@@ -907,13 +1221,38 @@ def newform_parse(info, query):
     parse_noop(info, query, 'projective_image', func=str.upper)
     parse_noop(info, query, 'projective_image_type')
     parse_noop(info, query, 'aut_rep_type')
+    parse_sato_tate_group(info, query, 'sato_tate_group', name='Sato-Tate group')
     parse_ints(info, query, 'artin_degree', name="Artin degree")
+    if info.get('space_label'):
+        query['space_label'] = info['space_label']
+    parse_bool(info, query, 'is_cuspidal')
+    if HAS_MULTIPLICITY and info.get('multiplicity'):
+        mult = int(info['multiplicity'])
+        if mult == 1:
+            # a NULL multiplicity means 1
+            query['$and'] = query.get('$and', []) + [{'$or': [{'multiplicity': {'$exists': False}}, {'multiplicity': 1}]}]
+        else:
+            query['multiplicity'] = mult
     if info.get('search_type') != 'SpaceDimensions':
         if info.get('dim_type') == 'rel':
             parse_ints(info, query, 'dim', qfield='relative_dim', name="Dimension")
         else:
             parse_ints(info, query, 'dim', name="Dimension")
-    
+    check_columns(query, db.smf_newforms)
+
+
+def check_columns(query, table):
+    """Searching on a column the Siegel tables do not have (the parsers come from the classical
+    pages: CM/RM, inner twists, projective image, analytic conductor, ...) is an input error, not a
+    database error."""
+    cols = set(table.search_cols) | {'id'}
+    bad = sorted(k for k in query if not k.startswith('_') and not k.startswith('$') and k not in cols)
+    if bad:
+        msg = "Searching by %s is not available for Siegel modular forms"
+        flash_error(msg, ", ".join(bad))
+        raise SearchParsingError(msg % ", ".join(bad))
+
+
 def newspace_parse(info, query):
     for key, display in newform_only_fields.items():
         if key in info:
@@ -936,23 +1275,69 @@ def newspace_parse(info, query):
     if info['search_type'] != 'SpaceDimensions':
         parse_ints(info, query, 'num_forms', name='Number of newforms')
         if 'num_forms' not in query and info.get('all_spaces') != 'yes':
-            # Don't show spaces that only include dimension data but no newforms (Nk2 > 4000, nontrivial character)
-            query['num_forms'] = {'$exists':True}
+            # Don't show spaces that only include dimension data but no newforms.  num_forms
+            # is set only where the stored forms fill the space; the spaces where only some
+            # are stored (their Decomp. ends in "not computed") are shown too.
+            shown = {'$or': [{'num_forms': {'$exists': True}},
+                             {'label': {'$in': spaces_with_some_forms()}}]}
+            if '$or' in query:
+                query['$and'] = query.get('$and', []) + [{'$or': query.pop('$or')}, shown]
+            else:
+                query.update(shown)
+    check_columns(query, db.smf_newspaces)
+
+def spaces_with_some_forms():
+    """The labels of the spaces with num_forms NULL in which some forms are stored."""
+    complete = set(db.smf_newspaces.search({'num_forms': {'$exists': True}}, 'label'))
+    return sorted(set(db.smf_newforms.search({}, 'space_label')) - complete)
+
+def _ap_value(i, tlam, traces, level, family):
+    """The coefficient a_p (p the (i+1)-th prime) of the spin Dirichlet series of a row, or None.
+
+    a_p is traces[p-1].  At p not dividing the level it equals the trace of lambda_p, which is
+    stored for more forms, so trace_lambda_p is the fallback there.  At p | N the two differ
+    (a_p = lambda_p + eps p^(k-3), Roberts-Schmidt), so only traces is used.  In the principal
+    family the values at p | N are not stored (the stored ones there are the level-1 formulas)."""
+    p = nth_prime(i+1)
+    bad = bool(level) and level % p == 0
+    if bad and family == 'P':
+        return None
+    if traces and p <= len(traces) and traces[p-1] is not None:
+        return traces[p-1]
+    if bad or tlam in ('', None) or i >= len(tlam):
+        return None
+    return tlam[i]
 
 def _trace_col(i):
-    return ProcessedCol("traces", None, rf"$a_{{{nth_prime(i+1)}}}$", lambda tdisp:\
- "" if ((tdisp == '') or (tdisp[i] is None)) else bigint_knowl(tdisp[i], 12), orig="trace_lambda_p", align="right", default=True)
+    p = nth_prime(i+1)
+    def disp(tlam, traces, level, family):
+        v = _ap_value(i, tlam, traces, level, family)
+        return "" if v is None else bigint_knowl(v, 12)
+    return MultiProcessedCol("traces", None, rf"$a_{{{p}}}$", ["trace_lambda_p", "traces", "level", "family"], disp,
+                             apply_download=lambda tlam, traces, level, family: _ap_value(i, tlam, traces, level, family),
+                             align="right", default=True)
 #    return ProcessedCol("traces", None, rf"$a_{{{nth_prime(i+1)}}}$", lambda tdisp: bigint_knowl(tdisp[i], 12), orig="trace_display", align="right", default=True)
 
+def _AL_sign(evs, p):
+    """The Atkin-Lehner sign at p of a row, or '' if it has none there (forms on which
+    no Atkin-Lehner operator acts, such as those of general type on Gamma[2], store [])."""
+    sign = dict(evs or []).get(p)
+    return "" if sign is None else ("+" if sign == 1 else "-")
+
 def _AL_col(i, p):
-    return ProcessedCol("atkin_lehner", None, str(p), lambda evs: "+" if evs[i][1] == 1 else "-", orig="atkin_lehner_eigenvals", align="center", mathmode=True, default=True)
+    return ProcessedCol("atkin_lehner", None, str(p), lambda evs: _AL_sign(evs, p), orig="atkin_lehner_eigenvals", align="center", mathmode=True, default=True)
+
+def _AL_cols(info):
+    """One column for each prime at which some result has an Atkin-Lehner sign."""
+    primes = sorted({p for mf in info["results"] for p, _ in (mf.get("atkin_lehner_eigenvals") or [])})
+    return [_AL_col(i, p) for i, p in enumerate(primes)] or ""
 
 newform_columns = SearchColumns([
     LinkCol("label", "mf.siegel.label", "Label", url_for_label, default=True),
     MathCol("level", "mf.siegel.level", "Level"),
     MathCol("degree", "mf.siegel.degree", "Degree"),
     # ProcessedCol("weight", "mf.siegel.weight", "Weight", lambda wt : '$(wt[0], wt[1])$' if wt[1] != 0 else wt[0],align="center"),
-    ProcessedCol("weight", "mf.siegel.weight", "Weight", lambda wt : (wt[0], wt[1]),align="center"),
+    MultiProcessedCol("weight", "mf.siegel.weight", "Weight", ["weight", "degree"], weight_display, download_col="weight", align="center"),
     # MathCol("weight", "mf.siegel.weight_k_j", "Weight"),
     MultiProcessedCol("character", "mf.siegel.character", "Char",
                       ["level", "char_orbit_label"],
@@ -964,41 +1349,43 @@ newform_columns = SearchColumns([
                       short_title="primitive character"),
     MathCol("char_order", "character.dirichlet.order", "Char order", short_title="character order"),
     MathCol("dim", "mf.siegel.dimension", "Dim", default=True, align="right", short_title="dimension"),
+    *([ProcessedCol("multiplicity", "mf.siegel.multiplicity", "Mult", lambda m: m or 1, mathmode=True,
+                    contingent=show_mult_col, default=True, align="right", short_title="multiplicity")] if HAS_MULTIPLICITY else []),
     MathCol("relative_dim", "mf.siegel.relative_dimension", "Rel. Dim", align="right", short_title="relative dimension"),
-#    FloatCol("analytic_conductor", "smf.analytic_conductor", r"$A$", default=True, align="center", short_title="analytic conductor"),
+    FloatCol("analytic_conductor", "mf.siegel.analytic_conductor", r"$A$", default=False, align="center", short_title="analytic conductor"),
     MultiProcessedCol("field", "mf.siegel.coefficient_field", "Field", ["field_poly_root_of_unity", "dim", "field_poly_is_real_cyclotomic", "nf_label", "field_poly", "field_disc_factorization"], nf_link, default=True),
 #    ProcessedCol("projective_image", "smf.projective_image", "Image",
 #                 lambda img: ('' if img=='?' else '$%s_{%s}$' % (img[:1], img[1:])),
 #                 contingent=lambda info: any(mf.get('weight') == 1 for mf in info["results"]),
 #                 default=lambda info: all(mf.get('weight') == 1 for mf in info["results"]),
 #                 align="center", short_title="projective image"),
-#    MultiProcessedCol("cm", "smf.self_twist", "CM",
-#                      ["is_cm", "cm_discs"],
-#                      lambda is_cm, cm_discs: ", ".join(map(quad_field_knowl, cm_discs)) if is_cm else "None",
-#                      short_title="CM",
-#                      default=True),
-#    MultiProcessedCol("rm", "smf.self_twist", "RM",
-#                      ["is_rm", "rm_discs"],
-#                      lambda is_rm, rm_discs: ", ".join(map(quad_field_knowl, rm_discs)) if is_rm else "None",
-#                      contingent=lambda info: any(mf.get('weight') == 1 for mf in info["results"]),
-#                      short_title="RM",
-#                      default=True),
-#    CheckCol("is_self_dual", "smf.selfdual", "Self-dual"),
-#    MathCol("inner_twist_count", "smf.inner_twist_count", "Inner twists"),
-#    MathCol("analytic_rank", "smf.analytic_rank", "Rank*"),
+    # twist columns (smf_twists_nf, add_twists): offered in the column menu, hidden by default
+    *([MultiProcessedCol("self_twist", "mf.siegel.self_twist", "Self-twists",
+                         ["is_self_twist", "self_twist_discs"],
+                         lambda st, discs: ", ".join(map(quad_field_knowl, discs)) if discs else ("" if st is None else "none"),
+                         short_title="self-twists", default=False),
+       ProcessedCol("inner_twist_count", "mf.siegel.inner_twist_count", "Inner twists",
+                    lambda n: "" if n in (None, "") else ("?" if n < 0 else n),
+                    align="center", short_title="inner twist count", default=False),
+       ProcessedCol("is_twist_minimal", "mf.siegel.twist_minimal", "Twist minimal",
+                    lambda b: "" if b in (None, "") else ("yes" if b else "no"),
+                    align="center", short_title="twist minimal", default=False)]
+      if HAS_TWISTS else []),
+    MathCol("analytic_rank", "mf.siegel.analytic_rank", "Rank", default=False, align="center", short_title="analytic rank"),
     ColGroup("traces", "mf.siegel.trace_form", "Traces",
              [_trace_col(i) for i in range(6)],
              default=True),
     SpacerCol("atkin_lehner", contingent=display_AL, default=True),
     ColGroup("atkin_lehner", "mf.siegel.atkin-lehner", "A-L signs",
-             lambda info: [_AL_col(i, pair[0]) for i, pair in enumerate(info["results"][0]["atkin_lehner_eigenvals"])] if "atkin_lehner_eigenvals" in info["results"][0] else "",
+             _AL_cols,
              contingent=display_AL, default=True, orig=["atkin_lehner_eigenvals"]),
     ProcessedCol("fricke_eigenval", "mf.siegel.fricke", "Fricke sign",
                  lambda ev: "$+$" if ev == 1 else ("$-$" if ev else ""),
                  contingent=display_Fricke, default=lambda info: not display_AL(info), align="center"),
     ProcessedCol("hecke_ring_index_factorization", "mf.siegel.coefficient_ring", "Coefficient ring index",
                  lambda fac: "" if fac=="" else factor_base_factorization_latex(fac), mathmode=True, align="center"),
-#    ProcessedCol("sato_tate_group", "smf.sato_tate", "Sato-Tate", st_display_knowl, short_title="Sato-Tate group"),
+    ProcessedCol("sato_tate_group", "mf.siegel.sato_tate_group", "Sato-Tate", lambda g: st_display_knowl(g) if g else "",
+                 short_title="Sato-Tate group", align="center", default=False),
       ProcessedCol("aut_rep_type", "mf.siegel.automorphic_type", "Aut. Type", lambda x : r'\(\mathbf{(' + x + r')}\)' , align="center", default=True),
     ProcessedCol("aut_rep_type", "mf.siegel.automorphic_type", "Cusp", lambda x : "&#x2713;" if (x not in ['F', 'Q']) else "", align="center", default=True),
     MultiProcessedCol("qexp", "mf.siegel.q-expansion", "$q$-expansion", ["label", "qexp_display"],
@@ -1006,7 +1393,10 @@ newform_columns = SearchColumns([
                       default=True)
 ],
 #    ['analytic_conductor', 'analytic_rank', 'atkin_lehner_eigenvals', 'char_conductor', 'char_orbit_label', 'char_order', 'cm_discs', 'dim', 'relative_dim', 'field_disc_factorization', 'field_poly', 'field_poly_is_real_cyclotomic', 'field_poly_root_of_unity', 'fricke_eigenval', 'hecke_ring_index_factorization', 'inner_twist_count', 'is_cm', 'is_rm', 'is_self_dual', 'label', 'level', 'nf_label', 'prim_orbit_index', 'projective_image', 'qexp_display', 'rm_discs', 'sato_tate_group', 'trace_display', 'weight'],
-    ['degree', 'weight', 'family', 'field_disc', 'field_poly', 'label', 'qexp_display', 'char_orbit_label', 'char_order', 'char_conductor', 'dim', 'relative_dim', 'field_disc_factorization', 'nf_label', 'level', 'prim_orbit_index', 'field_poly_is_real_cyclotomic', 'field_poly_root_of_unity', 'trace_lambda_p', 'hecke_ring_index_factorization', 'aut_rep_type', 'atkin_lehner_eigenvals', 'fricke_eigenval'],
+    ['degree', 'weight', 'family', 'field_disc', 'field_poly', 'label', 'qexp_display', 'char_orbit_label', 'char_order', 'char_conductor', 'dim', 'relative_dim', 'field_disc_factorization', 'nf_label', 'level', 'prim_orbit_index', 'field_poly_is_real_cyclotomic', 'field_poly_root_of_unity', 'trace_lambda_p', 'traces', 'hecke_ring_index_factorization', 'aut_rep_type', 'atkin_lehner_eigenvals', 'fricke_eigenval', 'analytic_conductor', 'analytic_rank']
+    + (['sato_tate_group'] if 'sato_tate_group' in db.smf_newforms.search_cols else [])
+    + (['is_self_twist', 'self_twist_discs', 'inner_twist_count', 'is_twist_minimal'] if HAS_TWISTS else [])
+    + (['multiplicity'] if HAS_MULTIPLICITY else []),
     tr_class=["middle bottomlined", ""])
 
 @search_wrap(table=db.smf_newforms,
@@ -1019,6 +1409,7 @@ newform_columns = SearchColumns([
                         #'download_complex':download_complex
              },
              url_for_label=url_for_label,
+             postprocess=empty_note_postprocess,
              bread=get_search_bread,
              learnmore=learnmore_list)
 
@@ -1028,6 +1419,7 @@ def newform_search(info, query):
     set_info_funcs(info)
 
 def trace_postprocess(res, info, query, spaces=False):
+    empty_search_note(info, query)
     if res:
         if info.get('view_modp') == 'reductions':
             q = int(info['an_modulo'])
@@ -1118,22 +1510,21 @@ def space_trace_search(info, query):
     process_an_constraints(info, query)
     set_info_funcs(info)
 
+LEGACY_PRIME_QUANTIFIERS = {'supset': 'include', 'append': 'include', 'complement': 'exclude',
+                            'subsets': 'subset', 'exact': 'exactly'}
+
 def set_rows_cols(info, query):
     """
     Sets weight_list and level_list, which are the row and column headers
     """
     info['degree'] = int(info['degree'])
-    try:
-        info['weight_list'] = integer_options(info['weight'], max_opts=200)
-        wt_list = []
-        for wt in info['weight_list']:
-            subinfo = {'weight' : str(wt)}
-            query = {}
-            parse_weight(subinfo, query, 'weight',braces="()")
-            wt_list.append(eval(query['weight']))
-        info['weight_list'] = wt_list
-    except ValueError:
-        raise ValueError("Table too large: at most 200 options for weight")
+    if info['weight'].strip()[:1] in ['(', '[']:
+        info['weight_list'] = vector_weight_options(info['weight'], max_opts=200)
+    else:
+        try:
+            info['weight_list'] = [(int(k), 0) for k in integer_options(info['weight'], max_opts=200)]
+        except ValueError:
+            raise ValueError("Table too large: at most 200 options for weight")
     if 'weight_parity' in query:
         if query['weight_parity'] == -1:
             info['weight_list'] = [(k,j) for (k,j) in info['weight_list'] if j%2 == 1]
@@ -1151,7 +1542,10 @@ def set_rows_cols(info, query):
             raise ValueError("Must include at least one level")
     if 'char_conductor' in query:
         info['level_list'] = [N for N in info['level_list'] if (N % query['char_conductor']) == 0]
-    if info.get('prime_quantifier') == 'exactly':
+    # the levels allowed by the primes box, with the modes of parse_primes (newform_parse has
+    # already mapped the old quantifier names to these)
+    mode = info.get('prime_quantifier') or 'include'
+    if mode == 'exactly':
         rad = query.get('level_radical')
         if rad:
             info['level_list'] = [N for N in info['level_list'] if ZZ(N).radical() == rad]
@@ -1160,14 +1554,12 @@ def set_rows_cols(info, query):
         if primes:
             try:
                 rad = prod(ZZ(p) for p in primes.split(','))
-                if info.get('prime_quantifier') in ['subset', 'subsets']: # subsets for backward compat in urls
+                if mode == 'subset':
                     info['level_list'] = [N for N in info['level_list'] if (rad % ZZ(N).radical()) == 0]
-                elif info.get('prime_quantifier') in ['supset', 'append']: # append for backward compat in urls
+                elif mode == 'include':
                     info['level_list'] = [N for N in info['level_list'] if (N % rad) == 0]
-                elif info.get('prime_quantifier') in ['complement']:
+                elif mode == 'exclude':
                     info['level_list'] = [N for N in info['level_list'] if gcd(N,rad) == 1]
-                elif info.get('prime_quantifier') in ['exact']:
-                    info['level_list'] = [N for N in info['level_list'] if (rad == ZZ(N).radical())]
             except (ValueError, TypeError):
                 pass
     if not info['level_list']:
@@ -1255,11 +1647,16 @@ def dimension_space_postprocess(res, info, query):
     dimension_common_postprocess(info, query, ['M', 'S', 'E'], ['all', 'new', 'old'],
                                  url_generator, pick_table, switch_text)
     dim_dict = {}
+    # the entries made of spaces whose dimensions are only conjectural
+    info['conjectural'] = set()
+    info['conjectural_mark'] = conjectural_mark
     for space in res:
         g = int(space['degree'])
         F = ord(space['family'])
         N = space['level']
         k = tuple(space['weight'])
+        if space.get('dims_proved') is False:
+            info['conjectural'].add((g,F,N,k))
         dims = DimGrid.from_db(space)
        # if space.get('num_forms') is None:
         #    dim_dict[g,F,N,k] = False
@@ -1313,7 +1710,7 @@ def dimension_form_postprocess(res, info, query):
         N = form['level']
         k = tuple(form['weight'])
         if (g,F,N,k) in dim_dict:
-            dim_dict[g,F,N,k] += form['dim']
+            dim_dict[g,F,N,k] += form['dim'] * (form.get('multiplicity') or 1)
     return dim_dict
 
 @search_wrap(template="smf_dimension_search_results.html",
@@ -1321,7 +1718,7 @@ def dimension_form_postprocess(res, info, query):
              title='Dimension search results',
              err_title='Dimension search input error',
              per_page=None,
-             projection=['level', 'weight', 'dim', 'degree', 'family'],
+             projection=['level', 'weight', 'dim', 'degree', 'family'] + (['multiplicity'] if HAS_MULTIPLICITY else []),
              postprocess=dimension_form_postprocess,
              bread=get_dim_bread,
              learnmore=learnmore_list)
@@ -1372,7 +1769,7 @@ def dimension_form_search(info, query):
                          'old_eis_F_dim',
                          'old_cusp_Y_dim',
                          'old_cusp_P_dim',
-                         'old_cusp_G_dim'],
+                         'old_cusp_G_dim'] + (['dims_proved'] if HAS_DIMS_PROVED else []),
              postprocess=dimension_space_postprocess,
              bread=get_dim_bread,
              learnmore=learnmore_list)
@@ -1396,19 +1793,21 @@ def dimension_space_search(info, query):
 
 space_columns = SearchColumns([
     LinkCol("label", "mf.siegel.label", "Label", url_for_label, default=True),
-#    FloatCol("analytic_conductor", "smf.analytic_conductor", r"$A$", default=True, short_title="analytic conductor", align="left"),
+    FloatCol("analytic_conductor", "mf.siegel.analytic_conductor", r"$A$", default=False, short_title="analytic conductor", align="left"),
     MultiProcessedCol("character", "mf.siegel.character", r"$\chi$", ["level", "conrey_indexes"],
                       lambda level,indexes: r'<a href="%s">\( \chi_{%s}(%s, \cdot) \)</a>' % (url_for("characters.render_Dirichletwebpage", modulus=level, number=indexes[0]), level, indexes[0]),
                       short_title="character", default=True),
     MathCol("char_order", "character.dirichlet.order", r"$\operatorname{ord}(\chi)$", short_title="character order", default=True),
-    MathCol("cusp_dim", "mf.siegel.dimension", "Cusp Dim", short_title="cuspidal dimension", default=True),
-    MultiProcessedCol("decomp", "mf.siegel.dim_decomposition", "Decomp.", ["level", "weight", "char_orbit_label", "hecke_orbit_dims"], display_decomp, default=True, align="center", short_title="decomposition", td_class=" nowrap"),
+    (MultiProcessedCol("cusp_dim", "mf.siegel.dimension", "Cusp Dim", ["cusp_dim", "dims_proved"], display_dim, short_title="cuspidal dimension", default=True)
+     if HAS_DIMS_PROVED else MathCol("cusp_dim", "mf.siegel.dimension", "Cusp Dim", short_title="cuspidal dimension", default=True)),
+    MultiProcessedCol("decomp", "mf.siegel.dim_decomposition", "Decomp.", ["level", "weight", "char_orbit_label", "hecke_orbit_dims", "new_cusp_dim", "label"], display_decomp, default=True, align="center", short_title="decomposition", td_class=" nowrap"),
     MultiProcessedCol("al_dims", "mf.siegel.atkin_lehner_dims", "AL-dims.", ["level", "weight", "ALdims", "ALdims_G"], display_ALdims, contingent=show_ALdims_col, default=True, short_title="Atkin-Lehner dimensions", align="center", td_class=" nowrap")])
 
 @search_wrap(table=db.smf_newspaces,
              title='Newspace search results',
              err_title='Newspace search input error',
              columns=space_columns,
+             postprocess=decomp_postprocess,
              shortcuts={'jump':jump_box,
                         'download':SMF_download().download_spaces},
              url_for_label=url_for_label,
@@ -1501,7 +1900,7 @@ class SMF_stats(StatsDisplay):
     # we stick to what we have
     buckets = {'level':['1-100','101-300','301-600', '601-%d'%level_bound()],
                'degree':['2', '3-%d'%degree_bound()],
-               'weight' : ['(3,2)', '(4,2)', '(5,2)-(8,2)', '(9,2)-(16,2)', '(17,2)-(%d,%d)' % (weight_bound(2)[0], weight_bound(2)[1])],
+               'weight' : ['(3,2)', '(4,2)', '(5,2)-(8,2)', '(9,2)-(16,2)', '(17,2)-(%d,2)' % vector_weight_k_bound(2)],
                'dim':['1','2','3','4','5','6-10','11-20','21-100','101-1000'],
                 'char_order':['1','2','3','4','5','6-10','11-20','21-100','101-1000'],
                'char_degree':['1','2','3','4','5','6-10','11-20','21-100','101-1000']
@@ -1584,12 +1983,12 @@ class SMFSearchArray(SearchArray):
         ('dim', 'dimension', ['dim', 'level', 'weight']),
         ('relative_dim', 'relative dimension', ['relative_dim', 'level', 'weight']),
         ('analytic_rank', 'analytic rank', ['analytic_rank', 'level', 'weight']),
-        ('hecke_ring_index_factorization', 'coeff ring index', ['hecke_ring_index', 'level', 'weight']),
+        ('hecke_ring_index', 'coeff ring index', ['hecke_ring_index', 'level', 'weight']),
     ]
     for name, disp, sord in _sort:
         if 'char_orbit_index' not in sord:
             sord.append('char_orbit_index')
-    _sort_spaces = _sort[:-4]
+    _sort_spaces = _sort[:-4]       # dim, relative_dim, analytic_rank, hecke_ring_index: newforms only
     _sort_spaces += [('cusp_dim', 'dim. cusp', ['cusp_dim','level'])]
     _sort_forms = [(name, disp, sord + ['dim', 'hecke_orbit']) for (name, disp, sord) in _sort]
     sorts = {'List': _sort_forms,
@@ -1733,8 +2132,16 @@ class SMFSearchArray(SearchArray):
             knowl='mf.siegel.automorphic_type',
             label='Automorphic type',
             options=[('', 'any type'), ('G', '(G)'), ('Y', '(Y)'),
-                     ('P', '(P)'), ('Q', '(Q)'), ('B', '(B)'), ('F', '(F)')],
+                     ('P', '(P)'), ('Q', '(Q)'), ('B', '(B)'), ('F', '(F)'),
+                     ('I', '(I)'), ('M', '(M)')],
             )
+
+        sato_tate_group = TextBox(
+            name='sato_tate_group',
+            knowl='mf.siegel.sato_tate_group',
+            label='Sato-Tate group',
+            example='USp(4)',
+            example_span='USp(4), N(SU(2)xSU(2)), 3.4.A.1.1a')
 
         Nk2 = TextBox(
             name='Nk2',
@@ -1789,6 +2196,54 @@ class SMFSearchArray(SearchArray):
             options=[('', 'integers'),
                      ('reductions', 'reductions')])
 
+        cm = SelectBox(
+            name='cm',
+            options=[('', 'any'), ('yes', 'imaginary'), ('no', 'no imaginary')],
+            width=82)
+        rm = SelectBox(
+            name='rm',
+            options=[('', 'any'), ('yes', 'real'), ('no', 'no real')],
+            width=82)
+        self_twist = DoubleSelectBox(
+            label='Self-twists',
+            knowl='mf.siegel.self_twist',
+            select_box1=cm,
+            select_box2=rm,
+            example_col=True)
+
+        self_twist_discs = TextBox(
+            name='self_twist_discs',
+            label='Self-twist discriminant',
+            knowl='mf.siegel.self_twist',
+            example='-3',
+            example_span='-3')
+
+        inner_twist_count = TextBox(
+            name='inner_twist_count',
+            knowl='mf.siegel.inner_twist_count',
+            label='Inner twist count',
+            example='2-',
+            example_span='1, 2-, 2-3')
+
+        is_twist_minimal = YesNoBox(
+            name='is_twist_minimal',
+            knowl='mf.siegel.twist_minimal',
+            label='Is twist minimal')
+
+        analytic_conductor = TextBox(
+            name='analytic_conductor',
+            knowl='mf.siegel.analytic_conductor',
+            label='Analytic conductor',
+            example='0.1-0.5',
+            example_span='0.1-0.5, 1-')
+
+        analytic_rank = TextBox(
+            name='analytic_rank',
+            knowl='mf.siegel.analytic_rank',
+            label='Analytic rank',
+            example='1',
+            example_span='0, 1-')
+
         self.browse_array = [
             [degree, family],
             [level, weight],
@@ -1797,16 +2252,19 @@ class SMFSearchArray(SearchArray):
             [dim, coefficient_field],
             [coefficient_ring_index, hecke_ring_generator_nbound],
             [results, Nk2],
-            [aut_type]
-]
+            [aut_type, sato_tate_group],
+            [analytic_conductor, analytic_rank]
+        ] + ([[self_twist, self_twist_discs], [inner_twist_count, is_twist_minimal]] if HAS_TWISTS else [])
         self.refine_array = [
             [degree, family, level, weight],
             [level_primes, character, char_primitive, char_order, coefficient_field],
-            [coefficient_ring_index, hecke_ring_generator_nbound, Nk2, dim, aut_type]
+            [coefficient_ring_index, hecke_ring_generator_nbound, Nk2, dim, aut_type],
+            [sato_tate_group, analytic_conductor, analytic_rank] + ([self_twist, self_twist_discs, inner_twist_count, is_twist_minimal] if HAS_TWISTS else [])
         ]
         self.space_array = [
             [degree, family, level, weight, Nk2],
-            [level_primes, character, char_primitive, char_order, space_dim]
+            [level_primes, character, char_primitive, char_order, space_dim],
+            [analytic_conductor]
         ]
 
         self.sd_array = [
@@ -1823,6 +2281,8 @@ class SMFSearchArray(SearchArray):
         ans = [("start", "start"), ("count", "count"), ("hst", "search_type")]
         if self._st(info) == 'SpaceDimensions':
             ans.append(("all_spaces", "all_spaces"))
+        # constraints with no visible field, set by the decomposition links
+        ans += [(key, key) for key in ['is_cuspidal', 'multiplicity'] if info and info.get(key)]
         return ans
 
     def main_array(self, info):
