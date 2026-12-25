@@ -1734,6 +1734,24 @@ class SmfTest(LmfdbTest):
             assert "is not a valid input" not in page, w
             assert "No matches" not in page, w
 
+    def test_twist_columns_null(self):
+        """
+        A form without twist data (inner_twist_count and is_twist_minimal NULL, as for forms
+        loaded after the twist computation) shows empty twist cells instead of breaking the
+        results page
+        """
+        from lmfdb.siegel_modular_forms.siegel_modular_form import newform_columns
+        cols = {c.name: c for c in newform_columns.columns if c.name in ("inner_twist_count", "is_twist_minimal")}
+        if not cols:
+            self.skipTest("no twist columns")
+        for c in cols.values():
+            assert c.display({}) == ""
+        if "inner_twist_count" in cols:
+            assert cols["inner_twist_count"].display({"inner_twist_count": -1}) == "?"
+            assert cols["inner_twist_count"].display({"inner_twist_count": 2}) == "2"
+        if "is_twist_minimal" in cols:
+            assert cols["is_twist_minimal"].display({"is_twist_minimal": False}) == "no"
+
     def test_jump_family_label(self):
         """
         A label degree.family in the jump box goes to the family page
