@@ -1904,6 +1904,26 @@ class SmfHigherDegreeTest(LmfdbTest):
         if not db.smf_newforms.exists({'degree': {'$gt': 2}}):
             self.skipTest("no forms of degree > 2 in the database")
 
+    def test_family_name_and_fricke_column(self):
+        """
+        Paramodular groups exist in degree 2 only, so a form of degree 3 or 4 at level 1 names its
+        group Sp(2n, Z); and the Fricke column is hidden when every result has level 1, where the
+        involution is trivial
+        """
+        from lmfdb.siegel_modular_forms.web_space import family_char_to_str
+        from lmfdb.siegel_modular_forms.siegel_modular_form import display_Fricke
+        assert family_char_to_str('K') == family_char_to_str('K', 2, 1) == 'paramodular'
+        assert family_char_to_str('K', 2, 61) == 'paramodular'
+        assert family_char_to_str('K', 3, 1) == r'full level, \(\mathrm{Sp}(6, \mathbb{Z})\)'
+        assert family_char_to_str('K', 4, 1) == r'full level, \(\mathrm{Sp}(8, \mathbb{Z})\)'
+        level1 = {'char_order': 1, 'level': 1}
+        assert not display_Fricke({'results': [level1, level1]})
+        assert display_Fricke({'results': [level1, {'char_order': 1, 'level': 61}]})
+        assert not display_Fricke({'results': [{'char_order': 2, 'level': 61}]})
+        # the Fricke column of a level-1 search, and of a search including level 61
+        assert "Fricke sign" not in self.tc.get("/ModularForm/GSp/Q/?level=1&weight=12").get_data(as_text=True)
+        assert "Fricke sign" in self.tc.get("/ModularForm/GSp/Q/?level=61&weight=3").get_data(as_text=True)
+
     def test_higher_degree_newform_pages(self):
         """
         The page of a form of degree 3 or 4: degree, scalar weight, the Arthur parameter with links

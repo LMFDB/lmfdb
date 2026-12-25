@@ -129,7 +129,8 @@ def display_AL(info):
     return all(mf['char_order'] == 1 for mf in results)
 
 def display_Fricke(info):
-    return any(mf['char_order'] == 1 for mf in info["results"])
+    # At level 1 the Fricke involution is trivial, so the column carries nothing.
+    return any(mf['char_order'] == 1 and mf['level'] > 1 for mf in info["results"])
 
 # For spaces
 def _query_js(weight):
