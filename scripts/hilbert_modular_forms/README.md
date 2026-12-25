@@ -29,10 +29,12 @@ The Q(√10) rows were rebuilt on 24 December 2026 from the same tree, with #612
 b39891a, its revised version, which keeps the narrow class of the diamond generators. The
 first Q(√10) load came from an earlier version of #612 and held every Hecke system twice,
 once under each class character: 2374 orbits, against 1224 after the rebuild. The rebuild
-needed one change by hand: at level 1.1, weight (2,2), the export gives the space of the
+ran an older copy of `export_body.m`, which decomposed the whole space when its
+character subspace was zero. At level 1.1, weight (2,2), that gave the space of the
 class character new dimension 2 and a copy of the trivial-character form, although its
 cusp dimension is 0. `poc_rows.py` refuses this, so that record was set to new dimension 0
-with no forms before building the rows. The package bug has been reported.
+with no forms before building the rows. The current `export_body.m` gives new dimension 0
+there.
 
 Later PRs are not in that tree. Of these, #613 (cached projection), #617 (indefinite
 method with a character) and #619 (projection in the indefinite method) change how a
