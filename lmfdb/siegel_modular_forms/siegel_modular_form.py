@@ -1362,10 +1362,10 @@ newform_columns = SearchColumns([
                          lambda st, discs: ", ".join(map(quad_field_knowl, discs)) if discs else ("" if st is None else "none"),
                          short_title="self-twists", default=False),
        ProcessedCol("inner_twist_count", "mf.siegel.inner_twist_count", "Inner twists",
-                    lambda n: "" if n is None else ("?" if n < 0 else n),
+                    lambda n: "" if n in (None, "") else ("?" if n < 0 else n),
                     align="center", short_title="inner twist count", default=False),
        ProcessedCol("is_twist_minimal", "mf.siegel.twist_minimal", "Twist minimal",
-                    lambda b: "" if b is None else ("yes" if b else "no"),
+                    lambda b: "" if b in (None, "") else ("yes" if b else "no"),
                     align="center", short_title="twist minimal", default=False)]
       if HAS_TWISTS else []),
     MathCol("analytic_rank", "mf.siegel.analytic_rank", "Rank", default=False, align="center", short_title="analytic rank"),
