@@ -529,7 +529,7 @@ newform_columns = SearchColumns([
                  lambda b: {True: "&#x2713;", False: ""}.get(b, "n/a"), align="center"),
     ProcessedCol("fricke_sign", "mf.hilbert.fricke", "Fricke sign",
                  lambda s: r"\(%s\)" % ("+" if s > 0 else "-") if isinstance(s, int) else "", align="center"),
-    ProcessedCol("atkin_lehner", "mf.hilbert.atkin_lehner", "Atkin-Lehner signs", lambda s: al_signs_tex(s), align="center", default=False),
+    ProcessedCol("atkin_lehner", "mf.hilbert.atkin_lehner", "Atkin-Lehner signs", lambda s: al_signs_tex(s), align="center", default=False),  # pylint: disable=unnecessary-lambda  (defined below)
     ProcessedCol("is_cm", "mf.cm", "CM", lambda b: "&#x2713;" if b is True else "", align="center", default=False),
     MultiProcessedCol("sato_tate", "mf.hilbert.sato_tate", "Sato-Tate group", ["weight", "char_order", "is_cm", "is_cuspidal"],
                       lambda w, n, cm, cusp: sato_tate_display(sato_tate_label(w, n, cm)) if cusp else "",
