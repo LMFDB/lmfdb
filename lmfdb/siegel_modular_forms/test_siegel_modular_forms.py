@@ -943,6 +943,25 @@ class SmfTest(LmfdbTest):
                     bad.append((r["label"], p))
         assert n > 0 and not bad, "traces differ from trace_lambda_p: %s" % bad[:10]
 
+    def test_ap_column(self):
+        """
+        The a_p columns of the newform search results show the spin coefficient a_p (traces), not
+        the trace of lambda_p, which differs from it at p | N; the trace of lambda_p is used only at
+        p not dividing N, where the two agree, and nothing is shown at p | N in the principal family
+        """
+        from lmfdb.siegel_modular_forms.siegel_modular_form import _ap_value
+        traces = [1, -4, -5, 6, -2, 20, 2, 0, 10, -12, -12]
+        tlam = [-4, -6, -2, 2, -12]
+        # level 3, i = 1 (p = 3): a_3 = -5 from traces, not lambda_3 = -6
+        assert _ap_value(1, tlam, traces, 3, 'K') == -5
+        assert _ap_value(0, tlam, traces, 3, 'K') == -4
+        # traces too short: lambda_p at p not dividing N, nothing at p | N
+        assert _ap_value(4, tlam, traces[:5], 3, 'K') == -12
+        assert _ap_value(1, tlam, traces[:2], 3, 'K') is None
+        assert _ap_value(1, tlam, None, 3, 'K') is None
+        assert _ap_value(1, tlam, traces, 3, 'P') is None
+        assert _ap_value(1, '', None, 1, 'K') is None
+
     def test_saito_kurokawa_atkin_lehner(self):
         """
         A paramodular Saito-Kurokawa lift has the Atkin-Lehner signs of the

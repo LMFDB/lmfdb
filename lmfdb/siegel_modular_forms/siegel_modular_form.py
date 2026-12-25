@@ -1288,15 +1288,31 @@ def spaces_with_some_forms():
     complete = set(db.smf_newspaces.search({'num_forms': {'$exists': True}}, 'label'))
     return sorted(set(db.smf_newforms.search({}, 'space_label')) - complete)
 
+def _ap_value(i, tlam, traces, level, family):
+    """The coefficient a_p (p the (i+1)-th prime) of the spin Dirichlet series of a row, or None.
+
+    a_p is traces[p-1].  At p not dividing the level it equals the trace of lambda_p, which is
+    stored for more forms, so trace_lambda_p is the fallback there.  At p | N the two differ
+    (a_p = lambda_p + eps p^(k-3), Roberts-Schmidt), so only traces is used.  In the principal
+    family the values at p | N are not stored (the stored ones there are the level-1 formulas)."""
+    p = nth_prime(i+1)
+    bad = bool(level) and level % p == 0
+    if bad and family == 'P':
+        return None
+    if traces and p <= len(traces) and traces[p-1] is not None:
+        return traces[p-1]
+    if bad or tlam in ('', None) or i >= len(tlam):
+        return None
+    return tlam[i]
+
 def _trace_col(i):
     p = nth_prime(i+1)
-    # In the principal family the eigenvalues at p | N are not stored (the stored values there are the level-1 formulas)
-    def disp(tdisp, level, family):
-        if tdisp == '' or tdisp is None or tdisp[i] is None or (family == 'P' and level and level % p == 0):
-            return ""
-        return bigint_knowl(tdisp[i], 12)
-    return MultiProcessedCol("traces", None, rf"$a_{{{p}}}$", ["trace_lambda_p", "level", "family"], disp,
-                             download_col="trace_lambda_p", align="right", default=True)
+    def disp(tlam, traces, level, family):
+        v = _ap_value(i, tlam, traces, level, family)
+        return "" if v is None else bigint_knowl(v, 12)
+    return MultiProcessedCol("traces", None, rf"$a_{{{p}}}$", ["trace_lambda_p", "traces", "level", "family"], disp,
+                             apply_download=lambda tlam, traces, level, family: _ap_value(i, tlam, traces, level, family),
+                             align="right", default=True)
 #    return ProcessedCol("traces", None, rf"$a_{{{nth_prime(i+1)}}}$", lambda tdisp: bigint_knowl(tdisp[i], 12), orig="trace_display", align="right", default=True)
 
 def _AL_sign(evs, p):
@@ -1374,7 +1390,7 @@ newform_columns = SearchColumns([
                       default=True)
 ],
 #    ['analytic_conductor', 'analytic_rank', 'atkin_lehner_eigenvals', 'char_conductor', 'char_orbit_label', 'char_order', 'cm_discs', 'dim', 'relative_dim', 'field_disc_factorization', 'field_poly', 'field_poly_is_real_cyclotomic', 'field_poly_root_of_unity', 'fricke_eigenval', 'hecke_ring_index_factorization', 'inner_twist_count', 'is_cm', 'is_rm', 'is_self_dual', 'label', 'level', 'nf_label', 'prim_orbit_index', 'projective_image', 'qexp_display', 'rm_discs', 'sato_tate_group', 'trace_display', 'weight'],
-    ['degree', 'weight', 'family', 'field_disc', 'field_poly', 'label', 'qexp_display', 'char_orbit_label', 'char_order', 'char_conductor', 'dim', 'relative_dim', 'field_disc_factorization', 'nf_label', 'level', 'prim_orbit_index', 'field_poly_is_real_cyclotomic', 'field_poly_root_of_unity', 'trace_lambda_p', 'hecke_ring_index_factorization', 'aut_rep_type', 'atkin_lehner_eigenvals', 'fricke_eigenval', 'analytic_conductor', 'analytic_rank']
+    ['degree', 'weight', 'family', 'field_disc', 'field_poly', 'label', 'qexp_display', 'char_orbit_label', 'char_order', 'char_conductor', 'dim', 'relative_dim', 'field_disc_factorization', 'nf_label', 'level', 'prim_orbit_index', 'field_poly_is_real_cyclotomic', 'field_poly_root_of_unity', 'trace_lambda_p', 'traces', 'hecke_ring_index_factorization', 'aut_rep_type', 'atkin_lehner_eigenvals', 'fricke_eigenval', 'analytic_conductor', 'analytic_rank']
     + (['sato_tate_group'] if 'sato_tate_group' in db.smf_newforms.search_cols else [])
     + (['is_self_twist', 'self_twist_discs', 'inner_twist_count', 'is_twist_minimal'] if HAS_TWISTS else [])
     + (['multiplicity'] if HAS_MULTIPLICITY else []),
