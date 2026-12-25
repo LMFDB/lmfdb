@@ -284,7 +284,7 @@ def make_data():
                           title='Trace form for %s,'%(label))
 
     def download_multiple_traces(self, info, spaces=False):
-        lang = info.get(self.lang_key,'text').strip()
+        lang = self.languages.get(info.get(self.lang_key, 'text').strip(), self.languages['text'])
         query = literal_eval(info.get('query', '{}'))
         if spaces:
             count = db.smf_newspaces.count(query)
@@ -299,17 +299,17 @@ def make_data():
         else:
             res = list(db.smf_newforms.search(query, projection=['label', 'traces']))
         s = ""
-        c = self.comment_prefix[lang]
+        c = lang.comment_prefix
         s += c + ' Query "%s" returned %d %s.\n\n' % (str(info.get('query')), len(res), 'spaces' if spaces else 'forms')
         s += c + ' Below are two lists, one called labels, and one called traces (in matching order).\n'
         s += c + ' Each list of traces starts with a_1 (giving the dimension).\n\n'
-        s += 'labels ' + self.assignment_defn[lang] + self.start_and_end[lang][0] + '\\\n'
-        s += ',\n'.join(rec['label'] for rec in res)
-        s += self.start_and_end[lang][1] + '\n\n'
-        s += 'traces ' + self.assignment_defn[lang] + self.start_and_end[lang][0] + '\\\n'
-        s += ',\n'.join('[' + ', '.join(str(t) for t in rec['traces']) for rec in res)
-        s += self.start_and_end[lang][1]
-        return self._wrap(s, 'smf_newforms_traces', lang=lang)
+        s += 'labels ' + lang.assignment_defn + ' ' + lang.start_and_end[0] + '\\\n'
+        s += ',\n'.join('"%s"' % rec['label'] for rec in res)
+        s += lang.start_and_end[1] + '\n\n'
+        s += 'traces ' + lang.assignment_defn + ' ' + lang.start_and_end[0] + '\\\n'
+        s += ',\n'.join('[' + ', '.join(str(t) for t in (rec.get('traces') or [])) for rec in res)
+        s += lang.start_and_end[1]
+        return self._wrap(s, 'smf_newspaces_traces' if spaces else 'smf_newforms_traces', lang=lang)
 
     def download_multiple_space_traces(self, info):
         return self.download_multiple_traces(info, spaces=True)
@@ -486,19 +486,20 @@ def make_data():
                           title='Stored data for newspace %s,'%(label))
 
     def download_spaces(self, info):
-        lang = info.get(self.lang_key,'text').strip()
+        lang = self.languages.get(info.get(self.lang_key, 'text').strip(), self.languages['text'])
         query = literal_eval(info.get('query', '{}'))
-        proj = ['label', 'analytic_conductor', 'conrey_indexes', 'char_order']
+        proj = [c for c in ['label', 'analytic_conductor', 'char_order', 'cusp_dim', 'new_cusp_dim', 'num_forms']
+                if c == 'label' or c in db.smf_newspaces.search_cols]
         spaces = list(db.smf_newspaces.search(query, projection=proj))
         s = ""
-        c = self.comment_prefix[lang]
+        c = lang.comment_prefix
         s += c + ' Query "%s" returned %d spaces.\n\n' % (str(info.get('query')), len(spaces))
         s += c + ' Below one list called data.\n'
         s += c + ' Each entry in the list has the form:\n'
         s += c + " %s\n" % proj
-        s += 'data ' + self.assignment_defn[lang] + self.start_and_end[lang][0] + '\\\n'
-        s += ',\n'.join('[' + ', '.join(str(spc[col]) for col in proj) + ']' for spc in spaces)
-        s += self.start_and_end[lang][1]
+        s += 'data ' + lang.assignment_defn + ' ' + lang.start_and_end[0] + '\\\n'
+        s += ',\n'.join('[' + ', '.join(('"%s"' % spc[col]) if col == 'label' else str(spc.get(col)) for col in proj) + ']' for spc in spaces)
+        s += lang.start_and_end[1]
         return self._wrap(s, 'smf_newspaces', lang=lang)
 
 

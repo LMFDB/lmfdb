@@ -1167,6 +1167,9 @@ def common_parse(info, query, na_check=False):
     parse_floats(info, query, 'analytic_conductor', name="Analytic conductor")
     parse_ints(info, query, 'Nk2', name=r"\(N(2k+j-3)^2(j+1)^2\)")
     parse_ints(info, query, 'char_order', name="Character order")
+    # older URLs (and the stats page links) use the quantifier names of the old search box
+    if info.get('prime_quantifier') in LEGACY_PRIME_QUANTIFIERS:
+        info['prime_quantifier'] = LEGACY_PRIME_QUANTIFIERS[info['prime_quantifier']]
     parse_primes(info, query, 'level_primes', name='Primes dividing level', mode=info.get('prime_quantifier'), radical='level_radical')
 
 ST4_LABEL_RE = r'^[1-9][0-9]*\.4\.[A-Z]+\.[1-9][0-9]*\.[1-9][0-9]*[a-z]+$'
@@ -1507,6 +1510,9 @@ def space_trace_search(info, query):
     process_an_constraints(info, query)
     set_info_funcs(info)
 
+LEGACY_PRIME_QUANTIFIERS = {'supset': 'include', 'append': 'include', 'complement': 'exclude',
+                            'subsets': 'subset', 'exact': 'exactly'}
+
 def set_rows_cols(info, query):
     """
     Sets weight_list and level_list, which are the row and column headers
@@ -1536,7 +1542,10 @@ def set_rows_cols(info, query):
             raise ValueError("Must include at least one level")
     if 'char_conductor' in query:
         info['level_list'] = [N for N in info['level_list'] if (N % query['char_conductor']) == 0]
-    if info.get('prime_quantifier') == 'exactly':
+    # the levels allowed by the primes box, with the modes of parse_primes (newform_parse has
+    # already mapped the old quantifier names to these)
+    mode = info.get('prime_quantifier') or 'include'
+    if mode == 'exactly':
         rad = query.get('level_radical')
         if rad:
             info['level_list'] = [N for N in info['level_list'] if ZZ(N).radical() == rad]
@@ -1545,14 +1554,12 @@ def set_rows_cols(info, query):
         if primes:
             try:
                 rad = prod(ZZ(p) for p in primes.split(','))
-                if info.get('prime_quantifier') in ['subset', 'subsets']: # subsets for backward compat in urls
+                if mode == 'subset':
                     info['level_list'] = [N for N in info['level_list'] if (rad % ZZ(N).radical()) == 0]
-                elif info.get('prime_quantifier') in ['supset', 'append']: # append for backward compat in urls
+                elif mode == 'include':
                     info['level_list'] = [N for N in info['level_list'] if (N % rad) == 0]
-                elif info.get('prime_quantifier') in ['complement']:
+                elif mode == 'exclude':
                     info['level_list'] = [N for N in info['level_list'] if gcd(N,rad) == 1]
-                elif info.get('prime_quantifier') in ['exact']:
-                    info['level_list'] = [N for N in info['level_list'] if (rad == ZZ(N).radical())]
             except (ValueError, TypeError):
                 pass
     if not info['level_list']:

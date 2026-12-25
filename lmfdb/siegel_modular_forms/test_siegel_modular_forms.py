@@ -962,6 +962,123 @@ class SmfTest(LmfdbTest):
         assert _ap_value(1, tlam, traces, 3, 'P') is None
         assert _ap_value(1, '', None, 1, 'K') is None
 
+    def test_search_downloads(self):
+        """
+        The download buttons of the search results: traces of newforms and of spaces, and the
+        list of spaces, in several languages
+        """
+        self.need_forms("2.K.61.3.0.a.a")
+        from urllib.parse import quote
+        q = quote(str({'level': 61, 'weight': [3, 0]}))
+        for st, lang, want in [("Traces", "sage", ["labels = [", "traces = [", '"2.K.61.3.0.a.a"', "returned 2 forms"]),
+                               ("Traces", "magma", ["labels := [", '"2.K.61.3.0.a.b"']),
+                               ("SpaceTraces", "gp", ['"2.K.61.3.0.a"', "spaces.", "labels = {["]),
+                               ("Spaces", "text", ['["2.K.61.3.0.a", ', "spaces.", "data = "])]:
+            data = self.tc.get("/ModularForm/GSp/Q/?search_type=%s&download=1&Submit=%s&query=%s" % (st, lang, q)).get_data(as_text=True)
+            for w in want:
+                assert w in data, (st, lang, w, data[:300])
+            assert "Error" not in data and "<html" not in data, (st, lang, data[:300])
+        # more than 1000 forms: refused with a message
+        self.check("?search_type=Traces&download=1&query=" + quote(str({'weight': [3, 0]})),
+                   "We limit downloads of traces to 1000 forms")
+
+    def test_data_pages(self):
+        """
+        The underlying data pages of a newform, an embedded newform and a space, and the errors
+        for labels that are not in the database or not labels at all
+        """
+        self.need_forms("2.K.61.3.0.a.a")
+        self.check("data/2.K.61.3.0.a.a", ["Newform data - 2.K.61.3.0.a.a", "smf_newforms", "smf_hecke_nf", "smf_newspaces"])
+        self.check("data/2.K.61.3.0.a", ["Newspace data - 2.K.61.3.0.a", "smf_newspaces"])
+        if 'smf_hecke_cc' in db.tablenames:
+            self.check("data/2.K.61.3.0.a.a.1.1", ["Embedded newform data", "smf_hecke_cc", "smf_newforms"])
+        for label, msg in [("2.K.61.3.0.a.zz", "not in database"), ("2.K.61.3.0", "not in database"), ("xyz", "Invalid label")]:
+            r = self.tc.get("/ModularForm/GSp/Q/data/" + label)
+            assert r.status_code == 404 and msg in r.get_data(as_text=True), (label, r.status_code)
+
+    def test_fourier_disc_range(self):
+        """
+        The newform page lists the stored Fourier coefficients at the classes with |discriminant| in
+        a range: a table, an empty range, a bad range and a range past the 500-row limit
+        """
+        self.need_forms("2.K.101.3.0.a.b")
+        if 'smf_qexp_coeffs' not in db.tablenames:
+            self.skipTest("smf_qexp_coeffs not on this database")
+        u = "2/K/101/3.0/a/b/"
+        self.check(u + "?disc=0-200", [r"\( -4 \) \( [1, -20, 101] \)"])
+        self.check(u + "?disc=abc", "Enter a range of |discriminant|, such as 100-200.")
+        self.check(u + "?disc=1-2", "No stored class has |discriminant| in this range.")
+        self.check(u + "?disc=0-100000", "Only the first 500 of the")
+
+    def test_embedding_table_input_errors(self):
+        """
+        The n, m and precision inputs of the embedding and Satake tables of a newform page: each bad
+        input gives its message and the page still renders
+        """
+        self.need_forms("2.K.61.3.0.a.a")
+        u = "2/K/61/3.0/a/a/"
+        for args, msg in [("n=abc", "must be an integer, range of integers or comma separated list of integers"),
+                          ("n=0-5", r"We only show \(a_n\) with n at least 1"),
+                          ("n=2-100000", r"Only \(a_n\) up to 1000 are available"),
+                          ("n=1000-1001", r"limiting to \(n \le 1000\)"),
+                          ("format=satake&n=61", "No good primes within n range; resetting to default"),
+                          ("m=99", "Only 1 embeddings exist"),
+                          ("m=0", "Embeddings are labeled by positive integers"),
+                          ("m=x", "must consist of integers or embedding codes"),
+                          ("m=9.9", "Invalid embedding label"),
+                          ("prec=40", "must be a positive integer, at most 15")]:
+            self.check(u + "?" + args, [msg, "2.K.61.3.0.a.a"])
+
+    def test_dimension_table_options(self):
+        """
+        Dimension tables: vector weight ranges, every mode of the primes box (and the old names
+        still used in URLs), and the errors for tables that are too large or inconsistent
+        """
+        self.need_spaces()
+        self.check("?search_type=SpaceDimensions&level=1-10&weight=(3,2)-(5,2)", ["Dimension search results", "(3,2)", "(5,2)"])
+        base = "?search_type=SpaceDimensions&level=1-30&weight=3&level_primes=2"
+        for mode in ["", "&prime_quantifier=exclude", "&prime_quantifier=subset", "&prime_quantifier=exactly",
+                     "&prime_quantifier=supset", "&prime_quantifier=complement", "&prime_quantifier=append"]:
+            data = self.check(base + mode, "Dimension search results")
+            assert "programming error" not in data and "is not a valid input" not in data, mode
+        self.check("?search_type=SpaceDimensions&level=1-20000&weight=3", "Table too large: at most 1000 options for level")
+        self.check("?search_type=SpaceDimensions&level=1-10&weight=3-300", "Table too large: at most 200 options for weight")
+        self.check("?search_type=SpaceDimensions&level=1-10&weight=3&weight_parity=odd&char_parity=even",
+                   "Inconsistent parity for character and weight")
+
+    def test_trace_search_an_constraints(self):
+        """
+        The trace search with constraints on a_n, with and without a modulus, and its errors
+        """
+        self.need_forms("2.K.61.3.0.a.a")
+        self.check("?search_type=Traces&level=61&weight=3&an_constraints=a2=-7", "Results (unique match)")
+        self.check("?search_type=Traces&level=61&weight=3&an_constraints=a2=1&an_modulo=2", "Results (displaying both matches)")
+        self.check("?search_type=Traces&level=61&weight=3&an_constraints=a2=1&an_modulo=-3", "Modulo must be a positive integer")
+        self.check("?search_type=Traces&level=61&weight=3&view_modp=reductions", "Must set Modulo input in order to view reductions")
+
+    def test_jump_and_character_inputs(self):
+        """
+        The jump box (a query, an unknown hash, a bad label) and the errors of the character inputs
+        """
+        self.need_forms("2.K.61.3.0.a.b")
+        self.check("?jump=yes&level=61&weight=3", "Newform orbit 2.K.61.3.0.a")
+        self.check("?jump=%23123", "hash #123 not found")
+        self.check("?jump=junk", "junk is not a valid newform or space label")
+        self.check("?char_label=abc", "It must be of the form N.i")
+        self.check("?level=10&char_label=61.a", "Inconsistent level")
+
+    def test_level_url(self):
+        """
+        /degree/family/level/ lists the newforms of that level; a level argument in the query
+        string is sent to the search, and an unknown family is a 404
+        """
+        self.need_forms("2.K.61.3.0.a.a")
+        self.check("2/K/61/", ["Results", "2.K.61.3.0.a.a"])
+        r = self.tc.get("/ModularForm/GSp/Q/2/K/61/?level=62")
+        assert r.status_code == 307 and r.headers["Location"].endswith("/ModularForm/GSp/Q/?level=62"), r.headers.get("Location")
+        r = self.tc.get("/ModularForm/GSp/Q/2/X/61/")
+        assert r.status_code == 404 and "Invalid family label" in r.get_data(as_text=True)
+
     def test_saito_kurokawa_atkin_lehner(self):
         """
         A paramodular Saito-Kurokawa lift has the Atkin-Lehner signs of the
