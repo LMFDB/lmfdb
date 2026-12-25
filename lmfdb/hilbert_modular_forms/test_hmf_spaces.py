@@ -437,7 +437,7 @@ class HMFSpacesTest(LmfdbTest):
     def test_cm(self):
         t = self.text(BASE + "2.2.5.1/81.1/2.2/a/a/")
         assert 'href="/Character/Hecke/2.2.5.1/9.1/b"' in t
-        assert "of 96 matches" in self.text(BASE + "newforms/?field_label=2.2.40.1&is_cm=yes")
+        assert "(48 matches)" in self.text(BASE + "newforms/?field_label=2.2.40.1&is_cm=yes")
         assert "of 86 matches" in self.text(BASE + "newforms/?field_label=2.2.5.1&is_base_change=yes")
 
     def test_downloads(self):

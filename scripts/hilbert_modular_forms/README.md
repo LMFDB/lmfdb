@@ -25,6 +25,15 @@ with these fixes merged in:
 | #611 | cached Hecke algebra after SetRationalBasis |
 | #612 | HeckeCharacterSubspace on the narrow class group; zero space for a character of the wrong signature |
 
+The Q(√10) rows were rebuilt on 24 December 2026 from the same tree, with #612 at
+b39891a, its revised version, which keeps the narrow class of the diamond generators. The
+first Q(√10) load came from an earlier version of #612 and held every Hecke system twice,
+once under each class character: 2374 orbits, against 1224 after the rebuild. The rebuild
+needed one change by hand: at level 1.1, weight (2,2), the export gives the space of the
+class character new dimension 2 and a copy of the trivial-character form, although its
+cusp dimension is 0. `poc_rows.py` refuses this, so that record was set to new dimension 0
+with no forms before building the rows. The package bug has been reported.
+
 Later PRs are not in that tree. Of these, #613 (cached projection), #617 (indefinite
 method with a character) and #619 (projection in the indefinite method) change how a
 space is computed but should not change the data; rebuilding with them is a useful check.
@@ -115,6 +124,10 @@ sage -python scripts/hilbert_modular_forms/hecke_cc.py 2.2.5.1 rows --table-suff
   found by inverting the newform counts, or if an Atkin-Lehner orbit is left unmatched.
 - `link_lmfdb.py` records the label of the matching newform in the current LMFDB HMF
   tables (parallel weight 2, trivial character), where there is one.
+  Over Q(√10), 264 forms of the old tables match no form of trivial character. Each
+  matches exactly one form whose character is induced from the class character: their
+  eigenvalues are not all real, which rules out trivial character. The old tables record
+  no character, so they mix the two.
 - `bc_cm.py` adds self-twists, CM and base change from Q.
 - `hecke_cc.py` writes the complex embeddings (`hmf_hecke_cc`).
 
