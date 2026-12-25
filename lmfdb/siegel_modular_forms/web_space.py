@@ -74,7 +74,11 @@ def aut_rep_type_sort_key(rep_type):
 def family_str_to_char(str):
     return FAMILY_DICT.get(str)
 
-def family_char_to_str(c):
+def family_char_to_str(c, degree=2, level=None):
+    """The family's name; for degree above 2 at level 1 the group itself, Sp(2n, Z),
+    since paramodular groups are defined in degree 2 only."""
+    if degree > 2 and level == 1:
+        return r'full level, \(\mathrm{Sp}(%d, \mathbb{Z})\)' % (2 * degree)
     return FAMILY_DICT_STR.get(c)
 
 def get_bread(**kwds):
@@ -430,7 +434,7 @@ class WebNewformSpace():
         self.properties = [('Label',self.label)]
 #        if self.plot is not None and self.dim > 0:
 #            self.properties += [(None, '<img src="{0}" width="200" height="200"/>'.format(self.plot))]
-        self.family_str = family_char_to_str(self.family)
+        self.family_str = family_char_to_str(self.family, self.degree, self.level)
         self.weight_str = weight_display(self.weight, self.degree)
         self.weight_parity = -1 if (self.weight[1] % 2) == 1 else 1
 

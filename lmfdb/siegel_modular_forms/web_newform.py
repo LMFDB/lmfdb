@@ -590,7 +590,7 @@ class WebNewform():
             self.properties = [('Label', self.label)]
         else:
             self.properties = [('Label', '%s.%s' % (self.label, self.embedding_label))]
-        self.family_str = family_char_to_str(self.family)
+        self.family_str = family_char_to_str(self.family, self.degree, self.level)
         self.weight_str = weight_display(self.weight, self.degree)
         self.weight_parity = -1 if (self.weight[1] % 2) == 1 else 1
         self.aut_type_str = AUTOMORPHIC_TYPE[self.aut_rep_type]
