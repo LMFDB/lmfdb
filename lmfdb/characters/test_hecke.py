@@ -149,3 +149,6 @@ class HeckeCharacterTest(LmfdbTest):
         self.text(BASE + "2.2.5.1/999.9/", status=404)
         self.text(BASE + "2.2.5.1/45.1/z", status=404)
         self.text(BASE + "2.2.5.1/45.1/f/9", status=404)
+        # the L-function of a character that is not there, and of the trivial character
+        self.text("/L/Character/Hecke/2.2.5.1/45.1/b/99/", status=404)
+        self.text("/L/Character/Hecke/2.2.5.1/1.1/a/1/", status=404)

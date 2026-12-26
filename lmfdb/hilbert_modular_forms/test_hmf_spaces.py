@@ -490,6 +490,64 @@ class HMFSpacesTest(LmfdbTest):
     def test_missing(self):
         self.text(BASE + "2.2.5.1/31.1/2.2/z/", status=404)
         self.text(BASE + "2.2.5.1/31.1/2.2/a/z/", status=404)
+        self.text(BASE + "notafield/", status=404)
+        self.text(BASE + "2.2.5.1/x/", status=404)
+        self.text(BASE + "2.2.5.1/9999.1/", status=404)
+        self.text(BASE + "newform_data/2.2.5.1-31.1-2.2-a-z", status=404)
+        self.text(BASE + "newform_data/nonsense", status=404)
+
+    def test_bad_jump(self):
+        t = self.text(BASE + "newforms/?jump=nonsense")
+        assert "nonsense</span> is not a valid field, level, space or newform label" in t
+        r = self.tc.get(BASE + "newforms/?jump=2.2.5.1-31.1")
+        assert r.location.endswith(BASE + "2.2.5.1/31.1/")
+        r = self.tc.get(BASE + "newforms/?jump=2.2.5.1")
+        assert r.location.endswith(BASE + "2.2.5.1/")
+
+    def test_lfunction_rows_on_the_fly(self):
+        # Without the PoC L-function tables, the rows are converted from the computed ones by
+        # poc_to_lfunc, which also built those tables: the two must agree.
+        from lmfdb import db
+        from lmfdb.lfunctions import LfunctionPoC as P
+        keys = ["Lhash", "label", "origin", "degree", "conductor", "central_character", "rational",
+                "self_dual", "conjugate", "root_number", "order_of_vanishing", "motivic_weight",
+                "gamma_factors", "mu_real", "nu_real_doubled", "coefficient_field", "euler_factors",
+                "bad_primes", "positive_zeros"]
+        urls = ["ModularForm/GL2/TotallyReal/2.2.5.1/31.1/2.2/a/a/1/1",          # in the LMFDB
+                "ModularForm/GL2/TotallyReal/2.2.5.1/49.1/3.3/b/c/1/1",          # not: non-trivial character
+                "Character/Hecke/2.2.5.1/31.1/b/1",                              # in the LMFDB (155.154)
+                "Character/Hecke/2.2.12.1/49.1/f/1"]                              # not
+        stored = {}
+        for url in urls:
+            inst = P.poc_instance(url)
+            assert inst is not None, url
+            stored[url] = (inst, P.poc_lfunction(inst["Lhash"]), P.poc_instances(inst["Lhash"]))
+        saved = (P.POC_LFUNC_TABLE, P.POC_INSTANCE_TABLE)
+        P.POC_LFUNC_TABLE = P.POC_INSTANCE_TABLE = "no_such_table"
+        compared = 0
+        try:
+            for url in urls:
+                inst0, row0, insts0 = stored[url]
+                inst = P.poc_instance(url)
+                assert inst["Lhash"] == inst0["Lhash"] and inst["label"] == inst0["label"], url
+                if not inst["Lhash"].startswith("poc-"):
+                    continue   # an L-function the LMFDB has: its own row is used in both cases
+                row = P.poc_lfunction(inst["Lhash"])
+                for k in keys:
+                    a, b = row.get(k), row0.get(k)
+                    if k in ("euler_factors", "positive_zeros") and row["coefficient_field"] == "CDF":
+                        assert len(a) == len(b), (url, k)
+                        continue
+                    if k == "positive_zeros":
+                        assert all(abs(float(x) - float(y)) < 1e-10 for x, y in zip(a, b)), (url, k)
+                        continue
+                    assert a == b, (url, k, a, b)
+                assert url in [i["url"] for i in P.poc_instances(inst["Lhash"])]
+                assert P.object_name(P.poc_instances(inst["Lhash"])[0])
+                compared += 1
+        finally:
+            P.POC_LFUNC_TABLE, P.POC_INSTANCE_TABLE = saved
+        assert compared == 2 and db[P.POC_LFUNC_TABLE].count() > 0
 
     def test_old_pages(self):
         # the existing HMF pages still work beside the new ones
