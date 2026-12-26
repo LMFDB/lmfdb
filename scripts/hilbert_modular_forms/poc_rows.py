@@ -309,6 +309,7 @@ def main(field_label, char_file, outdir, export_files):
                     raise ValueError("the Atkin-Lehner export has another field or embedding at %s" % flabel)
                 al_used.add((akey, tuple(f["itraces"])))
                 aleig = g["al"]
+            if aleig is not None:   # null when the export could not compute them
                 # the sign where the eigenvalue is rational (then +-1), else None
                 signs = [[plab, int(QQ(e[0])) if all(QQ(c) == 0 for c in e[1:]) else None] for plab, e in aleig]
                 if weight == [2] * len(weight):

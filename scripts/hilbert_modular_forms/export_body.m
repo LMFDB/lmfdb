@@ -149,7 +149,16 @@ for L in LEVELS do
             Ka := Type(K) eq FldRat select K else AbsoluteField(K);
             ev := [HeckeEigenvalue(f, p[2]) : p in PRIMES[1..NP]];
             lev := [HeckeEigenvalue(f, p[2]) : p in LP];
-            al := Order(chi) eq 1 select al_eigenvalues(S, f, K, Ka, N, k) else "null";
+            al := "null";
+            if Order(chi) eq 1 then
+              // a failure here (e.g. AtkinLehnerDefiniteBig at a prime of the quaternion
+              // discriminant) loses only the Atkin-Lehner eigenvalues, not the form
+              try
+                al := al_eigenvalues(S, f, K, Ka, N, k);
+              catch e
+                printf "Atkin-Lehner failed at %o %o: %o\n", lab, k, e`Object;
+              end try;
+            end if;
             an := [];
             if qprec gt 0 then
               try
