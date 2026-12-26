@@ -1,0 +1,67 @@
+{% extends 'homepage.html' %}
+
+{% block content %}
+
+<h2> {{ KNOWL('mf.hilbert.newspace', 'Space') }} of Hilbert {% if info.eis %}{{ KNOWL('mf.hilbert.eisenstein', 'Eisenstein series') }}{% else %}cusp forms{% endif %} </h2>
+<table>
+  <tr><td>Field:</td><td>{{ info.field | safe }}</td></tr>
+  <tr><td>Level:</td><td>{{ info.level | safe }} (ideal {{ info.S.level_label }}, norm \({{ info.S.level_norm }}\))</td></tr>
+  <tr><td>Weight:</td><td>{{ info.weight | safe }}</td></tr>
+  <tr><td>{{ KNOWL('mf.hilbert.analytic_conductor', 'Analytic conductor') }}:</td><td>{% if info.analytic_conductor %}{{ info.analytic_conductor | safe }} &nbsp; {% endif %}(\(\mathrm{N}(\mathfrak{n}) \prod_i k_i^2 = {{ info.nk2 }}\))</td></tr>
+  <tr><td>Character:</td><td><a href="{{ info.char_url }}">{{ info.S.char_orbit_label }}</a>, of order \({{ info.S.char_order }}\) and conductor {{ info.S.char_conductor_label }}</td></tr>
+</table>
+
+<h2> Dimensions </h2>
+<table class="ntdata">
+  <thead><tr><th>{% if info.eis %}Eisenstein series{% else %}Cusp forms{% endif %}</th><th>New</th><th>Old</th></tr></thead>
+  <tbody><tr><td class="center">\({{info.S.eis_dim if info.eis else info.S.cusp_dim}}\)</td><td class="center">\({{info.S.new_dim}}\)</td><td class="center">\({{info.S.old_dim}}\)</td></tr></tbody>
+</table>
+
+<h2> Decomposition of the new subspace into {{ KNOWL('mf.hilbert.newform', 'newform') }} orbits </h2>
+{% if info.forms %}
+<table class="ntdata">
+  <thead><tr>
+    <th>Label</th><th>Dim</th><th>Coefficient field</th>{% if info.eis %}<th>\(\eta\)</th><th>\(\psi\)</th>{% endif %}
+    {% for p in info.primes %}<th>\(\mathrm{Tr}\, a_{ {{p}} }\)</th>{% endfor %}
+  </tr></thead>
+  <tbody>
+  {% for f in info.forms %}
+    <tr>
+      <td><a href="{{f.url}}">{{f.label}}</a></td>
+      <td class="center">\({{f.dim}}\)</td>
+      <td class="center">{{ f.field | safe }}</td>
+      {% if info.eis %}<td><a href="{{f.eta_url}}">{{f.eis_eta_orbit}}</a></td><td><a href="{{f.psi_url}}">{{f.eis_psi_orbit}}</a></td>{% endif %}
+      {% for t in f.traces[:info.primes|length] %}<td class="center">\({{t}}\)</td>{% endfor %}
+    </tr>
+  {% endfor %}
+  {% if info.forms|length > 1 and info.space_traces %}
+    <tr class="totalrow">
+      <td>{{ KNOWL('mf.hilbert.trace', 'Trace form') }}</td>
+      <td class="center">\({{ info.S.new_dim }}\)</td><td></td>{% if info.eis %}<td></td><td></td>{% endif %}
+      {% for t in info.space_traces %}<td class="center">\({{t}}\)</td>{% endfor %}
+    </tr>
+  {% endif %}
+  </tbody>
+</table>
+{% elif not info.S.forms_computed %}
+<p>The newforms in this space have not been {{ KNOWL('rcs.cande.hmf', 'computed') }} yet.</p>
+{% else %}
+<p>The new subspace is zero.</p>
+{% endif %}
+
+{% if info.S.old_dim %}
+<h2> {{ KNOWL('mf.hilbert.newspace', 'Decomposition of the old subspace into lower level spaces') }} </h2>
+{% if info.old %}
+<p>
+\( {% if info.eis %}E{% else %}S{% endif %}_k^{\mathrm{old}}(\mathfrak{N}, \chi) \cong \)
+{% for lab, url, d, m in info.old %}
+  <a href="{{ url }}">{{ lab }}</a>\(^{\oplus {{ m }} }\){% if not loop.last %} \(\oplus\) {% endif %}
+{% endfor %}
+</p>
+{% if not info.old_complete %}<p>Some of these spaces are not in the database yet, so this sum is smaller than the old dimension \({{ info.S.old_dim }}\).</p>{% endif %}
+{% else %}
+<p>The spaces at the lower levels are not in the database yet.</p>
+{% endif %}
+{% endif %}
+
+{% endblock %}

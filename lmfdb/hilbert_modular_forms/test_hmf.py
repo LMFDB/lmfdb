@@ -3,7 +3,8 @@ from lmfdb.tests import LmfdbTest
 
 class HMFTest(LmfdbTest):
     def test_home(self):
-        L = self.tc.get('/ModularForm/GL2/TotallyReal/')
+        # the landing page of the previous data (the section's own landing page is tested in test_hmf_spaces.py)
+        L = self.tc.get('/ModularForm/GL2/TotallyReal/old/')
         assert 'Hilbert' in L.get_data(as_text=True)
         assert 'modular' in L.get_data(as_text=True)
         assert 'Browse' in L.get_data(as_text=True)
@@ -79,8 +80,20 @@ class HMFTest(LmfdbTest):
         assert 'hecke_eigenvalues_array = [4, -4,' in L.get_data(as_text=True)
 
     def test_Lfun_link(self):
-        L = self.tc.get('/ModularForm/GL2/TotallyReal/2.2.5.1/holomorphic/2.2.5.1-31.1-a')
+        # the previous page of a form the new section has, kept by ?legacy=1 (see test_redirect)
+        L = self.tc.get('/ModularForm/GL2/TotallyReal/2.2.5.1/holomorphic/2.2.5.1-31.1-a?legacy=1')
         assert 'L/ModularForm/GL2/TotallyReal/2.2.5.1/holomorphic/2.2.5.1-31.1-a' in L.get_data(as_text=True)
+
+    def test_redirect(self):
+        # a form of the previous data that the new section has redirects to its newform page, which
+        # links back to the previous page; forms it does not have keep their page
+        old = '/ModularForm/GL2/TotallyReal/2.2.5.1/holomorphic/2.2.5.1-31.1-a'
+        L = self.tc.get(old)
+        assert L.status_code == 302 and L.headers['Location'].endswith('/ModularForm/GL2/TotallyReal/2.2.5.1/31.1/2.2/a/a/')
+        t = self.tc.get(old, follow_redirects=True).get_data(as_text=True)
+        assert 'Hilbert newform 2.2.5.1-31.1-a (previous data)' in t and old + '?legacy=1' in t
+        L = self.tc.get('/ModularForm/GL2/TotallyReal/2.2.89.1/holomorphic/2.2.89.1-2.1-a')
+        assert L.status_code == 200
 
     def test_browse(self):
         L = self.tc.get('/ModularForm/GL2/TotallyReal/browse/')
@@ -102,12 +115,12 @@ class HMFTest(LmfdbTest):
 
     def test_friends(self):
         for url, texts, notitself in [
-                ('/ModularForm/GL2/TotallyReal/2.2.5.1/holomorphic/2.2.5.1-31.1-a',
+                ('/ModularForm/GL2/TotallyReal/2.2.5.1/holomorphic/2.2.5.1-31.1-a?legacy=1',
                     ('Hilbert modular form 2.2.5.1-31.2-a',
                         'Elliptic curve 2.2.5.1-31.1-a',
                         'Elliptic curve 2.2.5.1-31.2-a'),
                     'Hilbert modular form 2.2.5.1-31.1-a'),
-                ('/ModularForm/GL2/TotallyReal/2.2.5.1/holomorphic/2.2.5.1-31.2-a',
+                ('/ModularForm/GL2/TotallyReal/2.2.5.1/holomorphic/2.2.5.1-31.2-a?legacy=1',
                     ('Hilbert modular form 2.2.5.1-31.1-a',
                         'Elliptic curve 2.2.5.1-31.1-a',
                         'Elliptic curve 2.2.5.1-31.2-a'),

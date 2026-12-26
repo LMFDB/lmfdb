@@ -1,0 +1,64 @@
+{% extends 'homepage.html' %}
+{% block content %}
+
+<p>
+Dimensions of the spaces of Hilbert modular forms over {{ info.field_knowl | safe }} in the database, by
+{{ KNOWL('mf.hilbert.level_norm', 'level') }} and {{ KNOWL('mf.hilbert.weight_vector', 'weight') }},
+summed over the {{ KNOWL('character.hecke', 'characters') }}{% if info.trivial %} (here only the trivial one){% endif %}.
+Each entry links to the spaces of that level.
+</p>
+
+<table class="browse">
+  <tr>
+    <td>Show:</td>
+    <td>{% for t, name in info.types %}
+      {% if t == info.type %}<b>{{ name }}</b>{% else %}<a href="?type={{ t }}{% if info.trivial %}&char=trivial{% endif %}">{{ name }}</a>{% endif %}&nbsp;&nbsp;
+    {% endfor %}</td>
+  </tr><tr>
+    <td>Characters:</td>
+    <td>{% if info.trivial %}<a href="?type={{ info.type }}">all</a>&nbsp;&nbsp;<b>trivial</b>{% else %}<b>all</b>&nbsp;&nbsp;<a href="?type={{ info.type }}&char=trivial">trivial</a>{% endif %}</td>
+  </tr><tr>
+    <td>Search:</td>
+    <td><a href="{{ url_for('.hmf_newforms_index', field_label=info.field) }}">newforms</a>&nbsp;&nbsp;
+        <a href="{{ url_for('.hmf_spaces_index', field_label=info.field) }}">newspaces</a></td>
+  </tr>
+</table>
+
+<h2> Dimensions of {{ info.type_name }} </h2>
+
+<div class="table-scroll-wrapper">
+<table class="ntdata">
+  <thead>
+    <tr>
+      <th colspan="3"></th>
+      <th class="center" colspan="{{ info.weights | length }}">Weight</th>
+    </tr>
+    <tr>
+      <th>Level</th><th>Generators</th><th>Norm</th>
+      {% for w in info.weights %}<th class="center">\(({{ w|join(', ') }})\)</th>{% endfor %}
+    </tr>
+  </thead>
+  <tbody>
+    {% for l, gens, url in info.levels %}
+    <tr>
+      <td><a href="{{ url }}">{{ l }}</a></td>
+      <td>{{ gens | safe }}</td>
+      <td class="center">\({{ info.norms[l] }}\)</td>
+      {% for w in info.weights %}
+      <td class="center">
+        {% if (l, w) in info.cells %}
+          {% set d = info.cells[(l, w)] %}
+          {% if d %}<a href="{{ url }}">{{ d }}</a>{% else %}<span style="color:gray">0</span>{% endif %}
+        {% else %}<small style="color:gray">n/a</small>{% endif %}
+      </td>
+      {% endfor %}
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+</div>
+<p>
+"n/a" means that the spaces of that level and weight are not in the database.
+</p>
+
+{% endblock %}

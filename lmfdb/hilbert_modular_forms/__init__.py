@@ -11,5 +11,7 @@ def body_class():
 
 from . import hilbert_modular_form
 assert hilbert_modular_form
+from . import hmf_spaces
+assert hmf_spaces
 
 app.register_blueprint(hmf_page, url_prefix="/ModularForm/GL2/TotallyReal")

@@ -1,0 +1,208 @@
+{% extends 'homepage.html' %}
+
+{% block content %}
+
+<h2> {% if info.eis %}{{ KNOWL('mf.hilbert.eisenstein', 'Eisenstein newform') }}{% else %}{{ KNOWL('mf.hilbert.newform', 'Newform') }}{% endif %} </h2>
+{% if info.eis %}
+<p>\(E_k(\eta, \psi)\) with \(k = {{ info.f.weight[0] }}\), \(\eta\) in <a href="{{ info.eta_url }}">{{ info.f.eis_eta_orbit }}</a> and \(\psi\) in <a href="{{ info.psi_url }}">{{ info.f.eis_psi_orbit }}</a>.</p>
+{% endif %}
+<table>
+  <tr><td>Field:</td><td>{{ info.field | safe }}</td></tr>
+  <tr><td>Level:</td><td>{{ info.level | safe }} (ideal {{ info.f.level_label }}, norm \({{ info.f.level_norm }}\))</td></tr>
+  <tr><td>Weight:</td><td>{{ info.weight | safe }}</td></tr>
+  <tr><td>{{ KNOWL('mf.hilbert.analytic_conductor', 'Analytic conductor') }}:</td><td>{% if info.analytic_conductor %}{{ info.analytic_conductor | safe }} &nbsp; {% endif %}(\(\mathrm{N}(\mathfrak{n}) \prod_i k_i^2 = {{ info.nk2 }}\))</td></tr>
+  <tr><td>Character:</td><td><a href="{{ info.char_url }}">{{ info.f.char_orbit_label }}</a></td></tr>
+  <tr><td>Newspace:</td><td><a href="{{ info.space_url }}">{{ info.f.space_label }}</a></td></tr>
+  <tr><td>Dimension:</td><td>\({{ info.f.dim }}\)</td></tr>
+  <tr><td>{{ KNOWL('mf.hilbert.coefficient_field', 'Coefficient field') }}:</td><td>{{ info.coeff_field | safe }}</td></tr>
+  {% if info.f.field_poly|length > 2 %}
+  <tr><td>Generator:</td><td>\(\beta\), a root of \({{ info.beta_poly }}\)</td></tr>
+  {% endif %}
+  {% if not info.eis %}
+  <tr><td>{{ KNOWL('mf.cm', 'Complex multiplication') }}:</td><td>{% if info.f.is_cm %}yes{% elif info.f.is_cm is none %}not determined{% else %}no{% endif %}</td></tr>
+  {% if info.sato_tate %}
+  <tr><td>{{ KNOWL('mf.hilbert.sato_tate', 'Sato-Tate group') }}:</td><td>{{ info.sato_tate | safe }}</td></tr>
+  {% endif %}
+  {% if info.self_twists %}
+  <tr><td>{{ KNOWL('mf.hilbert.self_twist', 'Self-twists') }}:</td><td>{% for c, u in info.self_twists %}<a href="{{u}}">{{c}}</a>{% if not loop.last %}, {% endif %}{% endfor %}</td></tr>
+  {% endif %}
+  {% if info.f.inner_twist_count is defined and info.f.inner_twist_count is not none %}
+  <tr><td>{{ KNOWL('mf.hilbert.inner_twist', 'Inner twists') }}:</td><td>\({{ info.f.inner_twist_count }}\){% if info.f.inner_twist_count > 1 %} (<a href="#inner_twists">below</a>){% endif %}</td></tr>
+  {% endif %}
+  {% if info.twist_minimal %}
+  <tr><td>{{ KNOWL('mf.hilbert.twist_minimal', 'Twist minimal') }}:</td><td>
+    {% if info.twist_minimal.value %}yes
+    {% elif info.twist_minimal.value is none %}not determined{% if info.twist_minimal.minimal %}: a twist of <a href="{{ info.twist_minimal.minimal[1] }}">{{ info.twist_minimal.minimal[0] }}</a>{% endif %}
+    {% else %}no{% if info.twist_minimal.minimal %}: the twist of <a href="{{ info.twist_minimal.minimal[1] }}">{{ info.twist_minimal.minimal[0] }}</a>{% if info.twist_minimal.char %} by <a href="{{ info.twist_minimal.char[1] }}">{{ info.twist_minimal.char[0] }}</a>{% endif %}{% endif %}
+    {% endif %}</td></tr>
+  {% endif %}
+  <tr><td>{{ KNOWL('mf.hilbert.base_change_test', 'Base change') }}:</td><td>
+    {% if info.base_change %}
+      {% for g, u, t, tu in info.base_change %}{% if t %}twist by <a href="{{tu}}">{{t}}</a> of the {% endif %}base change of <a href="{{u}}">{{g}}</a>{% if not loop.last %}; {% endif %}{% endfor %}
+    {% elif info.f.is_base_change is sameas false %}no
+    {% else %}not determined{% endif %}
+  </td></tr>
+  {% endif %}
+  {% if info.f.is_galois_invariant is not none %}
+  <tr><td>{{ KNOWL('mf.hilbert.galois_invariant', 'Galois-invariant traces') }}:</td><td>{% if info.f.is_galois_invariant %}yes{% else %}no{% endif %}</td></tr>
+  {% endif %}
+</table>
+
+{% if info.al %}
+<h2> {{ KNOWL('mf.hilbert.atkin_lehner', 'Atkin&ndash;Lehner eigenvalues') }} </h2>
+<p>{{ KNOWL('mf.hilbert.fricke', 'Fricke sign') }}: {% if info.f.fricke_sign is not none %}\({{ "+" if info.f.fricke_sign > 0 else "-" }}1\){% else %}not defined, as not all the eigenvalues are \(\pm 1\){% endif %}</p>
+<table class="ntdata">
+  <thead><tr><th>Prime \(\mathfrak{p}\)</th><th>Eigenvalue</th></tr></thead>
+  <tbody>
+  {% for p, e in info.al %}
+  <tr><td>{{ p }}</td><td class="center">\({{ e }}\)</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+
+{% if info.const_inf or info.const_cusp %}
+<h2> {{ KNOWL('mf.hilbert.eisenstein_constant_terms', 'Constant terms') }} </h2>
+{% if info.const_inf %}
+<table class="ntdata">
+  <thead><tr><th>Component \(\mathfrak{b}\)</th><th>Constant term at \(\infty\)</th></tr></thead>
+  <tbody>
+  {% for bb, c in info.const_inf %}
+  <tr><td>{{ bb }}</td><td class="center">\({{ c }}\)</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+{% if info.const_cusp %}
+<p>At the other cusps \((A, \lambda)\), the normalized constant term vanishes unless \(\gcd(\mathfrak{c}_A, \mathfrak{N})\) is {{ info.const_cusp.psi_cond }}, the conductor of \(\psi\); on that stratum it is</p>
+<p class="center">\( \kappa\, {% if info.const_cusp.signs %}{{ info.const_cusp.signs }}\, {% endif %}\eta\big(\mathfrak{c}_A\,\mathrm{cond}(\psi)^{-1}\big)\,\psi^{-1}(\mathfrak{a}_A), \qquad \kappa = {{ info.const_cusp.kappa }}, \)</p>
+{% endif %}
+{% endif %}
+
+{% if info.qexp %}
+<h2> {{ KNOWL('mf.hilbert.q_expansion_conventions', '\\(q\\)-expansion') }} </h2>
+<p>Here \(w\) is a root of \({{ info.field_poly }}\); the coefficients are for the ideals of norm up to \({{ info.qexp.bound }}\).</p>
+{% for bb, formula, rows in info.qexp.components %}
+<h3> Component \(\mathfrak{b} = {{ bb }}\) </h3>
+<p>\( f_{\mathfrak{b}} = {{ formula }} \)</p>
+<table class="ntdata">
+  <thead><tr><th>Ideal \(\mathfrak{n}\)</th><th>\(\nu\)</th><th>\(a_\mathfrak{n}\)</th></tr></thead>
+  <tbody>
+  {% for lab, nu, a, zero in rows %}
+    <tr><td>{{lab}}</td><td>\({{nu}}\)</td><td>\({{a}}\)</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endfor %}
+{% endif %}
+
+{% if info.embeddings %}
+<h2> {{ KNOWL('mf.hilbert.embedding', 'Embeddings') }} </h2>
+{% if info.nembeddings > info.embeddings|length %}<p>The first {{ info.embeddings|length }} of the {{ info.nembeddings }} embeddings are shown.</p>{% endif %}
+{% macro cx(c, one) %}{% if one %}<td class="nowrap right">{{ (c[0] or c[1]) | safe }}</td>{% else %}<td class="nowrap real">{{ c[0] | safe }}</td><td class="op">{{ c[1] | safe }}</td><td class="nowrap imag">{{ c[2] | safe }}</td>{% endif %}{% endmacro %}
+{% set R = info.emb_real %}
+<div class="table-scroll-wrapper">
+<table class="ntdata complex-cols">
+  <thead><tr><th>Label</th><th class="center" colspan="{{ 1 if R.root else 3 }}">\(\iota(\beta)\)</th>
+    {% for p in info.evs[:info.embeddings[0].aps|length] %}<th class="center" colspan="{{ 1 if R.aps[loop.index0] else 3 }}">\(\iota(a_{ {{p[0]}} })\)</th>{% endfor %}
+    {% if info.has_lfunc %}<th>{{ KNOWL('lfunction', 'L-function') }}</th><th>{{ KNOWL('lfunction.analytic_rank', 'Rank') }}</th>{% endif %}</tr></thead>
+  <tbody>
+  {% for e in info.embeddings %}
+    <tr><td><a href="{{ e.url }}">{{ e.label.rsplit('-', 1)[1] }}</a></td>{{ cx(e.root, R.root) }}
+      {% for a in e.aps %}{{ cx(a, R.aps[loop.index0]) }}{% endfor %}
+      {% if info.has_lfunc %}{% if e.L %}<td>{% if e.L.url %}<a href="{{ e.L.url }}">{{ e.L.label }}</a>{% else %}<a href="{{ e.L.page }}">L-function</a>{% endif %}</td><td class="center">{{ e.L.rank if e.L.rank is not none else '' }}</td>{% else %}<td></td><td></td>{% endif %}{% endif %}</tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+
+<h3> {{ KNOWL('mf.hilbert.satake_parameters', 'Satake angles') }} \(\theta_\mathfrak{p}\) </h3>
+<div class="table-scroll-wrapper">
+<table class="ntdata">
+  <thead><tr><th>Label</th>{% for p in info.evs[:info.embeddings[0].angles|length] %}<th>{{p[0]}}</th>{% endfor %}</tr></thead>
+  <tbody>
+  {% for e in info.embeddings %}
+    <tr><td><a href="{{ e.url }}">{{ e.label.rsplit('-', 1)[1] }}</a></td>
+      {% for t in e.angles %}<td class="right">{% if t %}\({{ t }}\){% endif %}</td>{% endfor %}</tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% elif info.lfunctions %}
+<h2> {{ KNOWL('lfunction', 'L-functions') }} </h2>
+<table class="ntdata">
+  <thead><tr><th>{{ KNOWL('mf.hilbert.embedding', 'Embedding') }}</th><th>{{ KNOWL('lfunction', 'L-function') }}</th><th>{{ KNOWL('lfunction.analytic_rank', 'Rank') }}</th></tr></thead>
+  <tbody>
+  {% for L in info.lfunctions %}
+    <tr><td>{{ L.embedding }}</td><td>{% if L.url %}<a href="{{ L.url }}">{{ L.label }}</a>{% else %}<a href="{{ L.page }}">L-function</a>{% endif %}</td><td class="center">{{ L.rank if L.rank is not none else '' }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+
+{% if info.eis_lfunctions %}
+{% set E = info.eis_lfunctions %}
+<h2> {{ KNOWL('mf.hilbert.eisenstein_lfunction', 'L-functions') }} </h2>
+<p>\[ L(E, s) = L(\eta, s)\, L(\psi, s - {{ E.k - 1 }}) \]</p>
+{% if E.pairs %}
+<table class="ntdata">
+  <thead><tr><th>\(\eta\)</th><th>\(\psi\)</th><th>\(L(\eta, s)\)</th><th>\(L(\psi, s)\)</th></tr></thead>
+  <tbody>
+  {% for e, p in E.pairs %}
+    <tr><td><a href="{{ e[1] }}">{{ e[0] }}</a></td><td><a href="{{ p[1] }}">{{ p[0] }}</a></td>
+        <td><a href="{{ e[2] }}">L-function</a></td><td><a href="{{ p[2] }}">L-function</a></td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p>\(\eta\):
+{% for e in E.eta %}<a href="{{ e[1] }}">{{ e[0] }}</a> (<a href="{{ e[2] }}">L-function</a>){{ ", " if not loop.last }}{% endfor %}<br>
+\(\psi\):
+{% for p in E.psi %}<a href="{{ p[1] }}">{{ p[0] }}</a> (<a href="{{ p[2] }}">L-function</a>){{ ", " if not loop.last }}{% endfor %}</p>
+{% endif %}
+{% endif %}
+
+{% if info.inner_twists and info.f.inner_twist_count > 1 %}
+<h2 id="inner_twists"> {{ KNOWL('mf.hilbert.inner_twist', 'Inner twists') }} </h2>
+<table class="ntdata">
+  <thead><tr><th>Character orbit</th><th>Order</th><th>{{ KNOWL('mf.hilbert.inner_twist', 'Multiplicity') }}</th><th>{{ KNOWL('mf.hilbert.self_twist', 'Type') }}</th></tr></thead>
+  <tbody>
+  {% for t in info.inner_twists %}
+    <tr><td><a href="{{ t.url }}">{{ t.orbit }}</a></td><td class="center">\({{ t.order }}\)</td><td class="center">\({{ t.mult }}\)</td>
+      <td>{% if t.order == 1 %}trivial{% elif t.orbit in (info.f.self_twists or []) %}self-twist{% else %}inner{% endif %}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+
+{% if info.twists is defined %}
+<h2 id="twists"> {{ KNOWL('mf.hilbert.twist', 'Twists') }} </h2>
+{% if info.twists %}
+<table class="ntdata">
+  <thead><tr><th>Twist</th><th>Level norm</th><th>Minimal</th><th>Character orbit</th><th>Conductor</th><th>Order</th><th>{{ KNOWL('mf.hilbert.twist', 'Multiplicity') }}</th></tr></thead>
+  <tbody>
+  {% for t in info.twists %}
+    <tr><td><a href="{{ t.target_url }}">{{ t.target }}</a></td><td class="center">\({{ t.target_level_norm }}\)</td>
+      <td class="center">{% if t.target_is_minimal %}yes{% elif t.target_is_minimal is none %}?{% else %}{% endif %}</td>
+      <td><a href="{{ t.char_url }}">{{ t.twist_char }}</a></td><td class="center">{{ t.twist_char_conductor }}</td>
+      <td class="center">\({{ t.twist_char_order }}\)</td><td class="center">\({{ t.multiplicity }}\)</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p>This newform has no twists among the cusp forms in the database, other than by its inner twists{% if info.f.is_twist_minimal is none %}; as its twist minimality is not determined, a twist may have been missed{% endif %}.</p>
+{% endif %}
+{% endif %}
+
+<h2> {{ KNOWL('mf.hilbert.eigenvalue', 'Hecke eigenvalues') }} </h2>
+<table class="ntdata">
+  <thead><tr><th>{{ KNOWL("nf.ideal_labels", "Prime") }}</th><th>\(a_\mathfrak{p}\)</th>{% if info.f.field_poly|length > 2 %}<th>Trace</th>{% endif %}</tr></thead>
+  <tbody>
+  {% for p, a, t in info.evs %}
+    <tr><td>{{p}}</td><td>\({{a}}\)</td>{% if info.f.field_poly|length > 2 %}<td class="center">\({{t}}\)</td>{% endif %}</tr>
+  {% endfor %}
+  </tbody>
+</table>
+<p>At the primes dividing the level, \(a_\mathfrak{p}\) is the eigenvalue of \(U_\mathfrak{p}\).</p>
+
+{% endblock %}

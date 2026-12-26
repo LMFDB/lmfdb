@@ -1,0 +1,36 @@
+{% extends 'homepage.html' %}
+
+{% block content %}
+
+<p>
+A finite-order {{ KNOWL('character.hecke', 'Hecke character') }} of a number field \(F\) is a character of a
+ray class group of \(F\). Here the modulus is a nonzero ideal \(\mathfrak{n}\) together with every real place,
+so the characters are those of the narrow ray class group \(\mathrm{Cl}(\mathfrak{n}\infty)\).
+This is a proof of concept with data for one field.
+</p>
+
+<h2> Browse </h2>
+<table class="browse">
+  <tr>
+    <td>By field:</td>
+    <td>{% for f, knowl, url in info.fields %} <a href="{{url}}">{{f}}</a>&nbsp;&nbsp; {% endfor %}</td>
+  </tr><tr>
+    <td>By modulus norm:</td>
+    <td>{% for r in info.norm_list %} <a href="?modulus_norm={{r}}">{{r}}</a>&nbsp;&nbsp; {% endfor %}</td>
+  </tr><tr>
+    <td>By order:</td>
+    <td>{% for r in info.order_list %} <a href="?order={{r}}">{{r}}</a>&nbsp; {% endfor %}</td>
+  </tr>
+</table>
+
+<h2 id='search_h2'> {{ KNOWL('intro.search', 'Search') }} </h2>
+<form class='search'>
+  {{ info.search_array.html() | safe }}
+</form>
+
+<h2> Find </h2>
+<form>
+  {{ info.search_array.jump_box(info) | safe }}
+</form>
+
+{% endblock %}

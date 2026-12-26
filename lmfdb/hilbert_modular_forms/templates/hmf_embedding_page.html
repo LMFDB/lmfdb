@@ -1,0 +1,57 @@
+{% extends 'homepage.html' %}
+
+{% block content %}
+
+<h2> {{ KNOWL('mf.hilbert.embedding', 'Embedding') }} of a Hilbert newform </h2>
+<table>
+  <tr><td>Newform orbit:</td><td><a href="{{ info.newform_url }}">{{ info.f.label }}</a></td></tr>
+  <tr><td>Field:</td><td>{{ info.field | safe }}</td></tr>
+  <tr><td>Level:</td><td>{{ info.level | safe }}</td></tr>
+  <tr><td>Weight:</td><td>{{ info.weight | safe }}</td></tr>
+  <tr><td>Character:</td><td><a href="{{ info.char_url }}">{{ info.e.char_label }}</a></td></tr>
+  <tr><td>{{ KNOWL('mf.hilbert.embedding', 'Root') }}:</td><td>\(\iota(\beta) = {{ info.root }}\)</td></tr>
+  {% if info.dual_url %}<tr><td>{{ KNOWL('mf.hilbert.embedding', 'Dual embedding') }}:</td><td><a href="{{ info.dual_url }}">{{ info.e.dual_label }}</a></td></tr>{% endif %}
+</table>
+
+<h2> {{ KNOWL('mf.hilbert.eigenvalue', 'Hecke eigenvalues') }} and {{ KNOWL('mf.hilbert.satake_parameters', 'Satake parameters') }} </h2>
+{% macro cx(c, one) %}{% if one %}<td class="nowrap right">{{ (c[0] or c[1]) | safe }}</td>{% else %}<td class="nowrap real">{{ c[0] | safe }}</td><td class="op">{{ c[1] | safe }}</td><td class="nowrap imag">{{ c[2] | safe }}</td>{% endif %}{% endmacro %}
+{% set R = info.real_cols %}
+<div class="table-scroll-wrapper">
+<table class="ntdata complex-cols">
+  <thead><tr><th>\(\mathfrak{p}\)</th><th>\(\mathrm{N}(\mathfrak{p})\)</th>
+    <th class="center" colspan="{{ 1 if R.ap else 3 }}">\(\iota(a_\mathfrak{p})\)</th>
+    <th class="center" colspan="{{ 1 if R.apn else 3 }}">\(\iota(a_\mathfrak{p}) / \mathrm{N}(\mathfrak{p})^{ {{ (info.f.weight | max) - 1 }}/2}\)</th>
+    <th class="center" colspan="{{ 1 if R.alpha else 3 }}">\(\alpha_\mathfrak{p}\)</th><th>\(\theta_\mathfrak{p}\)</th></tr></thead>
+  <tbody>
+  {% for r in info.rows %}
+    <tr><td>{{ r.p }}</td><td class="right">{{ r.norm }}</td>{{ cx(r.ap, R.ap) }}{{ cx(r.apn, R.apn) }}
+      {% if r.angle %}{{ cx(r.alpha, R.alpha) }}<td class="nowrap right">\({{ r.angle }}\)</td>
+      {% else %}<td colspan="{{ 2 if R.alpha else 4 }}" class="center">\(\mathfrak{p} \mid \mathfrak{N}\)</td>{% endif %}</tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+
+{% if info.L %}{% set L = info.L %}
+<h2> L-function </h2>
+<p>\(\Lambda(s) = {{ L.conductor }}^{s/2}\, {{ L.gamma }}\, L(s)\), \(L(s) = \sum a_\mathfrak{n}\, \mathrm{N}(\mathfrak{n})^{-s - {{ L.motivic_weight }}/2}\) ({{ KNOWL('lfunction.normalization', 'analytic normalization') }})</p>
+<p>{% if L.url %}LMFDB label: <a href="{{ L.url }}">{{ L.label }}</a>{% else %}Not yet in the LMFDB's L-function database; <a href="{{ L.page }}">its page</a>{% endif %}</p>
+<table>
+  <tr><td>{{ KNOWL('lfunction.degree', 'Degree') }}:</td><td>\({{ L.degree }}\)</td></tr>
+  <tr><td>{{ KNOWL('lfunction.conductor', 'Conductor') }}:</td><td>\({{ L.conductor }}\)</td></tr>
+  <tr><td>{{ KNOWL('lfunction.motivic_weight', 'Motivic weight') }}:</td><td>\({{ L.motivic_weight }}\)</td></tr>
+  {% if L.central_character %}<tr><td>{{ KNOWL('lfunction.central_character', 'Central character') }}:</td><td><a href="{{ L.central_character_url }}">{{ L.central_character }}</a></td></tr>{% endif %}
+  <tr><td>{{ KNOWL('lfunction.sign', 'Sign') }}:</td><td>{% if L.sign %}\({{ L.sign }}\){% else %}not determined{% endif %}</td></tr>
+  <tr><td>{{ KNOWL('lfunction.analytic_rank', 'Analytic rank') }}:</td><td>{% if L.rank is not none %}\({{ L.rank }}\){% else %}not determined{% endif %}</td></tr>
+  {% if L.leading %}<tr><td>{% if L.rank == 0 %}\(L(1/2)\){% else %}\(L^{({{ L.rank }})}(1/2)/{{ L.rank }}!\){% endif %}:</td><td>\({{ L.leading }}\ldots\)</td></tr>{% endif %}
+  <tr><td>First {{ KNOWL('lfunction.zeros', 'zeros') }}:</td><td>{{ L.zeros | join(', ') }}</td></tr>
+  {% if L.dual_zeros %}<tr><td>First zeros of the dual:</td><td>{{ L.dual_zeros | join(', ') }}</td></tr>{% endif %}
+</table>
+{% if L.plot %}<p>{{ KNOWL('lfunction.zfunction', 'Z-function') }} on the critical line:</p>
+<div>{{ L.plot | safe }}</div>{% endif %}
+<p>{{ KNOWL('mf.hilbert.lfunction_computation', 'Computed') }} from {{ L.nmax }} Dirichlet coefficients.
+{% if L.rh_unconfirmed %}Turing's method did not confirm that no zero is missing.{% endif %}
+{% if L.other_errors %}The calculator reported other errors (flags {{ L.other_errors }}).{% endif %}</p>
+{% endif %}
+
+{% endblock %}
