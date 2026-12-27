@@ -261,7 +261,10 @@ def main(field_label, char_file, outdir, export_files):
             # For non-parallel weight the coefficient field contains F (the field of
             # definition of the weight), and an orbit of the given weight has
             # [K:F] forms; traces are still taken from K to Q.
-            f["dim"] = len(f["poly"]) - 1 if parallel else (len(f["poly"]) - 1) // int(K.degree())
+            # an orbit above the eigenvalue cap (export_body.m, evcap) has no field polynomial
+            # and no eigenvalues; its dimension is exported as such
+            if f["poly"] is not None:
+                f["dim"] = len(f["poly"]) - 1 if parallel else (len(f["poly"]) - 1) // int(K.degree())
         if forms_computed and sum(f["dim"] for f in nf) != nd * deg:
             raise ValueError("newform dimensions %s do not add up to %s at %s %s"
                              % ([f["dim"] for f in nf], nd * deg, r["level_label"], weight))
@@ -295,10 +298,13 @@ def main(field_label, char_file, outdir, export_files):
             tr = dict(zip(hp, f["itraces"]))
             # a necessary condition for base change from Q: equal traces at conjugate primes
             galois_inv = all(tr[p] == tr[conj[p]] for p in hp if conj[p] in tr) if parallel else None
-            poly = [int(QQ(c)) for c in f["poly"]]
-            x = PolynomialRing(QQ, "x").gen()
-            pol = sum(c * x**j for j, c in enumerate(poly))
-            red, reduced = reduce_poly(pol, f["dim"])
+            if f["poly"] is not None:
+                poly = [int(QQ(c)) for c in f["poly"]]
+                x = PolynomialRing(QQ, "x").gen()
+                pol = sum(c * x**j for j, c in enumerate(poly))
+                red, reduced = reduce_poly(pol, f["dim"])
+            else:
+                poly, red, reduced = None, None, None
             signs, aleig = None, None
             akey = (r["level_label"], tuple(weight))
             if co["is_trivial"] and akey in al:
@@ -317,7 +323,7 @@ def main(field_label, char_file, outdir, export_files):
                     N = ideals[r["level_label"]]
                     for plab, e in aleig:
                         P = prime_of.get(plab)
-                        if P is not None and N.valuation(P) == 1 and plab in hp:
+                        if P is not None and N.valuation(P) == 1 and plab in hp and f["ev"] is not None:
                             if [QQ(c) for c in f["ev"][hp.index(plab)]] != [-QQ(c) for c in e]:
                                 raise ValueError("a_p is not -w_p at %s %s" % (flabel, plab))
                             al_checked += 1
@@ -333,7 +339,7 @@ def main(field_label, char_file, outdir, export_files):
                 "is_cuspidal": True,
                 "orbit_index": i + 1,
                 "dim": f["dim"],
-                "field_poly": [int(c) for c in PolynomialRing(QQ, "x")(red).list()],
+                "field_poly": None if red is None else [int(c) for c in PolynomialRing(QQ, "x")(red).list()],
                 "field_poly_is_reduced": reduced,
                 "hecke_primes": hp,
                 "traces": f["itraces"],

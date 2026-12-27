@@ -155,6 +155,8 @@ def rows_for_field(field):
     out, skipped, maxdev = [], [], 0
     for f in forms:
         h = hecke[f["label"]]
+        if h["field_poly"] is None:
+            continue   # above the eigenvalue cap: no eigenvalues, so no embeddings
         plabels = h["hecke_primes"]
         key = tuple(plabels)
         if key not in prime_cache:

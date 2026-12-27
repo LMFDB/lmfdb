@@ -291,6 +291,8 @@ def qexpansion(field, h, weight):
 
 
 def coefficient_field(poly):
+    if poly is None:   # dimension above the eigenvalue cap
+        return "not computed"
     if len(poly) == 2:
         return r"\(\Q\)"
     nf = db.nf_fields.lucky({"coeffs": poly}, projection=["label"])
@@ -1154,6 +1156,8 @@ def hmf_newform_download(field, level, weight, char, orbit, download_type):
     if f is None or download_type not in ("magma", "sage"):
         abort(404)
     h = db[HECKE_TABLE].lookup(label)
+    if h["field_poly"] is None:
+        abort(404, "No eigenvalues are stored for %s, which has dimension %s > 20" % (label, f["dim"]))
     text = (newform_magma if download_type == "magma" else newform_sage)(f, h)
     response = make_response(text)
     response.headers["Content-type"] = "text/plain"
@@ -1323,16 +1327,24 @@ def hmf_newform(field, level, weight, char, orbit):
     h = db[HECKE_TABLE].lookup(label)
     S = db[SPACE_TABLE].lookup(slabel)
     dim = f["dim"]
-    evs = [(p, elt_tex(e) if len(h["field_poly"]) > 2 else elt_tex(e[:1]), t)
-           for p, e, t in zip(h["hecke_primes"], h["eigenvalues"], f["traces"])]
+    # as for classical modular forms, an orbit of dimension > 20 has only the traces of its
+    # eigenvalues and its Atkin-Lehner signs (export_body.m, evcap)
+    capped = h["field_poly"] is None
+    if capped:
+        evs = [(p, None, t) for p, t in zip(f["hecke_primes"], f["traces"])]
+        al = [(p, "?" if sg is None else ("+1" if sg > 0 else "-1")) for p, sg in f.get("atkin_lehner") or []]
+    else:
+        evs = [(p, elt_tex(e) if len(h["field_poly"]) > 2 else elt_tex(e[:1]), t)
+               for p, e, t in zip(h["hecke_primes"], h["eigenvalues"], f["traces"])]
+        al = [(p, elt_tex(e) if len(h["field_poly"]) > 2 else elt_tex(e[:1]))
+              for p, e in h.get("al_eigenvalues") or []]
     eis = not f.get("is_cuspidal", True)
-    info = {"f": f, "S": S, "eis": eis, "field": field_knowl(field), "level": level_tex(field, level),
+    info = {"f": f, "S": S, "eis": eis, "capped": capped, "field": field_knowl(field), "level": level_tex(field, level),
             "weight": weight_tex(f["weight"]), "char_url": url_char_orbit(f["char_orbit_label"]),
-            "coeff_field": coefficient_field(f["field_poly"]),
-            "beta_poly": poly_tex(h["field_poly"]), "evs": evs, "space_url": url_space(slabel),
+            "coeff_field": ("a field of degree %s (not computed)" % dim) if capped else coefficient_field(f["field_poly"]),
+            "beta_poly": None if capped else poly_tex(h["field_poly"]), "evs": evs, "space_url": url_space(slabel),
             "qexp": qexpansion(field, h, f["weight"]),
-            "al": [(p, elt_tex(e) if len(h["field_poly"]) > 2 else elt_tex(e[:1]))
-                   for p, e in h.get("al_eigenvalues") or []],
+            "al": al,
             "field_poly": poly_tex(db.nf_fields.lookup(field, projection="coeffs"), var="w")}
     if eis:
         info["eta_url"], info["psi_url"] = url_char_orbit(f["eis_eta_orbit"]), url_char_orbit(f["eis_psi_orbit"])
@@ -1435,8 +1447,8 @@ def hmf_newform(field, level, weight, char, orbit):
                         "/ModularForm/GSp/Q/2/%s/%s/%s.%s/%s/%s" % (fam, N, k, j, sp, orb)))
     dl = lambda t: url_for("hmf.hmf_newform_download", field=field, level=level, weight=weight, char=char,
                            orbit=orbit, download_type=t)
-    downloads = [("Newform to Magma", dl("magma")), ("Eigenvalues to Sage", dl("sage")),
-                 ("Underlying data", url_for("hmf.hmf_newform_data", label=label))]
+    downloads = ([] if capped else [("Newform to Magma", dl("magma")), ("Eigenvalues to Sage", dl("sage"))]) \
+        + [("Underlying data", url_for("hmf.hmf_newform_data", label=label))]
     return render_template("hmf_newform_page.html", info=info,
                            title="Hilbert %s newform %s" % ("Eisenstein" if eis else "cusp", label),
                            properties=properties, friends=friends, downloads=downloads,

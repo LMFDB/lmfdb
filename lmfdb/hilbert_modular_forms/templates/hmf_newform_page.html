@@ -15,7 +15,7 @@
   <tr><td>Newspace:</td><td><a href="{{ info.space_url }}">{{ info.f.space_label }}</a></td></tr>
   <tr><td>Dimension:</td><td>\({{ info.f.dim }}\)</td></tr>
   <tr><td>{{ KNOWL('mf.hilbert.coefficient_field', 'Coefficient field') }}:</td><td>{{ info.coeff_field | safe }}</td></tr>
-  {% if info.f.field_poly|length > 2 %}
+  {% if info.beta_poly and info.f.field_poly|length > 2 %}
   <tr><td>Generator:</td><td>\(\beta\), a root of \({{ info.beta_poly }}\)</td></tr>
   {% endif %}
   {% if not info.eis %}
@@ -195,6 +195,17 @@
 {% endif %}
 
 <h2> {{ KNOWL('mf.hilbert.eigenvalue', 'Hecke eigenvalues') }} </h2>
+{% if info.capped %}
+<p>As for classical modular forms, the exact eigenvalues are stored only for newforms of dimension at most 20; this one has dimension \({{ info.f.dim }}\), so only the traces of \(a_\mathfrak{p}\) to \(\Q\) are given.</p>
+<table class="ntdata">
+  <thead><tr><th>{{ KNOWL("nf.ideal_labels", "Prime") }}</th><th>\(\mathrm{Tr}(a_\mathfrak{p})\)</th></tr></thead>
+  <tbody>
+  {% for p, a, t in info.evs %}
+    <tr><td>{{p}}</td><td class="center">\({{t}}\)</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}
 <table class="ntdata">
   <thead><tr><th>{{ KNOWL("nf.ideal_labels", "Prime") }}</th><th>\(a_\mathfrak{p}\)</th>{% if info.f.field_poly|length > 2 %}<th>Trace</th>{% endif %}</tr></thead>
   <tbody>
@@ -203,6 +214,7 @@
   {% endfor %}
   </tbody>
 </table>
+{% endif %}
 <p>At the primes dividing the level, \(a_\mathfrak{p}\) is the eigenvalue of \(U_\mathfrak{p}\).</p>
 
 {% endblock %}

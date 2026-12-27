@@ -7,6 +7,12 @@ WTS := [[StringToInteger(c) : c in Split(s, ",")] : s in Split(weights, ";")];
 // (before it, NewSubspace kept those oldforms and the decomposition could hang).
 oldguard := not assigned noguard;
 NP := 50;    // primes (in label order) at which eigenvalues are stored
+// evcap:=D (default 20): as for classical modular forms, a newform orbit of parallel weight and trivial character
+// whose coefficient field has degree > D gets no exact eigenvalues, field polynomial,
+// q-expansion or L-function data, only the traces of a_p (from the Hecke matrices on the
+// orbit, without computing its eigenform) and the Atkin-Lehner signs where W_q is scalar.
+// Exact arithmetic in fields of degree ~200 took hours per level.
+EVCAP := assigned evcap select StringToInteger(evcap) else 20;
 // alonly:=1 exports only the spaces of trivial character, without q-expansions, for
 // merging their Atkin-Lehner eigenvalues into an earlier export.
 alonly := assigned alonly;
@@ -95,6 +101,24 @@ function al_eigenvalues(S, f, K, Ka, N, k)
   return "[" cat Join(res, ",") cat "]";
 end function;
 
+// Atkin-Lehner signs of an orbit S without its eigenform: [] entries as in al_eigenvalues
+// (with the sign as a one-term coefficient list), or "null" if some W_q is not scalar on S.
+function al_signs_scalar(S, N, k)
+  k0 := Max(k);
+  res := [];
+  for fa in Factorization(N) do
+    q := fa[1]^fa[2];
+    W := AtkinLehnerOperator(S, q);
+    if not IsScalar(W) then return "null"; end if;
+    lam := Rationals()!W[1,1] / Norm(q)^((k0 - 2) div 2);
+    assert lam in {1, -1};
+    plab := [p[1] : p in PRIMES | p[2] eq fa[1]];
+    plab := #plab gt 0 select plab[1] else LMFDBLabel(fa[1]);
+    Append(~res, Sprintf("[\"%o\",[\"%o\"]]", plab, lam));
+  end for;
+  return "[" cat Join(res, ",") cat "]";
+end function;
+
 fh := Open(out, "w");
 for L in LEVELS do
   lab, nrm, N := Explode(L);
@@ -142,6 +166,22 @@ for L in LEVELS do
       if dimN gt 0 then
         try
           for S in NewformDecomposition(Mn) do
+            // (only for trivial character: the space is then defined over F but its Hecke
+            // matrices are rational, and the orbit's dimension is Dimension(S))
+            if Order(chi) eq 1 and #Set(k) eq 1 and Dimension(S) gt EVCAP then
+              absdim := Dimension(S);
+              tr := [Rationals()!Trace(HeckeOperator(S, p[2])) : p in PRIMES[1..NP]];
+              al := "null";
+              if Order(chi) eq 1 then
+                try
+                  al := al_signs_scalar(S, N, k);
+                catch e
+                  printf "Atkin-Lehner failed at %o %o: %o\n", lab, k, e`Object;
+                end try;
+              end if;
+              Append(~forms, <absdim, "null", tr, "null", [], al, "null", "null">);
+              continue;
+            end if;
             f := Eigenform(S);
             K := HeckeEigenvalueField(S);
             // For non-parallel weight K is an extension of F; store data in the absolute field.
@@ -174,9 +214,9 @@ for L in LEVELS do
             // in non-parallel weight K contains F: the coordinates of F.1 in Ka (the complex
             // embeddings of the eigenform restrict on F to the first of InfinitePlaces(F))
             fgen := #Set(k) gt 1 select QSeqS(Eltseq(Ka!(K!F.1))) else "null";
-            Append(~forms, <Degree(K), Eltseq(DefiningPolynomial(Ka)),
-                            [Trace(Ka!a) : a in ev], [Eltseq(Ka!a) : a in ev], an, al, fgen,
-                            [Eltseq(Ka!a) : a in lev]>);
+            Append(~forms, <Degree(K), QSeqS(Eltseq(DefiningPolynomial(Ka))),
+                            [Trace(Ka!a) : a in ev], "[" cat Join([QSeqS(Eltseq(Ka!a)) : a in ev], ",") cat "]", an, al, fgen,
+                            "[" cat Join([QSeqS(Eltseq(Ka!a)) : a in lev], ",") cat "]">);
           end for;
         catch e
           printf "decomposition failed at %o %o (order %o): %o\n", lab, k, Order(chi), e`Object;
@@ -187,9 +227,8 @@ for L in LEVELS do
         PLACES, lab, nrm, Join([Sprintf("\"%o\"", g) : g in Generators(N)], ","), SeqS(k), Order(chi),
         SeqS([chiexp(chi, p, N) : p in PRIMES[1..30]]),
         QSeqS([p[1] : p in LP]), SeqS([chiexp(chi, p, N) : p in LP]), dimS, dimN, Cputime(t0),
-        Join([Sprintf("{\"dim\":%o,\"poly\":%o,\"traces\":%o,\"ev\":[%o],\"an\":[%o],\"al\":%o,\"fgen\":%o,\"lev\":[%o]}", f[1], QSeqS(f[2]), QSeqS(f[3]),
-               Join([QSeqS(e) : e in f[4]], ","), Join([QSeqS(e) : e in f[5]], ","), f[6], f[7],
-               Join([QSeqS(e) : e in f[8]], ",")) : f in forms], ",");
+        Join([Sprintf("{\"dim\":%o,\"poly\":%o,\"traces\":%o,\"ev\":%o,\"an\":[%o],\"al\":%o,\"fgen\":%o,\"lev\":%o}", f[1], f[2], QSeqS(f[3]),
+               f[4], Join([QSeqS(e) : e in f[5]], ","), f[6], f[7], f[8]) : f in forms], ",");
       Flush(fh);
     end for;
   end for;

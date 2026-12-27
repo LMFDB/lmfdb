@@ -200,6 +200,8 @@ def main(field, rows_dir, driver, export_files, outpath, euler_only=False):
         for P in primes:
             primes_by_p[P.smallest_integer()].append(P)
         for f in rec["forms"]:
+            if f["poly"] is None:
+                continue   # above the eigenvalue cap: no L-function data
             # the dimension as in poc_rows.py: the degree of the coefficient field, over F in
             # non-parallel weight (the export's dim is Magma's relative degree)
             fdim = (len(f["poly"]) - 1) // (1 if len(set(weight)) == 1 else int(K.degree()))
