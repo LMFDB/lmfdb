@@ -1,0 +1,108 @@
+{% extends "homepage.html" %}
+
+{% block content %}
+
+{# This currently only works for permutation groups #}
+
+<h2> {{ KNOWL('gg.malle_group', 'Group theoretic invariants') }} </h2>
+
+<table>
+  <tr><td>{{ KNOWL('group.small_group_label', 'Abstract group') }}</td><td> {{ gp.abstract_knowl | safe}}</td></tr>
+  <tr><td>{{ KNOWL('group.permutation_representation', 'Permutation representation') }}</td><td> {{ gp.perm_knowl | safe }} </td></tr>
+  <tr><td>{{ KNOWL('gg.degree', 'Degree') }}</td><td> ${{ gp.n() }}$ </td></tr>
+  <tr><td>{{ KNOWL('group.order', 'Order') }}</td><td> ${{ gp.order() }}$ </td></tr>
+  <tr><td>{{ KNOWL('group.cyclic', 'Cyclic') }}</td><td> {{ yesno(gp.is_cyclic()) }} </td></tr>
+  <tr><td>{{ KNOWL('group.abelian', 'Abelian') }}</td><td> {{ yesno(gp.is_abelian()) }} </td></tr>
+  <tr><td>{{ KNOWL('group.solvable', 'Solvable') }}</td><td> {{ yesno(gp.is_solvable()) }} </td></tr>
+  <tr><td>{{ KNOWL('gg.concentrated', 'Concentrated') }}</td><td> {{yesno(gp.is_concentrated()) }} </td></tr>
+  <tr><td>{{ KNOWL('gg.concentrated', 'Concentrated core') }}</td><td> {{gp.concentrated_core}} </td></tr>
+  <tr><td>{{ KNOWL('gg.semiconcentrated', 'Semiconcentrated') }}</td><td> {{yesno(gp.is_semiconcentrated()) }} </td></tr>
+  <tr><td>{{ KNOWL('gg.semiconcentrated', 'Semiconcentrated core') }}</td><td> {{gp.semiconcentrated_core}} </td></tr>
+  <tr><td>{{ KNOWL('gg.semiconcentrated_abelian', 'Semiconcentrated abelian') }}</td><td> {{ yesno(gp._data.get('semiconcentrated_abelian')) }} </td></tr>
+  <tr><td>{{ KNOWL('gg.semiconcentrated_cores', 'Semiconcentrated core invariants') }}</td><td>
+      {% if gp.semiconcentrated_cores_display %}
+        <dl>
+          {# generators display is disabled for now #}
+          {% if gp.semiconcentrated_cores_display.invs %}
+            <dd>{{ gp.semiconcentrated_cores_display.invs }}</dd>
+          {% endif %}
+        </dl>
+      {% else %}
+        not computed
+      {% endif %}
+    </td></tr>
+  <tr><td>{{ KNOWL('gg.concentrated_nilpotent', 'Concentrated nilpotent') }}</td><td> {{ yesno(gp._data.get('concentrated_nilpotent')) }} </td></tr>
+  <tr><td>{{ KNOWL('gg.concentrated_abelian', 'Concentrated abelian') }}</td><td> {{ yesno(gp._data.get('concentrated_abelian')) }} </td></tr>
+  <tr><td>{{ KNOWL('gg.other_representations', 'Low degree siblings') }}</td><td> {{gp.otherrep_list(givebound=False) | safe}}</td></tr>
+</table>
+
+{% if gp.n() == 1 %}
+<p>
+    For any field $K$, there is a unique extension of $K$, namely $K$
+    itself, with this Galois group.
+</p>
+{% else %}
+
+<h2> {{ KNOWL('gg.malle', 'Asymptotic' if gp.malle_proven else 'Conjectured asymptotic') }} </h2>
+
+<p> The {% if not gp.malle_proven %}conjectured {% endif %}count of extensions of $\Q$ with Galois group {{gp.label}}, of absolute discriminant up to $X$, is asymptotic to</p>
+<div align="center">$\displaystyle c X^a \log(X)^{b-1}$</div>
+
+<table>
+  <tr><td>{{ KNOWL('gg.malle_a', "$a$") }}</td><td> ${{ gp.malle_a }}$ </td></tr>
+  <tr><td>{{ KNOWL('gg.malle_b', "$b_M$ (Malle)") }}</td><td> {{ gp.malle_b }} </td></tr>
+  <tr><td>{{ KNOWL('gg.wang_b', "$b_W$ (Wang)") }}</td><td> {{ gp.malle_wang_b }} </td></tr>
+  <tr><td>{{ KNOWL('gg.turkelli_b', "$b_T$ (Türkelli)") }}</td><td> {{ gp.malle_turkelli_b }} </td></tr>  
+  <tr><td>{{ KNOWL('gg.malle_c', "$c$") }}</td><td> {{ gp.malle_c() }} </td></tr>
+  {# Don't currently display d = LCM(order of minimal index elements) #}
+</table>
+
+{% if gp.malle_proven %}
+
+<h2> {{ KNOWL('gg.malle_proof', 'Proof trace') }} </h2>
+
+<p> TODO: Information on how to prove the asymptotic (either literature references or inductive connection to other groups) </p>
+
+{% else %}
+
+<h2> {{ KNOWL('gg.malle_bounds', 'Known results') }} </h2>
+
+{% if perm %}
+<table>
+  <tr><td>{{ KNOWL('gg.malle_asymptotic', "Asymptotic known") }}</td><td> {{yesno(gp._malle_status == 2)}} </td></tr>
+  <tr><td>{{ KNOWL('gg.malle_upper', "Upper bound") }}</td><td> {{ gp.malle_upper }} </td></tr>
+  <tr><td>{{ KNOWL('gg.malle_lower', "Lower bound") }}</td><td> {{ gp.malle_lower }} </td></tr>
+</table>
+{# Lower bounds from...
+Regular polynomials
+Single fiber in inductive method
+Special methods for A_n and S_n
+#}
+{% else %}
+
+
+{% endif %} {# perm #}
+
+{# For the abstract group; specialize to single variable generating series #}
+
+{% endif %} {# gp.malle_proven #}
+
+{% if not perm %}
+
+{# Ideally, widget to give weights #}
+
+<h2> {{ KNOWL('gg.malle_mds', 'Domain of meromorphic continuation') }} </h2>
+
+<table>
+  {% for ineq in gp.malle_mds_inequalities %}
+  <tr><td>${{ineq}}$</td></tr>
+  {% endfor %}
+</table>
+
+{% endif %}
+
+{% endif %}
+{% endblock %}
+
+
+

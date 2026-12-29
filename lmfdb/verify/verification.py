@@ -196,6 +196,9 @@ class TableChecker():
         check_errors = 0
         check_aborts = 0
         check_timeouts = 0
+        # an unlimited search runs its query on the first step, so the
+        # exception handler below can be reached before any record
+        rec = {}
         try:
             if issubclass(typ, per_row):
                 total = self.get_total(check, ratio)
