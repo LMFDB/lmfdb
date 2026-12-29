@@ -58,10 +58,58 @@ classical_modular_forms/test_cmf.py; all of its GL(2) assertions live on
 in lmfdb/classical_modular_forms/, so nothing Siegel was lost with it.
 """
 
+import ast
 import re
 
 from lmfdb.tests import LmfdbTest
 from lmfdb import db
+
+
+def _strip_strings(text):
+    """The text with the contents of double-quoted strings removed"""
+    return re.sub(r'"(?:[^"\\]|\\.)*"', '""', text)
+
+
+def _check_download_syntax(lang, data):
+    """
+    Check that a downloaded file is well formed: Sage parses with ``ast``; for Magma and gp the
+    brackets (outside strings and comments) balance, every statement ends with a semicolon, and
+    no Python None or NULL is left.
+    """
+    if lang == "sage":
+        ast.parse(data)
+        return
+    comment = {"magma": "//", "gp": "\\\\"}[lang]
+    pairs = {")": "(", "]": "[", "}": "{"}
+    code = "\n".join(line for line in _strip_strings(data).split("\n")
+                     if not line.lstrip().startswith(comment))
+    if lang == "magma":
+        assert code.count("[*") == code.count("*]"), code[:500]
+    stack = []
+    for ch in code:
+        if ch in "([{":
+            stack.append(ch)
+        elif ch in pairs:
+            assert stack and stack.pop() == pairs[ch], (lang, code[:500])
+    assert not stack, (lang, code[:500])
+    for word in ["None", "NULL"]:
+        assert not re.search(r"\b%s\b" % word, code), (lang, word, code[:500])
+    assert "\\" not in code, (lang, code[:500])
+    # every top-level assignment is ended by a semicolon, and nothing follows the last one
+    assign = {"magma": ":=", "gp": "="}[lang]
+    depth, last, assignments, ends = 0, 0, 0, 0
+    for i, ch in enumerate(code):
+        if ch in "([{":
+            depth += 1
+        elif ch in ")]}":
+            depth -= 1
+        elif depth == 0 and code.startswith(assign, i):
+            assert assignments == ends, (lang, code[last:i][:300])
+            assignments += 1
+        elif ch == ";" and depth == 0:
+            ends += 1
+            last = i + 1
+    assert assignments == ends and code[last:].strip() == "", (lang, code[last:][:300])
 
 
 class SmfTest(LmfdbTest):
@@ -272,7 +320,17 @@ class SmfTest(LmfdbTest):
             "Siegel modular forms: Statistics",
             "Distribution of levels and absolute dimension",
             "newforms",
+            "Newforms of degree 2.",
         ])
+        # the table counts the forms of degree 2 and its cells link to searches of degree 2
+        from lmfdb.siegel_modular_forms.siegel_modular_form import SMF_stats
+        assert all(attr.get('constraint', {}).get('degree') == 2 for attr in SMF_stats.stat_list)
+        # (the urls of every cell, also those with no count, e.g. while the stats with this
+        # constraint are not yet stored; the totals may have none)
+        with self.app.test_request_context():
+            grid = SMF_stats().distributions[0]['grid']
+        cells = [cell['query'] for _, row in grid for cell in row if cell.get('query')]
+        assert cells and all("degree=2" in u and "level=" in u for u in cells), cells[:5]
 
     def test_dynamic_stats(self):
         """
@@ -978,9 +1036,40 @@ class SmfTest(LmfdbTest):
             for w in want:
                 assert w in data, (st, lang, w, data[:300])
             assert "Error" not in data and "<html" not in data, (st, lang, data[:300])
+        # every search download is a well-formed program in each language
+        for st in ["Traces", "SpaceTraces", "Spaces"]:
+            for lang in ["sage", "magma", "gp"]:
+                data = self.tc.get("/ModularForm/GSp/Q/?search_type=%s&download=1&Submit=%s&query=%s" % (st, lang, q)).get_data(as_text=True)
+                _check_download_syntax(lang, data)
+            data = self.tc.get("/ModularForm/GSp/Q/?search_type=%s&download=1&Submit=magma&query=%s" % (st, q)).get_data(as_text=True)
+            if st == "Spaces":
+                # a row mixes strings and numbers: a Magma list, not a sequence
+                assert "[*" in data, data[:500]
         # more than 1000 forms: refused with a message
         self.check("?search_type=Traces&download=1&query=" + quote(str({'weight': [3, 0]})),
                    "We limit downloads of traces to 1000 forms")
+
+    def test_search_download_serialization(self):
+        """
+        The rows of the search downloads are written by the language serializers: None, mixed
+        rows and empty rows, in Sage, Magma and gp, without the database
+        """
+        from lmfdb.siegel_modular_forms.download import SMF_download
+        langs = SMF_download.languages
+        traces = [[1, None, -4, 2], [2, 3, 0, None], []]
+        data = [["2.K.61.3.0.a", 3.25, 1, 2, None], ["2.K.67.3.0.a", 3.5, 1, 0, 0]]
+        for lang in ["sage", "magma", "gp"]:
+            for name, rows in [("labels", ["2.K.61.3.0.a.a", 'a"b']), ("traces", traces),
+                               ("data", data), ("traces", [[], []]), ("labels", [])]:
+                _check_download_syntax(lang, SMF_download._assign_rows(langs[lang], name, rows))
+        assert ast.literal_eval(SMF_download._assign_rows(langs["sage"], "traces", traces).split(" = ", 1)[1]) == traces
+        magma = SMF_download._assign_rows(langs["magma"], "traces", traces)
+        # None is the empty sequence, so a row containing it is a list, as is the whole
+        assert magma == "traces := [*\n[*1, [], -4, 2*],\n[*2, 3, 0, []*],\n[]\n*];\n", magma
+        assert SMF_download._assign_rows(langs["magma"], "traces", [[1, 2], [3]]) == "traces := [\n[1, 2],\n[3]\n];\n"
+        assert SMF_download._assign_rows(langs["gp"], "traces", [[1, None]]) == "traces = {[\n[1, null]\n]};\n"
+        for lang in ["text", "csv"]:
+            assert SMF_download._assign_rows(langs[lang], "data", data).startswith('data = [\n["2.K.61.3.0.a", 3.25, 1, 2, NULL],')
 
     def test_data_pages(self):
         """
@@ -1298,6 +1387,7 @@ class SmfTest(LmfdbTest):
         self.check("2/K/61/3.0/a/a/", ["Embeddings to text", "Satake parameters to text"])
         data = self.tc.get("/ModularForm/GSp/Q/download_embeddings/2.K.61.3.0.a.a").get_data(as_text=True)
         assert "2.K.61.3.0.a.a.1.1" in data and "-2.47487" in data
+        assert "iota(lambda_p)/p^(3/2)" in data and "iota(lambda_{p^2})/p^3 " in data
         data = self.tc.get("/ModularForm/GSp/Q/download_satake/2.K.61.3.0.a.a").get_data(as_text=True)
         assert "2.K.61.3.0.a.a.1.1" in data and "satake_parameters" in data
         import json
@@ -2006,6 +2096,40 @@ class SmfHigherDegreeTest(LmfdbTest):
         assert l_product_tex(self.PARAMS[3, 12, 'M'], 3, [12, 0], 'std', names) == \
             r"L(\mathrm{Sym}^{2} g, s - 19)\,L(f, s - 20)\,L(f, s - 21)"
         assert l_coefficient_p(self.PARAMS[3, 12, 'M'], 3, [12, 0], 2, {"1.20.a.a": 456, "1.12.a.a": -24}) == -47808
+
+    def test_embedding_download_normalization(self):
+        """
+        The embeddings download of a form of degree n > 2 states the normalization of its stored
+        values by p^(w/2), w = nk - n(n+1)/2 the motivic weight (p^15 for degree 3, weight 12), as
+        the embedded newform page does
+        """
+        if 'smf_hecke_cc' not in db.tablenames:
+            self.skipTest("smf_hecke_cc not in the database")
+        f = db.smf_newforms.lucky({'degree': {'$gt': 2}}, ['label', 'degree', 'weight', 'hecke_orbit_code'])
+        if f is None or not db.smf_hecke_cc.exists({'hecke_orbit_code': f['hecke_orbit_code']}):
+            self.skipTest("no embeddings of a form of degree > 2 in the database")
+        n, k = f['degree'], f['weight'][0]
+        w = n * k - n * (n + 1) // 2
+        data = self.tc.get("/ModularForm/GSp/Q/download_embeddings/%s" % f['label']).get_data(as_text=True)
+        assert "iota(lambda_p)/p^(%d/2)" % w in data, data[:500]
+
+    def test_hecke_kernel_space(self):
+        """
+        The space on which the Hecke operators cutting out a newform act: S_{k,j}^new(K(N)) in
+        degree 2, the space of scalar weight k on Sp(2n, Z) in degree n > 2
+        """
+        from types import SimpleNamespace
+        from lmfdb.siegel_modular_forms.web_newform import WebNewform
+        for degree, family, level, weight, space in [
+                (3, 'K', 1, [12, 0], r"S_{12}^{\mathrm{new}}(\mathrm{Sp}(6, \mathbb{Z}))"),
+                (4, 'K', 1, [16, 0], r"S_{16}^{\mathrm{new}}(\mathrm{Sp}(8, \mathbb{Z}))"),
+                (2, 'K', 1, [12, 0], r"S_{12,0}^{\mathrm{new}}(K(1))"),
+                (2, 'P', 11, [3, 2], r"S_{3,2}^{\mathrm{new}}(\Gamma(11))")]:
+            form = SimpleNamespace(family=family, level=level, weight=weight, degree=degree,
+                                   higher_degree=degree > 2, hecke_cutters=[[2, [-47808, 1]]])
+            assert WebNewform.display_newspace(form) == r"\(%s\)" % space, (degree, WebNewform.display_newspace(form))
+            form.display_newspace = lambda f=form: WebNewform.display_newspace(f)
+            assert "acting on " + r"\(%s\)" % space in WebNewform.display_hecke_cutters(form)
 
     def test_higher_degree_types(self):
         from lmfdb.siegel_modular_forms.web_space import higher_degree_types

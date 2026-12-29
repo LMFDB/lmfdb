@@ -1937,7 +1937,10 @@ class SMF_stats(StatsDisplay):
 
     stat_list = [
 
+        # the forms of degree 2, the degree of the searches the cells link to
         {'cols': ['level', 'dim'],
+         'constraint': {'degree': 2},
+         'intro': ['Newforms of degree 2.'],
          'proportioner': proportioners.per_row_total,
          'totaler': totaler()}
         
