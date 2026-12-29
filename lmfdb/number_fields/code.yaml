@@ -68,12 +68,37 @@ ramified_primes:
   magma: PrimeDivisors(Discriminant(OK));
   oscar: prime_divisors(discriminant(OK))
 
+conductor:
+  comment: Conductor of an abelian field
+  sage: K.conductor()
+
 integral_basis:
   comment: Integral basis
   sage:  K.integral_basis()
   pari:  K.zk
   magma: IntegralBasis(K);
   oscar: basis(OK)
+
+inessential_primes:
+  comment: Inessential primes (computed using Hensel's criterion)
+  sage: |
+    res_degrees = lambda p: [P.residue_class_degree() for P in K.primes_above(p)]
+    has_excess = lambda p, F: any(F.count(f) > pari.ffnbirred(p, f) for f in set(F))
+    [p for p in prime_range(K.degree()) if has_excess(p, res_degrees(p))]
+  pari: |
+    degrees(p) = [P.f | P <- idealprimedec(K, p)]
+    excess(p, F) = #select(f -> #select(d -> d == f, F) > ffnbirred(p, f), Set(F)) > 0
+    select(p -> excess(p, degrees(p)), primes([2, poldegree(K.pol)-1]))
+  magma: |
+    res_degrees := func<p | {* t[1] : t in DecompositionType(Integers(K), p) *}>;
+    n_irred := func<p, f | (&+[MoebiusMu(d)*p^(f div d) : d in Divisors(f)]) div f>;
+    has_excess := func<p, F | exists{f : f in Set(F) | Multiplicity(F, f) gt n_irred(p, f)}>;
+    [p : p in [2..Degree(K)-1] | IsPrime(p) and has_excess(p, res_degrees(p))];
+  oscar: |
+    res_degrees(p) = first.(prime_decomposition_type(ring_of_integers(K), p))
+    n_irred(p, f) = div(sum(moebius_mu(d)*ZZ(p)^div(f, d) for d in divisors(f)), f)
+    has_excess(p, F) = any(f -> count(==(f), F) > n_irred(p, f), unique(F))
+    [p for p in 2:(degree(K)-1) if is_prime(p) && has_excess(p, res_degrees(p))]
 
 class_group:
   comment: Class group
@@ -87,6 +112,7 @@ narrow_class_group:
   sage:  K.narrow_class_group().invariants()
   pari:  bnfnarrow(K)
   magma: NarrowClassGroup(K);
+  oscar: Oscar.Hecke.narrow_class_group(ring_of_integers(K))
 
 unit_group:
   comment: Unit group
@@ -97,9 +123,9 @@ unit_group:
 unit_rank:
   comment: Unit rank
   sage:  UK.rank()
-  pari:  K.fu
+  pari:  K.r1 + K.r2 - 1
   magma: UnitRank(K);
-  oscar: rank(UK)
+  oscar: torsion_free_rank(UK)
 
 unit_torsion_gen:
   comment: Generator for roots of unity
@@ -123,6 +149,19 @@ regulator:
   pari:  K.reg
   magma: Regulator(K);
   oscar: regulator(K)
+
+unit_signature_rank:
+  comment: Unit signature rank
+  sage: |
+    hplus = K.narrow_class_group().order()
+    K.signature()[0] - ZZ(hplus // K.class_number()).valuation(2)
+  pari:  K.r1 - valuation(bnfnarrow(K)[1] / K.no, 2)
+  magma: |
+    r1, r2 := Signature(K);
+    r1 - Valuation(#NarrowClassGroup(K) div #ClassGroup(K), 2);
+  oscar: |
+    hplus = order(first(Oscar.Hecke.narrow_class_group(ring_of_integers(K))))
+    signature(K)[1] - valuation(divexact(hplus, order(first(class_group(K)))), 2)
 
 class_number_formula:
   comment: Analytic class number formula
@@ -194,6 +233,12 @@ snippet_test:
   testQi: 
     label: 2.0.4.1
     url: NumberField/2.0.4.1/download/{lang}
+  testQsqrt3:
+    label: 2.2.12.1
+    url: NumberField/2.2.12.1/download/{lang}
+  test_not_monogenic:
+    label: 3.1.431.1
+    url: NumberField/3.1.431.1/download/{lang}
   test_degree8:
     label: 8.0.1257728.1
     url: NumberField/8.0.1257728.1/download/{lang}
