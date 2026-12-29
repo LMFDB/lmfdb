@@ -124,8 +124,8 @@ def display_Fricke(info):
     return any(mf['char_order'] == 1 for mf in info["results"])
 
 # For spaces
-def display_decomp(level, weight, char_orbit_label, hecke_orbit_dims):
-    # input: ['level', 'weight', 'char_orbit_label', 'hecke_orbit_dims']
+def display_decomp(level, weight, char_orbit_label, hecke_orbit_dims, is_cuspidal=True):
+    # input: ['level', 'weight', 'char_orbit_label', 'hecke_orbit_dims', 'is_cuspidal']
     if hecke_orbit_dims is None: # shouldn't happen
         return 'unknown'
     dim_dict = defaultdict(int)
@@ -136,7 +136,8 @@ def display_decomp(level, weight, char_orbit_label, hecke_orbit_dims):
         count = dim_dict[dim]
         query = {'weight':weight,
                  'char_label':'%s.%s' % (level,char_orbit_label),
-                 'dim':dim}
+                 'dim':dim,
+                 'is_cuspidal':'yes' if is_cuspidal else 'no'}
         if count > 3:
             short = r'\({0}\)+\(\cdots\)+\({0}\)'.format(dim)
             title = '%s newforms' % count
@@ -547,6 +548,14 @@ def mf_data(label):
         labels = [form_label, form_label, space_label, form_label, ocode, form_label, ocode]
         label_cols = ["label", "label", "label", "source_label", "hecke_orbit_code", "label", "hecke_orbit_code"]
         title = f"Newform data - {label}"
+    elif len(slabel) == 3 and slabel[2] == "E":
+        # Eisenstein part of a Gamma1 space N.k.E
+        if db.mf_gamma1_eis.lookup(label, "label") is None:
+            return abort(404, f"{label} not in database")
+        tables = ["mf_gamma1_eis", "mf_gamma1_portraits"]
+        labels = label
+        label_cols = None
+        title = fr"$\Gamma_1$ data - {label}"
     elif len(slabel) == 3:
         ocode = db.mf_newspaces_eis.lookup(label, "hecke_orbit_code")
         if ocode is None:
@@ -795,9 +804,14 @@ def jump_box(info):
             jump = newjump
     #handle direct trace_hash search
     if re.match(r'^\#\d+$', jump) and ZZ(jump[1:]) < 2**61:
-        label = db.mf_newforms_eis.lucky({'trace_hash': ZZ(jump[1:].strip())}, projection="label")
-        if label:
-            return redirect(url_for_label(label), 301)
+        h = ZZ(jump[1:].strip())
+        forms = list(db.mf_newforms_eis.search({'trace_hash': h}, ['label', 'is_cuspidal'], limit=2))
+        if len(forms) == 1:
+            return redirect(url_for_label(forms[0]['label']), 301)
+        elif forms:
+            # newforms with the same traces of a_p for 2^12 < p < 2^13, such as the Eisenstein
+            # newforms E_2(z) - qE_2(qz): list them all
+            return redirect(url_for('.index', trace_hash=h, is_cuspidal='yes' if forms[0]['is_cuspidal'] else 'no'), 302)
         else:
             errmsg = "hash %s not found"
     elif jump == 'yes':
@@ -923,6 +937,10 @@ def common_parse(info, query, na_check=False):
     parse_character(info, query, 'char_label', name='Character orbit', prim=False)
     parse_character(info, query, 'prim_label', name='Primitive character', prim=True)
     parse_ints(info, query, 'weight', name="Weight")
+    # Searches are for cusp forms unless Eisenstein series are asked for, so that
+    # links made before Eisenstein series were added keep their meaning.
+    if not info.get('is_cuspidal'):
+        info['is_cuspidal'] = 'yes'
     parse_bool(info, query, 'is_cuspidal')
     if 'weight_parity' in info:
         parity = info['weight_parity']
@@ -978,6 +996,11 @@ def newform_parse(info, query):
     parse_bool(info, query, 'is_twist_minimal')
     parse_ints(info, query, 'inner_twist_count')
     parse_ints(info, query, 'analytic_rank')
+    if info.get('trace_hash'):
+        # set by the jump box, for a trace hash shared by several newforms
+        if not re.match(r'^\d+$', info['trace_hash'].strip()):
+            raise ValueError("Trace hash must be a nonnegative integer")
+        query['trace_hash'] = int(info['trace_hash'].strip())
     parse_noop(info, query, 'atkin_lehner_string')
     parse_ints(info, query, 'fricke_eigenval')
     parse_bool(info, query, 'is_self_dual')
@@ -1391,8 +1414,6 @@ def dimension_space_search(info, query):
         info['weight'] = '1-12'
     if 'level' not in info:
         info['level'] = '1-24'
-    if 'is_cuspidal' not in info:
-        info['is_cuspidal'] = 'yes'
     newspace_parse(info, query)
     # We don't need to sort, since the dimensions are just getting added up
     query['__sort__'] = []
@@ -1406,7 +1427,7 @@ space_columns = SearchColumns([
     MathCol("char_order", "character.dirichlet.order", r"$\operatorname{ord}(\chi)$", short_title="character order"),
     MathCol("dim", "cmf.display_dim", "Dim.", short_title="dimension"),
     MathCol("num_forms", "cmf.galois_orbit", "Orbits", short_title="Galois orbits"),
-    MultiProcessedCol("decomp", "cmf.dim_decomposition", "Decomposition", ["level", "weight", "char_orbit_label", "hecke_orbit_dims"], display_decomp, align="center", short_title="decomposition", td_class=" nowrap"),
+    MultiProcessedCol("decomp", "cmf.dim_decomposition", "Decomposition", ["level", "weight", "char_orbit_label", "hecke_orbit_dims", "is_cuspidal"], display_decomp, align="center", short_title="decomposition", td_class=" nowrap"),
     MultiProcessedCol("al_dims", "cmf.atkin_lehner_dims", "AL-decomposition.", ["level", "weight", "ALdims"], display_ALdims, contingent=show_ALdims_col, short_title="AL-decomposition", align="center", td_class=" nowrap")])
 
 @search_wrap(table=db.mf_newspaces_eis,
@@ -1517,6 +1538,75 @@ def level_radical_formatter(x):
     factors = [p for p,e in ZZ(x).factor()]
     return 'level_primes=%s' % (','.join(map(str, factors)))
 
+# Embeddings of Eisenstein newforms in mf_hecke_cc, which has no is_cuspidal column
+EIS_EMBEDDING_QUERY = {'label': {'$like': '%.E.%'}}
+
+def _stats_title(*parts):
+    """
+    The heading of a statistics block: ``parts`` are pairs (text, knowl), with knowl None for plain text.
+    """
+    return ' '.join(display_knowl(knowl, title=text) if knowl else text for text, knowl in parts)
+
+def _stat_list(cuspidal):
+    """
+    The statistics shown for cuspidal newforms (``cuspidal=True``) or Eisenstein newforms.
+
+    Each block is restricted by ``is_cuspidal``, so that its counts and the links from them
+    cover only one kind of newform.
+    """
+    con = {'is_cuspidal': cuspidal}
+    kind = ('of cuspidal newforms', None) if cuspidal else ('of Eisenstein newforms', None)
+    level, weight, dim = ('level', 'cmf.level'), ('weight', 'cmf.weight'), ('absolute dimension', 'cmf.dimension')
+    char_order, rel_dim = ('character order', 'character.dirichlet.order'), ('relative dimension', 'cmf.dimension')
+    stats = [
+        {'cols': ['level', 'weight'],
+         'top_title': _stats_title(level, ('and', None), weight, kind),
+         'constraint': con,
+         'proportioner': proportioners.per_col_total,
+         'totaler': totaler()},
+        {'cols': ['level', 'dim'],
+         'top_title': _stats_title(level, ('and', None), dim, kind),
+         'constraint': con,
+         'proportioner': proportioners.per_row_total,
+         'totaler': totaler()},
+        {'cols': ['char_order', 'relative_dim'],
+         'top_title': _stats_title(char_order, ('and', None), rel_dim, kind),
+         'constraint': con,
+         'proportioner': proportioners.per_row_total,
+         'totaler': totaler()},
+        {'cols': 'num_forms',
+         'table': db.mf_newspaces_eis,
+         'constraint': con,
+         'top_title': _stats_title(('number of newforms', 'cmf.galois_orbit'),
+                                   (r'in \(S_k^{\rm new}(N, \chi)\)' if cuspidal else r'in \(E_k^{\rm new}(N, \chi)\)', None)),
+         'url_extras': 'search_type=Spaces&'},
+    ]
+    if not cuspidal:
+        return stats
+    return stats[:3] + [
+        {'cols': 'analytic_rank',
+         'constraint': con,
+         'totaler': {'avg': True}},
+        {'cols': 'projective_image',
+         'top_title': [('projective images', 'cmf.projective_image'),
+                       ('for weight 1 forms', None)],
+         'constraint': {'weight': 1}},
+        stats[3],
+        {'cols': 'inner_twist_count',
+         'constraint': con},
+        {'cols': ['self_twist_type', 'weight'],
+         'constraint': con,
+         'title_joiner': ' by ',
+         'proportioner': proportioners.per_col_total,
+         'totaler': totaler(col_counts=False, corner_count=False)},
+        # Eisenstein series have no CM or RM discriminants, so these counts need no
+        # constraint (psycodict cannot combine a constraint with split lists)
+        {'cols': 'cm_discs',
+         'totaler': {}},
+        {'cols': 'rm_discs',
+         'totaler': {}},
+    ]
+
 class CMF_stats(StatsDisplay):
     """
     Class for creating and displaying statistics for classical modular forms
@@ -1525,27 +1615,52 @@ class CMF_stats(StatsDisplay):
         self.newform_knowl = display_knowl('cmf.newform', title='newforms')
         self.galois_orbit_knowl = display_knowl('cmf.galois_orbit', title='Galois orbits')
         self.newspace_knowl = display_knowl('cmf.newspace', title='newspaces')
+        self.cusp_knowl = display_knowl('cmf.cusp_form', title='cuspidal')
+        self.eis_knowl = display_knowl('cmf.eisenstein_newform', title='Eisenstein')
         #stats_url = url_for(".statistics")
 
     @lazy_attribute
     def nforms(self):
-        return comma(db.mf_newforms_eis.count())
+        return comma(db.mf_newforms_eis.count({'is_cuspidal': True}))
+
+    @lazy_attribute
+    def nforms_eis(self):
+        return comma(db.mf_newforms_eis.count({'is_cuspidal': False}))
 
     @lazy_attribute
     def nspaces(self):
-        return comma(db.mf_newspaces_eis.count({'num_forms':{'$gt':0}}))
+        return comma(db.mf_newspaces_eis.count({'num_forms':{'$gt':0}, 'is_cuspidal': True}))
+
+    @lazy_attribute
+    def nspaces_eis(self):
+        return comma(db.mf_newspaces_eis.count({'num_forms':{'$gt':0}, 'is_cuspidal': False}))
+
+    @lazy_attribute
+    def _ndim_all_eis(self):
+        # mf_hecke_cc has no is_cuspidal column; Eisenstein embeddings are told apart by their labels
+        return db.mf_hecke_cc_eis.count(), db.mf_hecke_cc_eis.count(EIS_EMBEDDING_QUERY)
 
     @lazy_attribute
     def ndim(self):
-        return comma(db.mf_hecke_cc_eis.count())
+        total, eis = self._ndim_all_eis
+        return comma(total - eis)
+
+    @lazy_attribute
+    def ndim_eis(self):
+        return comma(self._ndim_all_eis[1])
+
+    @lazy_attribute
+    def _contents(self):
+        return r"%s (%s of) %s %s and %s %s %s, and respectively %s and %s of their embeddings into the complex numbers" % (
+            self.nforms, self.galois_orbit_knowl, self.cusp_knowl, self.newform_knowl, self.nforms_eis, self.eis_knowl, self.newform_knowl, self.ndim, self.ndim_eis)
 
     @lazy_attribute
     def short_summary(self):
-        return r'The database currently contains %s (%s of) %s, and %s of their embeddings into the complex numbers. You can <a href="%s">browse further statistics</a> or <a href="%s">create your own</a>.' % (self.nforms, self.galois_orbit_knowl, self.newform_knowl, self.ndim, url_for(".statistics"), url_for(".dynamic_statistics"))
+        return r'The database currently contains %s. You can <a href="%s">browse further statistics</a> or <a href="%s">create your own</a>.' % (self._contents, url_for(".statistics"), url_for(".dynamic_statistics"))
 
     @lazy_attribute
     def summary(self):
-        return r"The database currently contains %s (%s of) %s in %s %s, and %s of their embeddings into the complex numbers.  In addition to the statistics below, you can also <a href='%s'>create your own</a>." % (self.nforms, self.galois_orbit_knowl, self.newform_knowl, self.nspaces, self.newspace_knowl, self.ndim, url_for(".dynamic_statistics"))
+        return r"The database currently contains %s. The cuspidal newforms lie in %s %s, and the Eisenstein newforms in %s. In addition to the statistics below, you can also <a href='%s'>create your own</a>." % (self._contents, self.nspaces, self.newspace_knowl, self.nspaces_eis, url_for(".dynamic_statistics"))
 
     @lazy_attribute
     def buckets(self):
@@ -1592,6 +1707,7 @@ class CMF_stats(StatsDisplay):
                   'inner_twist_count': (lambda x: ('Unknown' if x == -1 else str(x))),
                   'self_twist_type': self_twist_type_formatter}
     query_formatters = {'projective_image': (lambda t: r'projective_image=%s' % (t,)),
+                        'is_cuspidal': (lambda t: 'is_cuspidal=yes' if t else 'is_cuspidal=no'),
                         'self_twist_type': self_twist_type_query_formatter,
                         'inner_twist_count': (lambda x: 'inner_twist_count={0}'.format(x if x != 'Unknown' else '-1')),
                         'relative_dim': rel_dim_formatter,
@@ -1602,36 +1718,7 @@ class CMF_stats(StatsDisplay):
                         }
     split_lists = {'cm_discs': True,
                    'rm_discs': True}
-    stat_list = [
-        {'cols': ['level', 'weight'],
-         'proportioner': proportioners.per_col_total,
-         'totaler': totaler()},
-        {'cols': ['level', 'dim'],
-         'proportioner': proportioners.per_row_total,
-         'totaler': totaler()},
-        {'cols': ['char_order', 'relative_dim'],
-         'proportioner': proportioners.per_row_total,
-         'totaler': totaler()},
-        {'cols':'analytic_rank',
-         'totaler':{'avg':True}},
-        {'cols':'projective_image',
-         'top_title':[('projective images', 'cmf.projective_image'),
-                      ('for weight 1 forms', None)],
-         'constraint':{'weight': 1}},
-        {'cols':'num_forms',
-         'table':db.mf_newspaces_eis,
-         'top_title': [('number of newforms', 'cmf.galois_orbit'), (r'in \(S_k(N, \chi)\)', None)],
-         'url_extras': 'search_type=Spaces&'},
-        {'cols':'inner_twist_count'},
-        {'cols':['self_twist_type', 'weight'],
-         'title_joiner': ' by ',
-         'proportioner': proportioners.per_col_total,
-         'totaler': totaler(col_counts=False, corner_count=False)},
-        {'cols': 'cm_discs',
-         'totaler':{}},
-        {'cols': 'rm_discs',
-         'totaler':{}},
-    ]
+    stat_list = _stat_list(True) + _stat_list(False)
     # Used for dynamic stats
     dynamic_parse = staticmethod(newform_parse)
     dynamic_parent_page = "cmf_refine_search.html"

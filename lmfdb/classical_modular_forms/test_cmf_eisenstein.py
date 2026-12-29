@@ -1,7 +1,7 @@
+import re
 from urllib.parse import quote
 
 from lmfdb.tests import LmfdbTest
-import unittest
 
 class CmfTest(LmfdbTest):
     def runTest(self):
@@ -9,7 +9,7 @@ class CmfTest(LmfdbTest):
 
     def test_expression_divides(self):
         # checks search of conductors dividing 1000
-        self.check_args('/ModularForm/GL2/Q/holomorphic/?level_type=divides&level=1000', '40.2.E.f.a')
+        self.check_args('/ModularForm/GL2/Q/holomorphic/?level_type=divides&level=1000&is_cuspidal=no', '40.2.E.f.a')
 
     def test_browse_page(self):
         r"""
@@ -19,12 +19,9 @@ class CmfTest(LmfdbTest):
         assert 'Is cuspidal' in data
 
     def test_dynamic_stats(self):
-        page = self.tc.get("/ModularForm/GL2/Q/holomorphic/dynamic_stats?char_order=2&col1=level&buckets1=1-1000%2C1001-10000&proportions=recurse&col2=weight&buckets2=1-8%2C9-316&search_type=DynStats")
+        page = self.tc.get("/ModularForm/GL2/Q/holomorphic/dynamic_stats?char_order=2&col1=level&buckets1=1-1000%2C1001-10000&proportions=recurse&col2=weight&buckets2=1-8%2C9-316&search_type=DynStats&is_cuspidal=Any")
         data = page.get_data(as_text=True)
-        # The proportions are against the unconstrained number, which now includes the Eisenstein series.
-        # Therefore, we update the percentages accordingly. 
-        # Eventually should allow generation of statistics with respect to imposed constraints
-        # for x in ["16576", "24174", "6172", "20.90%", "30.46%", "13.26%"]:
+        # Cusp forms and Eisenstein series together; test_cmf.test_dynamic_stats has the cusp forms alone
         for x in ["19943", "24174", "6448", "30.67%", "16.84%", "13.26%"]:
             assert x in data
 
@@ -46,8 +43,51 @@ class CmfTest(LmfdbTest):
         # Making sure that this is the version containing Eisenstein information
         assert "Eisenstein newforms" in data
     
+    def test_eisenstein_space_downloads(self):
+        """
+        Trace and data pages of Eisenstein Gamma1 spaces N.k.E and newspaces N.k.E.c,
+        whose labels have as many parts as those of cuspidal newspaces and newforms.
+        """
+        P = '/ModularForm/GL2/Q/holomorphic/'
+        # The trace form of E_4 has a_n = sigma_3(n)
+        for label in ['1.4.E', '1.4.E.a']:
+            page = self.tc.get(P + 'download_traces/' + label)
+            assert page.status_code == 200
+            assert '[0, 1, 9, 28, 73, 126, 252, 344, 585, 757,' in page.get_data(as_text=True)
+        for url in ['download_traces/13.2.E', 'download_traces/13.2.E.e', 'data/1.4.E', 'data/13.2.E']:
+            assert self.tc.get(P + url).status_code == 200
+        assert self.tc.get(P + 'data/1.70.E').status_code == 404
+
+    def test_eisenstein_lfunction(self):
+        """
+        L-function pages of Eisenstein newforms, put together from the stored
+        Dirichlet L-functions of their two characters.
+        """
+        L = '/L/ModularForm/GL2/Q/holomorphic/'
+        # E_6: zeta(s) zeta(s-5), which vanishes at the center s = 3 since zeta(-2) = 0
+        data = self.tc.get(L + '1/6/E/a/a/').get_data(as_text=True)
+        assert r'L(s,f) = \zeta(s)\, \zeta(s-5)' in data
+        assert r'\varepsilon = -1' in data
+        assert 'zero of order 1' in data
+        # E_2(z) - 11 E_2(11z) has an extra Euler factor at 11, and is its own dual
+        data = self.tc.get(L + '11/2/E/a/a/').get_data(as_text=True)
+        assert r'\left(1 - 11^{1-s}\right) \zeta(s)\, \zeta(s-1)' in data
+        assert r'\Lambda(s) = \Lambda(2-s)' in data
+        # characters of different moduli: the dual series swaps them
+        data = self.tc.get(L + '40/2/E/f/a/').get_data(as_text=True)
+        assert r'L(s,\chi_{8}(5,\cdot))\, L(s-1,\chi_{5}(4,\cdot))' in data
+        assert r'\left(\tfrac{5}{8}\right)^{1/2}' in data
+        assert '/L/ModularForm/GL2/Q/holomorphic/40/2/E/f/b/29/1/' in data
+        assert '/L/1/2e3/8.5/r0/0/0' in data
+        # the newform page links to its L-function
+        data = self.tc.get('/ModularForm/GL2/Q/holomorphic/1/6/E/a/a/').get_data(as_text=True)
+        assert '/L/ModularForm/GL2/Q/holomorphic/1/6/E/a/a/' in data
+        # a Galois orbit of dimension 2 has an L-function for each embedding, not for the orbit
+        assert self.tc.get(L + '13/2/E/e/a/').status_code == 404
+        assert self.tc.get(L + '1/70/E/a/a/').status_code == 404
+
     def test_badp(self):
-        data = self.tc.get("/ModularForm/GL2/Q/holomorphic/?level_primes=7&count=100").get_data(as_text=True)
+        data = self.tc.get("/ModularForm/GL2/Q/holomorphic/?level_primes=7&count=100&is_cuspidal=no").get_data(as_text=True)
         assert '7.2.E.a.a' in data
         assert '21.2.E.g.d' in data
     
@@ -62,25 +102,38 @@ class CmfTest(LmfdbTest):
         assert r'\Q(\zeta_{10})' in page.get_data(as_text=True)
         assert '248.2.E.q.d' in page.get_data(as_text=True)
         assert r'\Q(\sqrt{-3})' in page.get_data(as_text=True)
-        page = self.tc.get('/ModularForm/GL2/Q/holomorphic/248/?weight=10&level=9', follow_redirects=True)
+        page = self.tc.get('/ModularForm/GL2/Q/holomorphic/248/?weight=10&level=9&is_cuspidal=Any', follow_redirects=True)
         assert 'Results (7 matches)' in page.get_data(as_text=True)
         assert '9.10.E.c.b' in page.get_data(as_text=True)
         assert '1023' in page.get_data(as_text=True)
 
-    @unittest.skip("Long tests for many newform spaces, should be run & pass before any release")
     def test_many(self):
-        from sage.all import ZZ
-        for Nk2 in range(1, 2001):
-            for N in ZZ(Nk2).divisors():
-                k = (Nk2 // N).sqrt()
-                if k in ZZ and k > 1:
-                    print("testing (N, k) = (%s, %s)" % (N, k))
-                    url = "/ModularForm/GL2/Q/holomorphic/{0}/{1}/E/".format(N, k)
-                    rv = self.tc.get(url,follow_redirects=True)
-                    self.assertTrue(rv.status_code == 200,"Request failed for {0}".format(url))
-                    assert str(N) in rv.get_data(as_text=True)
-                    assert str(k) in rv.get_data(as_text=True)
-                    assert str(N)+'.'+str(k) in rv.get_data(as_text=True)
+        r"""
+        The pages of the Eisenstein spaces `/{N}/{k}/E/` with `N k^2 \le 4000` and `k > 1`, each
+        listing all its newforms. By default, a deterministic sample of about 90 spaces (those
+        of level at most 2 and weight at most 12, and every 40th of the others), which takes about
+        a minute; set the environment variable ``LMFDB_EISENSTEIN_FULL_SWEEP=1`` to check all
+        2,500 or so of them (about 40 minutes), before a release.
+        """
+        import os
+        from collections import defaultdict
+        from lmfdb import db
+        full = os.environ.get('LMFDB_EISENSTEIN_FULL_SWEEP') == '1'
+        newforms = defaultdict(list)
+        for f in db.mf_newforms_eis.search({'is_cuspidal': False, 'weight': {'$gt': 1}}, ['label', 'level', 'weight']):
+            newforms[f['level'], f['weight']].append(f['label'])
+        spaces = [(N, k) for k in range(2, 64) for N in range(1, 4000 // k**2 + 1)]
+        if not full:
+            spaces = [(N, k) for i, (N, k) in enumerate(spaces) if (N <= 2 and k <= 12) or i % 40 == 0]
+        assert len(spaces) > 80
+        for N, k in spaces:
+            url = "/ModularForm/GL2/Q/holomorphic/{0}/{1}/E/".format(N, k)
+            rv = self.tc.get(url, follow_redirects=True)
+            self.assertTrue(rv.status_code == 200, "Request failed for {0}".format(url))
+            page = rv.get_data(as_text=True)
+            assert '%s.%s' % (N, k) in page, url
+            for label in newforms[N, k]:
+                assert label in page, (url, label)
 
     def test_favorite(self):
         r"""
@@ -118,9 +171,8 @@ class CmfTest(LmfdbTest):
                 assert elt in page.get_data(as_text=True)
                 assert "Space of modular forms of " in page.get_data(as_text=True)
 
-    @unittest.skip("Needs to check the hash on traces here - so far have not produced trace hashes for Eisenstein series")
     def test_tracehash(self):
-        for t, l in [[-121597739728372579,'867.2.E.i.bb'],[-67108865, '1.4.E.a.a'],[0,'not found']]:
+        for t, l in [[403497602495279600, '1.4.E.a.a'], [0, 'not found']]:
             page = self.tc.get("/ModularForm/GL2/Q/holomorphic/?jump=%%23%d" % t, follow_redirects=True)
             assert l in page.get_data(as_text=True)
 
@@ -359,35 +411,46 @@ class CmfTest(LmfdbTest):
     def test_hecke_charpolys_eisenstein(self):
         r"""
         Hecke characteristic polynomial block on Eisenstein newform pages
-        (cf. ``test_cmf2.test_hecke_charpolys``).
-
-        On current LMFDB mirrors, ``mf_hecke_charpolys`` has **no** rows whose
-        ``hecke_orbit_code`` comes from ``mf_newforms_eis`` with ``is_cuspidal=false``
-        (empty SQL inner join). Then ``WebNewform.display_hecke_char_polys``
-        returns ``None`` and the knowl heading is omitted—same mechanism as when
-        the polynomial table is empty for a cuspidal form.
-
-        When Eisenstein Hecke char polynomials are stored for some orbits, extend
-        this test with ``\(T \pm \cdots\)`` substring checks for fixed labels, as in
-        the cuspidal ``test_data`` dict in ``test_cmf2``.
+        (cf. ``test_cmf2.test_hecke_charpolys``).  For E_{psi,phi},
+        a_p = psi(p) + phi(p) p^(k-1), and F_p(T) is the norm of T - a_p
+        to the coefficient field.
         """
-        # Cuspidal control: the section title must appear on a classical newform
-        # that has ``mf_hecke_charpolys`` data (so we are not testing a dead string).
-        ref = self.tc.get(
-            '/ModularForm/GL2/Q/holomorphic/11/2/a/a/',
-            follow_redirects=True).get_data(as_text=True)
-        assert 'Hecke characteristic polynomials' in ref
-
-        for url_path in [
-                '/ModularForm/GL2/Q/holomorphic/1/4/E/a/a/',   # dim 1, trivial character
-                '/ModularForm/GL2/Q/holomorphic/11/2/E/a/a/',
-                '/ModularForm/GL2/Q/holomorphic/13/2/E/e/a/',  # dim 2, nontrivial character
-                '/ModularForm/GL2/Q/holomorphic/47/2/E/c/a/',  # large dim (no q-exp row)
-                ]:
-            page = self.tc.get(url_path, follow_redirects=True)
-            assert page.status_code == 200, url_path
+        test_data = {
+            '1/4/E/a/a': [r'\( T - 9 \)', r'\( T - 28 \)', r'\( T - 344 \)'],      # sigma_3(p) = 1 + p^3
+            '11/2/E/a/a': [r'\( T - 3 \)', r'\( T - 4 \)', r'\( T - 1 \)'],   # 1 + p; a_11 = 1
+            '13/2/E/e/a': [r'\( T^{2} - 4T + 7 \)', r'\( (T + 4)^{2} \)', r'\( (T - 1)^{2} \)'],  # p = 2, 5, 13
+        }
+        for label, polys in test_data.items():
+            page = self.tc.get('/ModularForm/GL2/Q/holomorphic/%s/' % label, follow_redirects=True)
+            assert page.status_code == 200, label
             t = page.get_data(as_text=True)
-            assert 'Hecke characteristic polynomials' not in t, url_path
+            assert 'Hecke characteristic polynomials' in t, label
+            for poly in polys:
+                assert poly in t, (label, poly)
+
+    def test_character_pair_eisenstein(self):
+        r"""
+        Eisenstein newform pages name the characters of `E_{\psi,\varphi}`,
+        `a_n = \sum_{m \mid n} \psi(n/m) \varphi(m) m^{k-1}`, and cusp forms do not.
+        """
+        for label, psi, phi in [
+                ('1/4/E/a/a', '1.a', '1.a'),     # E_4
+                ('13/2/E/e/a', '1.a', '13.e'),
+                ('35/2/E/f/a', '7.b', '5.c'),    # both characters nontrivial
+                ('25/4/E/b/a', '5.c', '5.c'),
+                ]:
+            t = self.tc.get('/ModularForm/GL2/Q/holomorphic/%s/' % label,
+                            follow_redirects=True).get_data(as_text=True)
+            i = t.index(r'E_{\psi,\varphi}')
+            row = re.sub(r'\s+', ' ', re.sub(r'<[^>]+>', ' ', t[i:t.index('</tr>', i)]))
+            assert r'\([\psi] = \) %s and \([\varphi] = \) %s' % (psi, phi) in row, (label, row)
+        # prime level, weight 2: the newform comes from the quasimodular E_2
+        t = self.tc.get('/ModularForm/GL2/Q/holomorphic/7/2/E/a/a/',
+                        follow_redirects=True).get_data(as_text=True)
+        assert r'E_2(z) - 7 E_2(7z)' in t
+        t = self.tc.get('/ModularForm/GL2/Q/holomorphic/11/2/a/a/',
+                        follow_redirects=True).get_data(as_text=True)
+        assert r'E_{\psi,\varphi}' not in t
 
     def test_dimension_eisenstein_one(self):
         r"""
@@ -704,10 +767,12 @@ class CmfTest(LmfdbTest):
                 (
                     '7.2.E.c.a',
                     (
-                        'q + (2*nu - 1)*q^2 + (2*nu - 1)*q^3 + (-12*nu + 21)*q^4 + '
-                        '(26*nu - 34)*q^5 + (-16*nu + 29)*q^6 + (12*nu - 11)*q^7 + '
-                        '(-32*nu + 55)*q^8 + (76*nu - 108)*q^9 + (-54*nu + 90)*q^10 + '
-                        '(-14*nu + 31)*q^11 + O(q^12)'
+                        # E_{1,chi}, chi = 7.c, chi(3) = -nu: a_n = sum_{m | n} chi(m) m,
+                        # a_0 = -B_{2,chi}/4
+                        '1/7*(-nu - 2) + q + (2*nu - 1)*q^2 + (-3*nu + 1)*q^3 + '
+                        '(-2*nu - 1)*q^4 + (5*nu - 4)*q^5 + (-nu + 5)*q^6 + q^7 + '
+                        '(-2*nu + 7)*q^8 + (6*nu - 8)*q^9 + (-3*nu - 6)*q^10 + '
+                        '(-11*nu + 1)*q^11 + O(q^12)'
                     ),
                     (
                         'EisensteinSubspace(ModularForms(chi, 2))',
@@ -739,8 +804,10 @@ class CmfTest(LmfdbTest):
             follow_redirects=True)
         assert page.status_code == 200
         t = page.get_data(as_text=True)
+        # alpha_p = phi(p) p^((k-1)/2), beta_p = psi(p) p^(-(k-1)/2): for E_4, p^(3/2) and p^(-3/2)
         assert 'alpha_{2}' in t
-        assert '1.00000' in t
+        assert '2.82843' in t and '5.19615' in t and '11.1803' in t
+        assert '0.353553' in t
 
         page = self.tc.get(
             '/ModularForm/GL2/Q/holomorphic/1/4/E/a/a/?format=satake_angle&n=2-5',
@@ -749,14 +816,14 @@ class CmfTest(LmfdbTest):
         t = page.get_data(as_text=True)
         assert r'\theta_{2}' in t or 'theta_{2}' in t
 
-        # Level 2 weight 2: two complex embeddings; displayed Satake magnitudes are 1 on the rows shown.
+        # Level 2 weight 2 (E_2(z) - 2 E_2(2z)): alpha_p = sqrt(p), beta_p = 1/sqrt(p).
         page = self.tc.get(
             '/ModularForm/GL2/Q/holomorphic/2/2/E/a/a/?format=satake&n=2-7',
             follow_redirects=True)
         assert page.status_code == 200
         t = page.get_data(as_text=True)
         assert '2.2.E.a.a' in t
-        assert t.count('1.00000') >= 4
+        assert '1.73205' in t and '0.577350' in t
 
         # Nontrivial character: two embeddings share coefficient field \(\Q(\sqrt{-3})\).
         page = self.tc.get(
@@ -765,7 +832,25 @@ class CmfTest(LmfdbTest):
         assert page.status_code == 200
         t = page.get_data(as_text=True)
         assert '13.2.E.e.a' in t
-        assert '0.956350' in t
+        # psi = 1.a, phi = 13.e: alpha_2 = phi(2) sqrt(2) = sqrt(2) e^(pi i/3), beta_2 = 1/sqrt(2)
+        assert '1.22474' in t
+        assert '0.707107' in t
+
+        page = self.tc.get(
+            '/ModularForm/GL2/Q/holomorphic/13/2/E/e/a/?format=satake_angle&n=2-7',
+            follow_redirects=True)
+        assert page.status_code == 200
+        t = page.get_data(as_text=True)
+        assert r'0.333333\pi' in t
+
+        # Embedded pages with nontrivial character (assaferan/lmfdb#93)
+        for url in ['13/2/E/e/a/4/1', '25/4/E/b/a/24/1']:
+            page = self.tc.get('/ModularForm/GL2/Q/holomorphic/%s/' % url, follow_redirects=True)
+            assert page.status_code == 200, url
+            # the "Embedding" breadcrumb keeps the automorphic type E
+            crumb = re.search(r'href="([^"]*)">\s*Embedding', page.get_data(as_text=True)).group(1)
+            assert '/E/' in crumb, crumb
+            assert self.tc.get(crumb, follow_redirects=True).status_code == 200, crumb
 
         # Embedded newform page: complex \(q\)-expansion from cc data.
         page = self.tc.get(

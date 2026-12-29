@@ -36,6 +36,12 @@
     <td> {{ KNOWL('cmf.cusp_form', title='Cuspidal') }}: </td>
     <td>{% if newform.is_cuspidal %}yes{% else %}no{% endif %}</td>
   </tr>
+  {% if newform.eisenstein_character_pair %}
+  <tr>
+    <td> {{ KNOWL('cmf.eisenstein_series', title='Eisenstein series') }}: </td>
+    <td> {{ newform.display_eisenstein_series() | safe }} </td>
+  </tr>
+  {% endif %}
 </table>
 
 <h2> Newform invariants </h2>
@@ -155,7 +161,7 @@
   {% endif %}
   {% if newform.weight > 1 %}
   <tr>
-    <td>{{ KNOWL('cmf.sato_tate', title='Sato-Tate group') }}: </td>
+    <td>{{ KNOWL(newform.sato_tate_knowl, title='Sato-Tate group') }}: </td>
     <td>{{ newform.sato_tate_display() | safe }}</td>
   </tr>
   {% endif %}

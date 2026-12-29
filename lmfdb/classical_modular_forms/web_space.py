@@ -30,7 +30,7 @@ def get_bread(**kwds):
              ('char_orbit_label_or_automorphic_type',  'Automorphic type %s', 'cmf.by_url_space_label'),
              ('char_orbit_label', 'Character orbit %s', 'cmf.by_url_eisenstein_space_label'),
              ('hecke_orbit', 'Newform orbit %s', 'cmf.by_url_eisenstein_newform_label'),
-             ('embedding_label', 'Embedding %s', 'cmf.by_url_newform_conrey5')]
+             ('embedding_label', 'Embedding %s', 'cmf.by_url_eisenstein_newform_conrey5')]
     bread = [('Modular forms', url_for('modular_forms')),
              ('Classical', url_for("cmf.index"))]
     if 'other' in kwds:
