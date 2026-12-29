@@ -10,6 +10,8 @@ sage: K.signature()
 (0, 1)
 sage: K.disc()
 -4
+sage: (K.disc().abs())^(1./K.degree())
+2.00000000000000
 sage: K.disc().support()
 [2]
 sage: K.automorphisms()
@@ -17,8 +19,14 @@ sage: K.automorphisms()
    Defn: a |--> a,
  Ring endomorphism of Number Field in a with defining polynomial x^2 + 1
    Defn: a |--> -a]
+sage: K.conductor()
+4
 sage: K.integral_basis()
 [1, a]
+sage: res_degrees = lambda p: [P.residue_class_degree() for P in K.primes_above(p)]
+sage: has_excess = lambda p, F: any(F.count(f) > pari.ffnbirred(p, f) for f in set(F))
+sage: [p for p in prime_range(K.degree()) if has_excess(p, res_degrees(p))]
+[]
 sage: K.class_group().invariants()
 ()
 sage: K.narrow_class_group().invariants()
@@ -32,6 +40,9 @@ sage: UK.fundamental_units()
 []
 sage: K.regulator()
 1.00000000000000
+sage: hplus = K.narrow_class_group().order()
+sage: K.signature()[0] - ZZ(hplus // K.class_number()).valuation(2)
+0
 sage: x = polygen(QQ);  K.<a> = NumberField(x^2 + 1)
 sage: DK = K.disc(); r1,r2 = K.signature(); RK = K.regulator();  RR = RK.parent()
 sage: hK = K.class_number(); wK = K.unit_group().torsion_generator().order();
