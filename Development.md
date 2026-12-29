@@ -348,7 +348,7 @@ homepage.html.  Preferably, new css should be added to:
  * style.css - contains the majority of the css, for example, for the
    properties and sidebar variables.
 
-The colors are defined in `lmfdb.utils.color`, and are available in
+The colors are defined in `lmfdb_utils.color` (in `packages/lmfdb-utils`), and are available in
 Jinja as `color.header_background` for example.  Please use the colors
 defined there rather than specific colors to facilitate future changes.
 
@@ -364,6 +364,42 @@ should be in their respective "templates" and "static" folders, e.g.
 
 [1] https://docs.python.org/tutorial/modules.html
 [2] https://flask.pocoo.org/docs/blueprints/
+
+
+Packages
+--------
+
+Two parts of the LMFDB's code are useful without the website, so they live in
+`packages/` instead of `lmfdb/` and are published on PyPI:
+
+ * [lmfdb-client](packages/lmfdb-client/README.md) is the connection to the
+   database.  It is for people who want to query the LMFDB from Python without
+   running the website, and replaces lmfdb-lite, a separate repository with its
+   own copy of the connection settings.
+ * [lmfdb-utils](packages/lmfdb-utils/README.md) has the search forms, search
+   parsing, results tables, downloads and statistics.  It is for other websites
+   built like the LMFDB, which would otherwise copy these files.
+
+The website uses both from your checkout, so a change to them takes effect like
+any other change, and one pull request can change the website and the packages
+together.
+
+Where to make a change:
+
+ * Connecting to the database, or what happens when an editor changes data:
+   `packages/lmfdb-client/lmfdb_client`.  If it needs the rest of the website
+   (editing knowls, verification), use the subclasses in
+   `lmfdb/lmfdb_database.py`.
+ * A search box, column type, parser or display function that any website could
+   use: `packages/lmfdb-utils/lmfdb_utils`.  This code cannot import `lmfdb`.
+   When it needs something from the website, such as the title of a knowl, add a
+   method with a default to `Site` in `lmfdb_utils/site.py`, and the LMFDB's
+   version to `lmfdb/site.py`.
+ * A parser that knows about LMFDB labels: `lmfdb/utils/lmfdb_search_parsing.py`.
+
+In the website, keep importing utilities from `lmfdb.utils`, wherever they are
+defined.  The modules that moved to lmfdb-utils also keep their old names, so
+`from lmfdb.utils.search_columns import MathCol` works.
 
 
 Code Attribution
