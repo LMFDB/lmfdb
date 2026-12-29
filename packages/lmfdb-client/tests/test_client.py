@@ -426,6 +426,19 @@ class TestDatabase:
         with pytest.raises(NotImplementedError):
             db.nf_fields.column_description("degree", "New description")
 
+    def test_descriptions_are_current(self, db):
+        # knowls keep their old versions, and these two have been edited
+        from psycodict import SQL
+
+        def latest(kid):
+            cur = db._execute(SQL("SELECT content FROM kwl_knowls WHERE id = %s AND type = 2 AND status >= 0 ORDER BY timestamp DESC"), [kid])
+            versions = [content for content, in cur]
+            assert len(set(versions)) > 1
+            return versions[0]
+
+        assert db.gps_subgroup_search.description() == latest("tables.gps_subgroup_search")
+        assert db.gps_gl2zhat_fine.column_description("simple") == latest("columns.gps_gl2zhat_fine.simple")
+
     def test_schema_changes_refused(self, db, monkeypatch):
         # through the real database object: nothing reaches the database
         def no_sql(*args, **kwds):

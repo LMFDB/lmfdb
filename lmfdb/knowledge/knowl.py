@@ -547,6 +547,8 @@ class KnowlBackend(PostgresBase):
         selecter = SQL("SELECT id, last_author, timestamp FROM (SELECT DISTINCT ON (id) id, last_author, timestamp FROM kwl_knowls WHERE type = %s AND source = %s AND status >= 0 ORDER BY id, timestamp) knowls ORDER BY timestamp DESC")
         return self._safe_execute(selecter, [-2, ID])
 
+    # lmfdb_client.database.LMFDBSearchTable has read-only copies of the queries
+    # in get_column_descriptions and get_table_description: change them together
     def get_column_descriptions(self, table):
         fields = ['id'] + self._default_fields
         selecter = SQL("SELECT {0} FROM (SELECT DISTINCT ON (id) {0} FROM kwl_knowls WHERE id LIKE %s AND type = %s AND status >= %s ORDER BY id, timestamp DESC) knowls ORDER BY id").format(SQL(", ").join(map(Identifier, fields)))

@@ -101,7 +101,7 @@ class LMFDBSearchTable(PostgresSearchTable):
         if table_description is not None:
             raise NotImplementedError("Descriptions are knowls and can only be edited from an LMFDB checkout")
         cur = self._execute(
-            SQL("SELECT content FROM (SELECT DISTINCT ON (id) id, content FROM kwl_knowls WHERE id = %s AND type = %s AND status >= %s ORDER BY id, timestamp) knowls LIMIT 1"),
+            SQL("SELECT content FROM (SELECT DISTINCT ON (id) id, content FROM kwl_knowls WHERE id = %s AND type = %s AND status >= %s ORDER BY id, timestamp DESC) knowls LIMIT 1"),
             [f"tables.{self.search_table}", 2, 0],
         )
         rec = cur.fetchone()
@@ -117,7 +117,7 @@ class LMFDBSearchTable(PostgresSearchTable):
         if drop or description is not None:
             raise NotImplementedError("Descriptions are knowls and can only be edited from an LMFDB checkout")
         cur = self._execute(
-            SQL("SELECT id, content FROM (SELECT DISTINCT ON (id) id, content FROM kwl_knowls WHERE id LIKE %s AND type = %s AND status >= %s ORDER BY id, timestamp) knowls ORDER BY id"),
+            SQL("SELECT id, content FROM (SELECT DISTINCT ON (id) id, content FROM kwl_knowls WHERE id LIKE %s AND type = %s AND status >= %s ORDER BY id, timestamp DESC) knowls ORDER BY id"),
             [f"columns.{self.search_table}.%", 2, 0],
         )
         current = {kid.split(".")[-1]: content for kid, content in cur}
