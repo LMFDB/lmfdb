@@ -4,6 +4,7 @@ from flask import url_for, redirect, abort
 from lmfdb import db
 from psycodict.encoding import Json
 from lmfdb.utils import Downloader, flash_error
+from lmfdb.siegel_modular_forms.arthur import motivic_weight
 from lmfdb.siegel_modular_forms.web_newform import WebNewform
 from lmfdb.siegel_modular_forms.web_space import WebNewformSpace, WebGamma1Space
 
@@ -283,6 +284,28 @@ def make_data():
                           lang=lang,
                           title='Trace form for %s,'%(label))
 
+    @staticmethod
+    def _assign_rows(lang, name, rows):
+        """
+        The assignment of the list ``rows`` to the variable ``name`` in the download language
+        ``lang``, one row per line.  The language serializes the values (strings, None, and the
+        choice between Magma sequences and lists) and ends the statement.
+        """
+        if lang.name in ['text', 'csv']:
+            # these languages assign nothing; write the list as in the text download
+            lang = SMF_download.languages['text']
+            start, end = '[', ']'
+        else:
+            # Magma chooses between a sequence and a list from the types of the entries
+            start, end = lang.delim([row for row in rows if row != []], 1)
+            if lang.name == 'gp':
+                # braces let gp read the list over several lines
+                start, end = '{' + start, end + '}'
+        body = start + '\n' + ',\n'.join(lang.to_lang(row, level=2) for row in rows) + '\n' + end
+        if lang.name == 'text':
+            return name + ' = ' + body + '\n'
+        return lang.assign(name, body)
+
     def download_multiple_traces(self, info, spaces=False):
         lang = self.languages.get(info.get(self.lang_key, 'text').strip(), self.languages['text'])
         query = literal_eval(info.get('query', '{}'))
@@ -303,12 +326,8 @@ def make_data():
         s += c + ' Query "%s" returned %d %s.\n\n' % (str(info.get('query')), len(res), 'spaces' if spaces else 'forms')
         s += c + ' Below are two lists, one called labels, and one called traces (in matching order).\n'
         s += c + ' Each list of traces starts with a_1 (giving the dimension).\n\n'
-        s += 'labels ' + lang.assignment_defn + ' ' + lang.start_and_end[0] + '\\\n'
-        s += ',\n'.join('"%s"' % rec['label'] for rec in res)
-        s += lang.start_and_end[1] + '\n\n'
-        s += 'traces ' + lang.assignment_defn + ' ' + lang.start_and_end[0] + '\\\n'
-        s += ',\n'.join('[' + ', '.join(str(t) for t in (rec.get('traces') or [])) for rec in res)
-        s += lang.start_and_end[1]
+        s += self._assign_rows(lang, 'labels', [rec['label'] for rec in res]) + '\n'
+        s += self._assign_rows(lang, 'traces', [rec.get('traces') or [] for rec in res])
         return self._wrap(s, 'smf_newspaces_traces' if spaces else 'smf_newforms_traces', lang=lang)
 
     def download_multiple_space_traces(self, info):
@@ -352,7 +371,8 @@ def make_data():
 #        return self._download_cc(label, lang, 'angles', '.angles', 'Satake angles')
 
     def download_embedding(self, label, lang='text'):
-        # lambda_p_normalized: pairs [re, im] of iota(lambda_p)/p^(w/2), w = 2k + j - 3, p < 100;
+        # lambda_p_normalized: pairs [re, im] of iota(lambda_p)/p^(w/2), p < 100, w the motivic weight
+        # (2k + j - 3 in degree 2, nk - n(n+1)/2 in degree n > 2);
         # lambda_p_square_normalized: iota(lambda_{p^2})/p^w, p^2 < 100 (None where p | N)
         data = db.smf_hecke_cc.lucky({'label':label},
                                     ['label',
@@ -399,7 +419,8 @@ def make_data():
             root = (r.pop('embedding_root_real', None), r.pop('embedding_root_imag', None))
             if root != (None, None):
                 r['root'] = root
-        w = 2 * f['weight'][0] + f['weight'][1] - 3
+        # the motivic weight: 2k + j - 3 in degree 2, nk - n(n+1)/2 in degree n > 2, as on the pages
+        w = motivic_weight(int(label.split('.')[0]), f['weight'])
         data = {'label': label, 'weight': f['weight'],
                 'normalization': 'lambda_p_normalized: pairs [re, im] of iota(lambda_p)/p^(%d/2) for the primes p < 100; '
                                  'lambda_p_square_normalized: iota(lambda_{p^2})/p^%d for p^2 < 100; null where p divides the level '
@@ -497,9 +518,7 @@ def make_data():
         s += c + ' Below one list called data.\n'
         s += c + ' Each entry in the list has the form:\n'
         s += c + " %s\n" % proj
-        s += 'data ' + lang.assignment_defn + ' ' + lang.start_and_end[0] + '\\\n'
-        s += ',\n'.join('[' + ', '.join(('"%s"' % spc[col]) if col == 'label' else str(spc.get(col)) for col in proj) + ']' for spc in spaces)
-        s += lang.start_and_end[1]
+        s += self._assign_rows(lang, 'data', [[spc.get(col) for col in proj] for spc in spaces])
         return self._wrap(s, 'smf_newspaces', lang=lang)
 
 

@@ -1472,8 +1472,9 @@ class WebNewform():
             return r'no (minimal twist has level %s)' % (self.minimal_twist.split('.')[2]) if self.minimal_twist else r'no'
 
     def display_newspace(self):
-        # as on the space page: S_{k,j}^new(K(N)) etc. (common_latex)
-        return r'\(%s\)' % common_latex(self.family, self.level, ",".join(str(w) for w in self.weight), None, "S", 0, "new")
+        # as on the space page: S_{k,j}^new(K(N)) etc., S_k^new(Sp(2n, Z)) in degree n > 2 (common_latex)
+        weight = str(self.weight[0]) if self.higher_degree else ",".join(str(w) for w in self.weight)
+        return r'\(%s\)' % common_latex(self.family, self.level, weight, None, "S", 0, "new", degree=self.degree)
 
     def display_hecke_cutters(self):
         acting_on = f"acting on {self.display_newspace()}"
