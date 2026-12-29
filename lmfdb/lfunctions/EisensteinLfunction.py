@@ -33,8 +33,10 @@ it is in the same newspace as `f`, but in general it is not the complex
 conjugate of `f`.
 """
 
+import math
+
 from flask import url_for
-from sage.all import CDF, Integer, ZZ, divisors, gcd
+from sage.all import CDF, QQ, CyclotomicField, Integer, ZZ, divisors, gcd, lcm
 
 from lmfdb import db
 from lmfdb.characters.TinyConrey import ConreyCharacter
@@ -117,12 +119,20 @@ class DirichletFactor():
     def character_url(self):
         return url_for('characters.render_Dirichletwebpage', modulus=self.q, number=self.n)
 
-    def value(self, m):
+    @property
+    def order(self):
+        return 1 if self.q == 1 else int(self.chi.order)
+
+    def value(self, m, K, M):
+        r"""
+        The exact value `\chi(m)` in ``K``, the cyclotomic field of the ``M``-th roots
+        of unity, where `M` is a multiple of the order of `\chi`.
+        """
         if gcd(m, self.q) != 1:
-            return CDF(0)
+            return K(0)
         if self.q == 1:
-            return CDF(1)
-        return CDF(0, 2 * CDF.pi() * self.chi.conreyangle(m)).exp()
+            return K(1)
+        return K.gen() ** ZZ(self.chi.conreyangle(m) * M)
 
     def zeros_display(self, shift):
         """
@@ -232,17 +242,20 @@ def eisenstein_lfunction_info(level, weight, char_orbit_label, hecke_orbit, char
     quasimodular = (k == 2 and N > 1 and psi.q == 1 and phi.q == 1)
 
     # coefficients, in the arithmetic normalization
+    # computed exactly in Q(zeta_m), m the lcm of the orders of psi and phi: in floating
+    # point, the rounding error of a character value is multiplied by d^(k-1)
+    M = lcm(psi.order, phi.order)
+    K = CyclotomicField(M)
     coeffs = []
     for n in range(1, NUM_COEFFS + 1):
-        an = sum(psi.value(n // d) * phi.value(d) * d**(k - 1) for d in divisors(n))
+        an = sum(psi.value(n // d, K, M) * phi.value(d, K, M) * d**(k - 1) for d in divisors(n))
         if quasimodular and n % N == 0:
             m = n // N
             an -= N * sum(d for d in divisors(m))
         coeffs.append(an)
     # the coefficients are integers when psi and phi are real
-    real = all(abs(a.imag()) < 1e-6 for a in coeffs)
-    if real:
-        coeffs = [Integer(round(float(a.real()))) for a in coeffs]
+    real = all(a in QQ for a in coeffs)
+    coeffs = [Integer(QQ(a)) if real else CDF(a) for a in coeffs]
 
     if quasimodular:
         sign = CDF(1)
@@ -296,6 +309,11 @@ def eisenstein_lfunction_info(level, weight, char_orbit_label, hecke_orbit, char
         zeta = psi
         zeros.append(dict(zeta.zeros_display(r'\tfrac12'), name=r'\zeta(s)'))
         zeros.append(dict(zeta.zeros_display(r'\tfrac32'), name=r'\zeta(s-1)'))
+        # 1 - N^(1-s) vanishes at s = 1 + 2 pi i m / log N; at m = 0 it cancels the pole of zeta(s)
+        t = [2 * m * math.pi / math.log(N) for m in range(1, NUM_ZEROS + 1)]
+        zeros.append({'shift': '1', 'name': r'1 - %d^{1-s}' % N,
+                      'negative': ', '.join('&minus;' + display_float(z, 8, 'round') for z in reversed(t)),
+                      'positive': ', '.join(display_float(z, 8, 'round') for z in t)})
     else:
         zeros.append(dict(psi.zeros_display(r'\tfrac12'), name=psi.lname('s')))
         zeros.append(dict(phi.zeros_display(_frac_tex(k - ZZ(1) / 2)), name=phi.lname('s-%d' % (k - 1))))

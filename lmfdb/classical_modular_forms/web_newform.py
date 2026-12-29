@@ -1,6 +1,7 @@
 # See templates/newform.html for how functions are called
 from collections import defaultdict
 import bisect
+import math
 import re
 import os
 import yaml
@@ -1496,22 +1497,58 @@ function switch_basis(btype) {
                 theta += 1
         return theta
 
+    @cached_method
+    def _eisenstein_satake_parts(self, m, p, i):
+        r"""
+        The real and imaginary parts of a Satake parameter of an Eisenstein series, with
+        numerical noise set to 0, and the number of digits to add to the absolute cutoff
+        of ``display_float`` so that it is relative to the absolute value.
+
+        The parameters `\varphi(p) p^{(k-1)/2}` and `\psi(p) p^{-(k-1)/2}` range from
+        about `10^{-90}` to `10^{90}`, so the absolute tolerances used for cusp forms,
+        whose parameters lie on the unit circle, would display small parameters as 0
+        and keep the rounding error of large ones.  The character values are roots of
+        unity of order at most a few thousand, so a part that is nonzero is at least
+        `10^{-4}` times the absolute value, far above the rounding error.
+        """
+        alpha = self._get_alpha(m, p, i)
+        x, y = float(alpha.real()), float(alpha.imag())
+        r = math.hypot(x, y)
+        tol = r * 1e-12
+        x = 0.0 if abs(x) < tol else x
+        y = 0.0 if abs(y) < tol else y
+        extra = 3 + max(0, math.ceil(-math.log10(r))) if r > 0 else 3
+        return x, y, extra
+
     def satake_re(self, m, p, i, prec=6):
         if not self.character_values[p]:
             # bad prime
             return ''
+        if not self.is_cuspidal:
+            x, y, extra = self._eisenstein_satake_parts(m, p, i)
+            return self._display_re(x, prec, extra_truncation_digits=extra) if x else ''
         return self._display_re(self._get_alpha(m, p, i).real(), prec)
 
     def satake_im(self, m, p, i, prec=6):
         if not self.character_values[p]:
             # bad prime
             return ''
+        if not self.is_cuspidal:
+            x, y, extra = self._eisenstein_satake_parts(m, p, i)
+            return self._display_im(abs(y), prec, extra_truncation_digits=extra) if y else ''
         return self._display_im(abs(self._get_alpha(m, p, i).imag()), prec)
 
     def satake_op(self, m, p, i, prec=6):
         if not self.character_values[p]:
             # bad prime
             return ''
+        if not self.is_cuspidal:
+            x, y, extra = self._eisenstein_satake_parts(m, p, i)
+            if not x and not y:
+                return r"0"
+            elif not y or (not x and y > 0):
+                return ""
+            return r"+" if y > 0 else r"&minus;"
         alpha = self._get_alpha(m, p, i)
         return self._display_op(alpha.real(), alpha.imag(), prec)
 

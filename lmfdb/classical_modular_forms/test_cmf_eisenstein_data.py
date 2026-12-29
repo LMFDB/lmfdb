@@ -304,6 +304,20 @@ class EisensteinTraceHashTest(LmfdbTest):
         page = self.tc.get('/ModularForm/GL2/Q/holomorphic/?jump=%%23%d' % h, follow_redirects=True).get_data(as_text=True)
         assert 'Results (1-50 of 168 matches)' in page
 
+    def test_trace_hash_refine(self):
+        """
+        The trace hash set by the jump box stays in the refine form, so that the next
+        page, sorting and refined searches keep it.
+        """
+        h = db.mf_newforms_eis.lookup('2.2.E.a.a', 'trace_hash')
+        page = self.tc.get('/ModularForm/GL2/Q/holomorphic/?trace_hash=%d&is_cuspidal=no' % h).get_data(as_text=True)
+        assert 'name="trace_hash"' in page and 'value="%d"' % h in page
+        page = self.tc.get('/ModularForm/GL2/Q/holomorphic/?trace_hash=%d&is_cuspidal=no&start=50' % h).get_data(as_text=True)
+        assert 'Results (51-100 of 168 matches)' in page
+        # not shown without it
+        page = self.tc.get('/ModularForm/GL2/Q/holomorphic/?is_cuspidal=no&level=13').get_data(as_text=True)
+        assert 'name="trace_hash"' not in page
+
 
 class EisensteinLargeParameterTest(LmfdbTest):
     r"""
@@ -341,6 +355,15 @@ class EisensteinLargeParameterTest(LmfdbTest):
         page = self.tc.get('/ModularForm/GL2/Q/holomorphic/?level=1000&weight=2&is_cuspidal=no&search_type=Traces&count=50',
                            follow_redirects=True).get_data(as_text=True)
         assert 'Results (40 matches)' in page
+
+    def test_small_and_large_satake_parameters(self):
+        r"""
+        The Satake parameters `p^{\pm(k-1)/2}` of `E_{40}` at `p = 97` are shown in
+        scientific notation, not as 0, and without rounding noise.
+        """
+        page = self.tc.get('/ModularForm/GL2/Q/holomorphic/1/40/E/a/a/?format=satake&n=97&prec=15').get_data(as_text=True)
+        assert '1.81113649487207e&minus;39' in page    # 97^(-39/2)
+        assert '5.52139500712029e38' in page           # 97^(39/2)
 
     @staticmethod
     def primitive(q):
@@ -682,3 +705,24 @@ class EisensteinLfunctionTest(LmfdbTest):
         data = self.tc.get('/ModularForm/GL2/Q/holomorphic/13/2/E/e/a/4/1/').get_data(as_text=True)
         assert '/Character/Dirichlet/13/4' in data
         assert L + '13/2/E/e/a/4/1/' in data
+
+    def test_real_coefficients(self):
+        """
+        With psi and phi real, the coefficients are integers, with no rounding residue
+        multiplied by d^(k-1): a_3 = 1 - 3^30 for 4.31.E.b.a.
+        """
+        data = self.tc.get('/L/ModularForm/GL2/Q/holomorphic/4/31/E/b/a/').get_data(as_text=True)
+        assert '&minus; 2.05e14&middot;3<sup>-s</sup>' in data
+        series = data[data.find("class='dirichletseries'"):]
+        series = series[:series.find('</table>')]
+        assert '<em>i</em>' not in series and 'i</span>' not in series
+
+    def test_quasimodular_zeros(self):
+        r"""
+        The zeros `s = 1 + 2\pi i m/\log 11` of the factor `1 - 11^{1-s}` of the L-function
+        of `E_2(z) - 11E_2(11z)`.
+        """
+        data = self.tc.get('/L/ModularForm/GL2/Q/holomorphic/11/2/E/a/a/').get_data(as_text=True)
+        assert r'1 - 11^{1-s}' in data
+        assert '2.6202918' in data and '5.2405836' in data
+        assert 'through the center' in data and 'neither of which' not in data

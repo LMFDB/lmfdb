@@ -99,8 +99,15 @@ are the root numbers of their L-functions.
 
 <h2>Zeros</h2>
 <p>
+{% if quasimodular %}
+The nontrivial zeros of \(L(s,f)\) are those of \(\zeta(s)\) and \(\zeta(s-1)\), on the lines
+\(\mathrm{Re}(s) = \tfrac12\) and \(\mathrm{Re}(s) = \tfrac32\), and the zeros
+\(s = 1 + 2\pi i m/\log {{ level }}\), \(m \neq 0\), of \(1 - {{ level }}^{1-s}\), on the line
+\(\mathrm{Re}(s) = {{ center }}\) through the center. Its zero at \(s = 1\) cancels the pole of \(\zeta(s)\).
+{% else %}
 The nontrivial zeros of \(L(s,f)\) are those of its two factors, which lie on two different lines,
 neither of which is the line \(\mathrm{Re}(s) = {{ center }}\) through the center.
+{% endif %}
 Imaginary parts of the first few zeros:
 </p>
 <table>
