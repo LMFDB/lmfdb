@@ -7,11 +7,31 @@ from sage.all import ZZ
 from sage.databases.cremona import cremona_letter_code
 from lmfdb.number_fields.web_number_field import nf_display_knowl, cyclolookup, rcyclolookup
 from lmfdb.utils import (
-    display_knowl, web_latex, coeff_to_power_series,
+    display_knowl,
     web_latex_factored_integer, prop_int_pretty)
 from flask import url_for
+from lmfdb.siegel_modular_forms.arthur import is_scalar_degree, weight_display
 
 import re
+
+# Two columns not yet in the database (see the description of the PR adding them):
+# smf_newforms.multiplicity, the multiplicity of the form in its space, and
+# smf_newspaces.dims_proved, False when the dimensions of the space are only
+# conjectural.  Until they exist every form has multiplicity 1 and every
+# dimension is proved, and the pages are as before.
+HAS_MULTIPLICITY = 'multiplicity' in db.smf_newforms.search_cols
+HAS_DIMS_PROVED = 'dims_proved' in db.smf_newspaces.search_cols
+
+
+def conjectural_mark():
+    return display_knowl('mf.siegel.conjectural_dimension', title=r'\(^*\)')
+
+
+def display_dim(dim, dims_proved=True):
+    """A dimension, marked when it is conjectural (NULL counts as proved)."""
+    if dim is None:
+        return ''
+    return r'\(%s\)' % dim + ('' if dims_proved is not False else conjectural_mark())
 
 NEWLABEL_RE = re.compile(r"^[0-9]+\.[A-Z]+\.[0-9]+(\.[0-9]+)+\.[a-z]+$")
 OLDLABEL_RE = re.compile(r"^([0-9]+)\.([0-9]+)\.([0-9]+)$")
@@ -33,7 +53,11 @@ FAMILY_DICT_STR = {
 }
 
 def aut_rep_type_sort_key(rep_type):
-    if rep_type == 'G':
+    if rep_type == 'I':
+        return -6
+    elif rep_type == 'M':
+        return -5
+    elif rep_type == 'G':
         return -4
     elif rep_type == 'Y':
         return -3
@@ -50,13 +74,18 @@ def aut_rep_type_sort_key(rep_type):
 def family_str_to_char(str):
     return FAMILY_DICT.get(str)
 
-def family_char_to_str(c):
+def family_char_to_str(c, degree=2, level=None):
+    """The family's name; for degree above 2 at level 1 the group itself, Sp(2n, Z),
+    since paramodular groups are defined in degree 2 only."""
+    if degree > 2 and level == 1:
+        return r'full level, \(\mathrm{Sp}(%d, \mathbb{Z})\)' % (2 * degree)
     return FAMILY_DICT_STR.get(c)
 
 def get_bread(**kwds):
-    # Should be called with either search=True or an initial segment of the links below
+    # Called with other=..., or with an initial segment of the keys below.
+    # The weight is a list [k, j] (shown as (k,j), and k.j in the url) or a string k.j.
     links = [('degree', 'Degree %s', 'smf.by_url_degree'),
-             ('family', 'Family %s', 'smf.by_url_family'),
+             ('family', 'Family %s', 'smf.by_url_family_label'),
              ('level', 'Level %s', 'smf.by_url_level'),
              ('weight', 'Weight %s', 'smf.by_url_full_space_label'),
              ('char_orbit_label', 'Character orbit %s', 'smf.by_url_space_label'),
@@ -71,10 +100,17 @@ def get_bread(**kwds):
             return bread + kwds['other']
     url_kwds = {}
     for key, display, link in links:
-        if key not in kwds:
+        if kwds.get(key) is None:
             return bread
-        url_kwds[key] = kwds[key]
-        bread.append((display % kwds[key], url_for(link, **url_kwds)))
+        value = kwds[key]
+        if key == 'weight':
+            ws = value.split('.') if isinstance(value, str) else [str(w) for w in value]
+            url_kwds[key] = '.'.join(ws)
+            # degree > 2: scalar weights k, stored as [k, 0]
+            value = ws[0] if is_scalar_degree(kwds.get('degree')) else '(%s)' % ','.join(ws)
+        else:
+            url_kwds[key] = value
+        bread.append((display % value, url_for(link, **url_kwds)))
     return bread
 def get_search_bread():
     return get_bread(other='Search results')
@@ -164,13 +200,17 @@ def ALdim_table(al_dims, al_dims_G, level, weight):
     return ("<table class='ntdata'><thead><tr>%s</tr></thead><tbody>%s</tbody></table>" %
             (''.join(header), ''.join(rows)))
 
-def common_latex(family, level, weight, conrey=None, S="S", t=0, typ="", symbolic_chi=False):
+def common_latex(family, level, weight, conrey=None, S="S", t=0, typ="", symbolic_chi=False, degree=2):
     FAMILY_DISP = {
         'K' : r"K",
         'P' : r"\Gamma",
         'S' : r"\Gamma_{t}"
         }
     family_disp = FAMILY_DISP[family]
+    if is_scalar_degree(degree) and level == 1:
+        # level 1 in degree n: Sp(2n, Z)
+        return r"{S}_{{{k}}}{typ}(\mathrm{{Sp}}({m}, \mathbb{{Z}}))".format(
+            S=S, k=weight, typ=r"^{\mathrm{%s}}" % typ if typ else "", m=2 * int(degree))
     # symbolic_chi is currently ignored: we always use a symbolic chi
     if conrey is None:
         char = ""
@@ -199,12 +239,14 @@ def convert_spacelabel_from_conrey(spacelabel_conrey):
         N.k.c --> N.k.i
     """
     N, k, chi = map(int, spacelabel_conrey.split('.'))
-    return db.smf_newspaces.lucky({'conrey_indexes': {'$contains': chi}, 'level': N, 'weight': k}, projection='label')
+    return db.smf_newspaces.lucky({'degree': 2, 'conrey_indexes': {'$contains': chi}, 'level': N, 'weight': k}, projection='label')
 
 
 def trace_expansion_generic(space, prec_max=10):
-    prec = min(len(space.traces)+1, prec_max)
-    return web_latex(coeff_to_power_series([0] + space.traces[:prec-1],prec=prec),enclose=True)
+    """The trace form of the space as a Dirichlet series sum Tr(a_n) n^(-s) (smf_newspaces.traces:
+    the traces of the coefficients of the spin L-functions of its newforms), as on newform pages."""
+    from lmfdb.siegel_modular_forms.web_newform import raw_typeset_lfunc   # web_newform imports this module
+    return raw_typeset_lfunc([[0]] + ['NULL' if x is None else [int(x)] for x in space.traces[:prec_max - 1]])   # index n: a_n (a_0 = 0); None: unknown
 
 
 class DimGrid():
@@ -227,7 +269,8 @@ class DimGrid():
             for X in ['M','S','E']:
                 grid[X] = {}
                 for typ in ['all','new','old']:
-                    grid[X][typ] = self._grid[X][typ] + other._grid[X][typ]
+                    a, b = self._grid[X][typ], other._grid[X][typ]
+                    grid[X][typ] = '?' if '?' in (a, b) else a + b
             return DimGrid(grid)
         else:
             raise TypeError
@@ -238,7 +281,8 @@ class DimGrid():
             for X in ['M','S','E']:
                 grid[X] = {}
                 for typ in ['all','new','old']:
-                    grid[X][typ] = other * self._grid[X][typ]
+                    a = self._grid[X][typ]
+                    grid[X][typ] = '?' if a == '?' else other * a
             return DimGrid(grid)
         else:
             raise TypeError
@@ -275,10 +319,81 @@ class DimGrid():
                'G' : 'cusp_G'
                }
         
-        grid = { subsp : { sub : data.get(prefix[sub] + col[subsp] + '_dim', '?')
+        # '?' for a dimension that is not known (NULL), as for one that is not stored
+        def dim(c):
+            d = data.get(c)
+            return '?' if d is None else d
+        grid = { subsp : { sub : dim(prefix[sub] + col[subsp] + '_dim')
                            for sub in prefix.keys()} for subsp in col.keys()}
        
         return DimGrid(grid)
+
+OLD_TYPES = ('G', 'P', 'Y')
+# the automorphic types of the forms of degree > 2 (Ikeda and Miyawaki lifts)
+HIGHER_DEGREE_TYPES = ('I', 'M')
+HIGHER_DEGREE_TYPE_NAMES = {'I': 'Ikeda lifts (I)', 'M': 'Miyawaki lifts (M)'}
+
+
+def higher_degree_types(degree):
+    """The automorphic types of the cusp forms of level 1 and degree n > 2 in the database: the
+    Ikeda lifts have even degree, so only Miyawaki lifts occur in odd degree; () in degree 2"""
+    if not is_scalar_degree(degree):
+        return ()
+    return HIGHER_DEGREE_TYPES if int(degree) % 2 == 0 else ('M',)
+
+
+def old_multiplicity(T, M, N):
+    """The number of copies of a newform of level M and automorphic type T in S_{k,j}(K(N)), M | N:
+    a product over the primes p | N/M with c = v_p(M), n = v_p(N).  General type (G, generic
+    local components): floor((n-c+2)^2/4), the dimension of the paramodular vectors of level p^n
+    in a generic representation of conductor p^c (Roberts-Schmidt).  Saito-Kurokawa lifts (P):
+    floor((n-c)/2)+1, the number of d with d^2 | N/M (the index-raising operators U_d on Jacobi
+    forms, Skoruppa-Zagier).  Yoshida lifts (Y) are not paramodular."""
+    m = 1
+    for p, n in ZZ(N).factor():
+        c = ZZ(M).valuation(p)
+        if n == c:
+            continue
+        if T == 'G':
+            m *= (n - c + 2)**2 // 4
+        elif T == 'P':
+            m *= (n - c) // 2 + 1
+        else:
+            return 0
+    return m
+
+
+def oldspace_terms(data):
+    """([(M, T, dim, mult)], status) for the old cuspidal subspace of a paramodular space with
+    trivial character: the newforms of type T of S_{k,j}(K(M)), M a proper divisor of N, of total
+    dimension dim, each occurring mult times.  status: 'ok'; 'none' (no old forms or not a
+    paramodular space); 'missing' (a space of lower level is not in the database, or the old
+    dimensions of this one are not all computed);
+    'mismatch' (the terms do not add up to the stored old dimensions)."""
+    N = data.get('level')
+    if data.get('family') != 'K' or data.get('char_orbit_index', 1) != 1:
+        return [], 'none'
+    if not data.get('old_cusp_dim') and not any(data.get('old_cusp_%s_dim' % T) for T in OLD_TYPES):
+        return [], 'none'
+    if data.get('old_cusp_dim') is None or any(data.get('old_cusp_%s_dim' % T) is None for T in OLD_TYPES):
+        return [], 'missing'      # the old dimensions are not all computed (567 spaces of non-squarefree level)
+    divs = [M for M in ZZ(N).divisors() if M != N]
+    cols = ['level'] + ['new_cusp_%s_dim' % T for T in OLD_TYPES]
+    rows = {r['level']: r for r in db.smf_newspaces.search(
+        {'degree': data.get('degree', 2), 'family': 'K', 'weight': data['weight'], 'char_orbit_index': 1, 'level': {'$in': divs}}, cols)}
+    if any(M not in rows or any(rows[M].get('new_cusp_%s_dim' % T) is None for T in OLD_TYPES) for M in divs):
+        return [], 'missing'
+    terms = []
+    for M in divs:
+        for T in OLD_TYPES:
+            dim = rows[M]['new_cusp_%s_dim' % T]
+            if dim:
+                terms.append((M, T, dim, old_multiplicity(T, M, N)))
+    for T in OLD_TYPES:
+        if sum(d * m for M, TT, d, m in terms if TT == T) != (data.get('old_cusp_%s_dim' % T) or 0):
+            return [], 'mismatch'
+    return terms, 'ok'
+
 
 class WebNewformSpace():
     def __init__(self, data):
@@ -289,29 +404,45 @@ class WebNewformSpace():
 #        self.has_projective_image_types = all(typ+'_dim' in data for typ in ('dihedral','a4','s4','a5'))
         # The following can be removed once we change the behavior of lucky to include Nones
         self.num_forms = data.get('num_forms')
+        # NULL for the spaces whose dimensions are not known (lucky leaves out the Nones)
+        self.cusp_dim = data.get('cusp_dim')
+        self.new_cusp_dim = data.get('new_cusp_dim')
+        self.dims_proved = data.get('dims_proved') is not False
 #        self.trace_bound = data.get('trace_bound')
         self.has_trace_form = (data.get('traces') is not None)
 #        self.char_conrey = self.conrey_indexes[0]
 #        self.char_conrey_str = r'\chi_{%s}(%s,\cdot)' % (self.level, self.char_conrey)
         self.newforms = list(db.smf_newforms.search({'space_label':self.label}, projection=2))
-        self.newforms = sorted(self.newforms, key=lambda f : (aut_rep_type_sort_key(f['aut_rep_type']), f['dim']))
-#        oldspaces = db.mf_subspaces.search({'label':self.label, 'sub_level':{'$ne':self.level}}, ['sub_level', 'sub_char_orbit_index', 'sub_conrey_indexes', 'sub_mult'])
-#        self.oldspaces = [(old['sub_level'], old['sub_char_orbit_index'], old['sub_conrey_indexes'][0], old['sub_mult']) for old in oldspaces]
+        # in label order: the labels already follow the order of the types, then (dim, traces)
+        self.newforms = sorted(self.newforms, key=lambda f : f['hecke_orbit'])
         self.dim_grid = DimGrid.from_db(data)
+        # the types of the cusp forms of degree > 2: Ikeda lifts only in even degree
+        self.higher_degree_types = higher_degree_types(self.degree)
+        if is_scalar_degree(self.degree):
+            # no columns for the dimensions of the types of degree > 2 (level 1: no old forms):
+            # the sums over the stored forms, if they fill the space
+            for T in self.higher_degree_types:
+                d = '?'
+                if self.num_forms is not None:
+                    d = sum(f['dim'] * (f.get('multiplicity') or 1) for f in self.newforms if f.get('aut_rep_type') == T)
+                self.dim_grid._grid['S_' + T] = {'new': d, 'old': 0 if self.level == 1 else '?', 'all': d if self.level == 1 else '?'}
 #        self.plot =  db.mf_newspace_portraits.lookup(self.label, projection = "portrait")
-        self.is_display_decomp = (self.cusp_dim > 0) or (getattr(self, 'total_dim', 0) > 0)
+        self.is_display_decomp = ((self.cusp_dim or 0) > 0) or ((data.get('total_dim') or 0) > 0)
+        self.oldspace_terms, self.oldspace_status = oldspace_terms(data)
 
         # Properties
         self.properties = [('Label',self.label)]
 #        if self.plot is not None and self.dim > 0:
 #            self.properties += [(None, '<img src="{0}" width="200" height="200"/>'.format(self.plot))]
-        self.family_str = family_char_to_str(self.family)
-        self.weight_str = '(' + str(self.weight)[1:-1]  + ')'
+        self.family_str = family_char_to_str(self.family, self.degree, self.level)
+        self.weight_str = weight_display(self.weight, self.degree)
         self.weight_parity = -1 if (self.weight[1] % 2) == 1 else 1
 
         ###  NOOO!  Ultimately look this up, so delete once done
         self.char_parity = 1
 
+        if is_scalar_degree(self.degree):
+            self.properties.append(('Degree', prop_int_pretty(self.degree)))
         self.properties +=[
             ('Level', prop_int_pretty(self.level)),
             ('Family', self.family_str),
@@ -319,8 +450,10 @@ class WebNewformSpace():
             ('Character orbit', '%s.%s' % (self.level, self.char_orbit_label)),
 #            ('Rep. character', '$%s$' % self.char_conrey_str),
             ('Character field',r'$\Q%s$' % ('' if self.char_degree==1 else r'(\zeta_{%s})' % self.char_order)),
-            ('Dimension', prop_int_pretty(self.cusp_dim)),
+            ('Dimension', ('?' if self.cusp_dim is None else prop_int_pretty(self.cusp_dim)) + ('' if self.dims_proved else conjectural_mark())),
         ]
+        if data.get('analytic_conductor') is not None:
+            self.properties.append(('Analytic conductor', '$%.3f$' % data['analytic_conductor']))
         if self.num_forms is not None:
             self.properties.append(('Newform subspaces', prop_int_pretty(self.num_forms)))
 #        self.properties.append(('Sturm bound', prop_int_pretty(self.sturm_bound)))
@@ -331,8 +464,8 @@ class WebNewformSpace():
             self.num_forms = None
 
         # Breadcrumbs
-#        self.bread = get_bread(level=self.level, weight=self.weight, char_orbit_label=self.char_orbit_label)
-        self.bread = get_bread(level=self.level, weight=self.weight)
+        self.bread = get_bread(degree=self.degree, family=self.family, level=self.level, weight=self.weight,
+                               char_orbit_label=self.char_orbit_label)
 
         # Downloads
         self.downloads = [
@@ -355,7 +488,10 @@ class WebNewformSpace():
 #            character_str = r"Character {level}.{orbit_label}".format(level=self.level, orbit_label=self.char_orbit_label)
             # character_str = r"Character \(\chi_{{{level}}}({conrey}, \cdot)\)".format(level=self.level, conrey=self.conrey_indexes[0])
 #            self.dim_str = r"\(%s\)"%(self.dim)
-        self.title = r"Space of Siegel modular forms of level %s and weight %s"%(self.level, tuple(self.weight))
+        if is_scalar_degree(self.degree):
+            self.title = r"Space of Siegel modular forms of degree %s, level %s and weight %s" % (self.degree, self.level, self.weight[0])
+        else:
+            self.title = r"Space of Siegel modular forms of level %s and weight %s"%(self.level, tuple(self.weight))
         # For now, we do not yet have spaces with character
 #        gamma1_link = '/ModularForm/GL2/Q/holomorphic/%d/%d.%d' % (self.level, self.weight[0], self.weight[1])
 #        self.friends = [('Newspace %d.%d.%d' % (self.level, self.weight[0], self.weight[1]), gamma1_link)]
@@ -390,54 +526,65 @@ class WebNewformSpace():
 
     def _vec(self):
         # return [self.level, self.weight, self.conrey_indexes[0]]
+        if is_scalar_degree(self.degree):
+            return [self.family, self.level, str(self.weight[0]), None]
         return [self.family, self.level, ",".join([str(w) for w in self.weight]), None]
 
+    def _common_latex(self, *args, **kwds):
+        return common_latex(*args, degree=self.degree, **kwds)
+
     def mf_latex(self):
-        return common_latex(*(self._vec() + ["M"]))
+        return self._common_latex(*(self._vec() + ["M"]))
 
     def eis_latex(self):
-        return common_latex(*(self._vec() + ["E"]))
+        return self._common_latex(*(self._vec() + ["E"]))
 
     def eis_new_latex(self):
-        return common_latex(*(self._vec() + ["E",0,"new"]))
+        return self._common_latex(*(self._vec() + ["E",0,"new"]))
 
     def eis_old_latex(self):
-        return common_latex(*(self._vec() + ["E",0,"old"]))
+        return self._common_latex(*(self._vec() + ["E",0,"old"]))
 
     def cusp_latex(self):
-        return common_latex(*(self._vec() + ["S"]))
+        return self._common_latex(*(self._vec() + ["S"]))
 
     def cusp_new_latex(self):
-        return common_latex(*(self._vec() + ["S",0,"new"]))
+        return self._common_latex(*(self._vec() + ["S",0,"new"]))
 
     def cusp_latex_symbolic(self):
-        return common_latex(*(self._vec() + ["S"]), symbolic_chi=True)
+        return self._common_latex(*(self._vec() + ["S"]), symbolic_chi=True)
 
     def cusp_old_latex(self):
-        return common_latex(*(self._vec() + ["S",0,"old"]))
+        return self._common_latex(*(self._vec() + ["S",0,"old"]))
 
     def cusp_old_latex_symbolic(self):
-        return common_latex(*(self._vec() + ["S",0,"old"]), symbolic_chi=True)
+        return self._common_latex(*(self._vec() + ["S",0,"old"]), symbolic_chi=True)
 
     def new_latex(self):
-        return common_latex(*(self._vec() + ["M",0,"new"]))
+        return self._common_latex(*(self._vec() + ["M",0,"new"]))
 
     def old_latex(self):
-        return common_latex(*(self._vec() + ["M",0,"old"]))
+        return self._common_latex(*(self._vec() + ["M",0,"old"]))
 
     def old_latex_symbolic(self):
-        return common_latex(*(self._vec() + ["M",0,"old"]), symbolic_chi=True)
+        return self._common_latex(*(self._vec() + ["M",0,"old"]), symbolic_chi=True)
 
     def subspace_latex(self, new=False):
         return common_latex(self.family, "M", self.weight, self.conrey_indexes[0], "S", 0, "new" if new else "", symbolic_chi=True)
 
     def oldspace_decomposition(self):
-        # Returns a latex string giving the decomposition of the old part.  These come from levels M dividing N, with the conductor of the character dividing M.
+        """The decomposition of the old cuspidal subspace as a latex/html string, or None (see
+        oldspace_terms)."""
+        terms = self.oldspace_terms
+        if not terms:
+            return None
         template = r"<a href={url}>\({old}\)</a>\(^{{\oplus {mult}}}\)"
-        return r"\(\oplus\)".join(template.format(old=common_latex(self.family, N, self.weight, conrey, typ="new"),
-                                                  url=url_for(".by_url_space_label",level=N,weight=self.weight,char_orbit_label=cremona_letter_code(i-1)),
-                                                  mult=mult)
-                                  for N, i, conrey, mult in self.oldspaces)
+        return r"\(\oplus\)".join(
+            template.format(old=common_latex(self.family, M, ",".join(str(w) for w in self.weight), typ="new") + r"_{\mathrm{%s}}" % T,
+                            url=url_for(".by_url_space_label", degree=self.degree, family=self.family, level=M,
+                                        weight=".".join(str(w) for w in self.weight), char_orbit_label="a"),
+                            mult=mult)
+            for M, T, dim, mult in terms)
 
     def ALdim_table(self):
         return ALdim_table(self.ALdims, self.ALdims_G, self.level, self.weight)
@@ -467,7 +614,7 @@ class WebGamma1Space():
         self.trace_bound = data.get('trace_bound')
         self.has_trace_form = (data.get('traces') is not None)
         # by default we sort on char_orbit_index
-        newspaces = list(db.smf_newspaces.search({'level':level, 'weight':weight, 'char_parity': self.weight_parity}))
+        newspaces = list(db.smf_newspaces.search({'degree': 2, 'level':level, 'weight':weight, 'char_parity': self.weight_parity}))
         oldspaces = db.mf_gamma1_subspaces.search({'level':level, 'sub_level':{'$ne':level}, 'weight':weight}, ['sub_level','sub_mult'])
         self.oldspaces = [(old['sub_level'],old['sub_mult']) for old in oldspaces]
         self.dim_grid = sum(DimGrid.from_db(space) for space in newspaces) if newspaces else DimGrid()
@@ -479,7 +626,7 @@ class WebGamma1Space():
         self.new_dim = sum(space['dim'] for space in newspaces)
         self.old_dim = sum((space['cusp_dim']-space['dim']) for space in newspaces)
         self.decomp = []
-        newforms = list(db.smf_newforms.search({'level':level, 'weight':weight}, ['label', 'space_label', 'dim', 'level', 'char_orbit_label', 'hecke_orbit', 'char_degree']))
+        newforms = list(db.smf_newforms.search({'degree': 2, 'level':level, 'weight':weight}, ['label', 'space_label', 'dim', 'level', 'char_orbit_label', 'hecke_orbit', 'char_degree']))
         self.has_uncomputed_char = False
         for space in newspaces:
             if space.get('num_forms') is None:

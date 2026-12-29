@@ -1,6 +1,10 @@
 {% extends "homepage.html" %}
 {% block content %}
 
+{% if info['arthur_note'] %}
+<p>{{ info['arthur_note']|safe }}</p>
+{% endif %}
+
 <h2> {{ KNOWL('st_group.invariants', 'Invariants') }} </h2>
 <table>
     <tr><td>{{ KNOWL('st_group.weight', 'Weight') }}:</td><td>${{info['weight']}}$</td></tr>

@@ -8,6 +8,14 @@
 <h2> {{KNOWL('mf.siegel.newspace',title='Newspace')}} parameters </h2>
 
 <table>
+  {% if newform.degree > 2 %}
+  <tr>
+    <td> {{ KNOWL('mf.siegel.degree', title='Degree') }}: </td>
+    <td> \( n \) </td>
+    <td>\(=\)</td>
+    <td>\( {{ newform.degree }} \)</td>
+  </tr>
+  {% endif %}
   <tr>
     <td> {{ KNOWL('mf.siegel.family', title='Family') }}: </td>
     <td>{{ newform.family_str }}</td>
@@ -20,7 +28,7 @@
   </tr>
   <tr>
     <td> {{ KNOWL('mf.siegel.weight_k_j', title='Weight') }}: </td>
-    <td> \( (k,j) \) </td>
+    <td> \( {% if newform.degree > 2 %}k{% else %}(k,j){% endif %} \) </td>
     <td>\(=\)</td>
     <td>\( {{ newform.weight_str }} \)</td>
   </tr>
@@ -82,6 +90,24 @@
     <td> {{ newform.ring_index_display() | safe }}</td>
   </tr>
   {% endif %}
+  {% if not newform.higher_degree %}
+  <tr>
+    <td> {{ KNOWL('mf.siegel.sato_tate_group', title='Sato-Tate group') }}: </td>
+    <td> {{ newform.sato_tate_display() | safe }}</td>
+  </tr>
+  {% endif %}
+  {% if newform.is_self_twist %}
+  <tr>
+    <td> {{ KNOWL('mf.siegel.self_twist', title='Self-twists') }}: </td>
+    <td> by {{ newform.self_twist_display() | safe }}</td>
+  </tr>
+  {% endif %}
+  {% if newform.twists is not none %}
+  <tr>
+    <td> {{ KNOWL('mf.siegel.twist_minimal', title='Twist minimal') }}: </td>
+    <td> {{ newform.twist_minimal_display() }}</td>
+  </tr>
+  {% endif %}
 </table>
 
 {% if newform.embedding_label %}
@@ -109,6 +135,14 @@
     <td>\(=\)</td>
     <td>{{ newform.char_conrey_link | safe}}</td>
   </tr>
+  {% if newform.cc_row %}
+  <tr>
+    <td>Values</td>
+    <td></td>
+    <td></td>
+    <td>{{ newform.cc_values_note | safe }}</td>
+  </tr>
+  {% endif %}
 {% if newform.embedding_label != newform.dual_label %}
   <tr>
     <td>{{ KNOWL('mf.siegel.dualform', 'Dual form') }}</td>
@@ -132,6 +166,9 @@
 
 {% block subcontent %}
 {% endblock %}
+
+{# the sections below are those of the newform orbit; an embedded newform shows its own (smf_embedded_newform.html) #}
+{% if not newform.embedding_label %}
 
 <script>
 function show_qexp(qstyle) {
@@ -227,7 +264,7 @@ function show_qexp(qstyle) {
     {{ newform.order_basis() | safe}}
   {% endif %}
 </div>
-{% else %}
+{% elif not newform.higher_degree %}
 <h2 id="qexp-anchor"> {{ KNOWL('lfunction.dirichlet_series',title='Dirichlet series')}}</h2>
 <p>The dimension is sufficiently large that we do not compute the $L$-series, but we have computed the trace of the $L$-series.</p>
 
@@ -254,15 +291,38 @@ function show_qexp(qstyle) {
 {{ newform.saito_kurokawa_factorization | safe }}
 {% endif %}
 
-{% if newform.has_exact_lfunc %}
+{% if newform.arthur_description %}
+<h2>{{ KNOWL('mf.siegel.arthur_parameter', title='Arthur parameter') }} and \(L\)-functions</h2>
+{# the normalization buttons of the L-function pages (lfunctions/templates/Lfunction.html) #}
+<script>
+  function show_normalization(normstyle) {
+    $('.analytic').hide();
+    $('.arithmetic').hide();
+    $('.'+normstyle).show();
+    $('button.analytic').show();
+    $('button.arithmetic').show();
+    var on = normstyle == 'analytic' ? 'analytic' : 'arithmetic';
+    var off = normstyle == 'analytic' ? 'arithmetic' : 'analytic';
+    $('button.'+on).css('background', '{{color.lf_an_button_bkg}}');
+    $('button.'+on).css('border', '2px solid {{color.lf_an_button_brd}}');
+    $('button.'+off).css('background', '{{color.lf_ar_button_bkg}}');
+    $('button.'+off).css('border', '1px solid {{color.lf_ar_button_brd}}');
+  }
+</script>
+<div>{{ KNOWL('lfunction.normalization', title='Normalization') }}: &nbsp; <button class='arithmetic active' onclick="show_normalization('arithmetic'); return false">arithmetic</button>
+  <button class='analytic inactive' onclick="show_normalization('analytic'); return false">analytic</button></div>
+{{ newform.arthur_description | safe }}
+{% endif %}
+
+{% if newform.has_hecke_table %}
 <h2>Hecke eigenvalues</h2>
 <div class="table-scroll-wrapper">
 <table class="ntdata complex-cols">
   <thead>
     <tr>
       <th class="sticky-head dark" style="min-width: 40px;">\( p \)</th>
-      {% for n in newform.primes %}
-      <th class="center dark{% if loop.index0 >= 10 %} evmore nodisplay{% endif %}" colspan="1">\( {{ newform.hecke_ev_header(n) }} \)</th>
+      {% for n in newform.range_evs %}
+      <th class="center dark{% if loop.index0 >= 10 %} evmore nodisplay{% endif %}" colspan="1">\( {{ newform.hecke_ev_header(newform.primes[n]) }} \)</th>
       {% endfor %}
     </tr>
   </thead>
@@ -292,21 +352,27 @@ function show_qexp(qstyle) {
   </tbody>
 </table>
 </div>
-{% if newform.primes | length > 10 %}
+{% if newform.higher_degree %}
+<p>The {{ KNOWL('mf.siegel.hecke_operator', title='Hecke operator') }} \(T(p)\) is normalized as \(p^{ {{ newform.degree }}k - {{ newform.degree * (newform.degree + 1) // 2 }} }\) times the sum over the cosets of \(\mathrm{Sp}({{ 2 * newform.degree }}, \mathbb{Z}) \operatorname{diag}(1_{ {{ newform.degree }} }, p 1_{ {{ newform.degree }} }) \mathrm{Sp}({{ 2 * newform.degree }}, \mathbb{Z})\), so that its eigenvalue \(\lambda_p\) is the coefficient \(a_p\) of the spin \(L\)-function, of motivic weight \({{ newform.motivic_weight }}\).{% if newform.degree == 4 %} (The eigenvalues of the old pages of degree 4 were \(p^{6}\) times these.){% endif %}</p>
+{% endif %}
+{% if newform.family == 'P' and newform.level > 1 %}
+<p>The table omits the primes \(p \mid {{ newform.level }}\): the eigenvalues of the {{ KNOWL('mf.siegel.hecke_operator', title='Hecke operators') }} at these primes are not in the database. The {{ KNOWL('lfunction.dirichlet_series', title='Dirichlet series') }} is the spin \(L\)-function of the automorphic representation, including its Euler factors at these primes.</p>
+{% endif %}
+{% if newform.range_evs | length > 10 %}
 <p>
-  <a class="evless" href="#" onclick="$('.evmore').show(); $('.evless').hide(); return false;">show the {{ newform.primes | length }} primes up to {{ newform.primes[-1] }}</a>
+  <a class="evless" href="#" onclick="$('.evmore').show(); $('.evless').hide(); return false;">show the {{ newform.range_evs | length }} primes up to {{ newform.primes[newform.range_evs[-1]] }}</a>
   <a class="evmore nodisplay" href="#" onclick="$('.evmore').hide(); $('.evless').show(); return false;">show the first 10 primes</a>
 </p>
 {% endif %}
 {% if newform.hecke_scale and 'lambda_p_square_0' in newform.hecke_types %}
-<p>In weight \(k = 2\), with the normalization of the {{ KNOWL('mf.siegel.hecke_operator', title='Hecke operators') }}, the eigenvalues of \(T_{p^2,0}\) and \(T_{p^2,1}\){% if 'lambda_p_square_2' in newform.hecke_scale %}, and of \(T_{p^2,2}\),{% endif %} are not integral, so the table gives those of \(p\,T_{p^2,0}\) and \(p\,T_{p^2,1}\){% if 'lambda_p_square_2' in newform.hecke_scale %}, and \(p^2\,T_{p^2,2}\){% endif %}. The eigenvalues of \(T_p\) and \(T_{p^2}\) are as stated.</p>
+<p>In weight \(k = 2\), with the normalization of the {{ KNOWL('mf.siegel.hecke_operator', title='Hecke operators') }}, the eigenvalues of {% for ht in ['lambda_p_square_0', 'lambda_p_square_1', 'lambda_p_square_2'] if ht in newform.hecke_scale %}{% if not loop.first %}{% if loop.last %} and {% else %}, {% endif %}{% endif %}\(T_{p^2,{{ ht[-1] }}}\){% endfor %} are not integral, so the table gives those of {% for ht in ['lambda_p_square_0', 'lambda_p_square_1', 'lambda_p_square_2'] if ht in newform.hecke_scale %}{% if not loop.first %}{% if loop.last %} and {% else %}, {% endif %}{% endif %}\({{ newform.hecke_scale[ht] }}\,T_{p^2,{{ ht[-1] }}}\){% endfor %}. The eigenvalues of \(T_p\) and \(T_{p^2}\) are as stated.</p>
 {% endif %}
 {% endif %}
 
 {% set embeddings = newform.display_embeddings() %}
 {% if embeddings %}
 <h2>{{ KNOWL('nf.embedding', title='Embeddings') }}</h2>
-<p>For each {{ KNOWL('nf.embedding', title='embedding') }} \( \iota \) of the {{ KNOWL('mf.siegel.coefficient_field', title='coefficient field') }} into \( \mathbb{C} \), the images of the eigenvalues \( \lambda_p \) of the {{ KNOWL('mf.siegel.hecke_operator', title='Hecke operators') }} \( T(p) \). They can also be shown normalized by \( p^{(2k+j-3)/2} \).{% if newform.aut_rep_type == 'G' %} For a form of general type, as this one, the normalized values have absolute value at most \( 4 \) at the primes not dividing the level (the Ramanujan bound).{% else %} The lifts and the Klingen&ndash;Eisenstein series do not satisfy the Ramanujan bound \( 4 \) on the normalized values.{% endif %}</p>
+<p>For each {{ KNOWL('nf.embedding', title='embedding') }} \( \iota \) of the {{ KNOWL('mf.siegel.coefficient_field', title='coefficient field') }} into \( \mathbb{C} \), the images of the eigenvalues \( \lambda_p \) of the {{ KNOWL('mf.siegel.hecke_operator', title='Hecke operators') }} \( T(p) \). {% set wnorm = '(2k+j-3)/2' if not newform.higher_degree else '%d/2' % newform.motivic_weight %}{% if newform._embeddings_normalized %} The Hecke field has degree above 20: the table gives the values normalized by \( p^{ {{ wnorm }} } \), to double precision (follow the label of an embedding for the details).{% else %} They can also be shown normalized by \( p^{ {{ wnorm }} } \).{% endif %}{% if newform.higher_degree %} The Ikeda and Miyawaki lifts are not tempered: the normalized values need not have absolute value at most \( {{ 2 ** newform.degree }} \), the degree of the spin \(L\)-function.{% elif newform.aut_rep_type == 'Y' %} A Yoshida lift satisfies the Ramanujan bound: the normalized values have absolute value at most \( 4 \) at the primes not dividing the level, since \( L_{\rm spin}(f, s) = L(g, s)\, L(h, s - k + 2) \) for classical newforms \( g \), \( h \) (Deligne).{% elif newform.ramanujan_proved %} For a form of general type and weight \( k \ge 3 \), as this one, the normalized values have absolute value at most \( 4 \) at the primes not dividing the level (the Ramanujan bound, a theorem of Weissauer).{% elif newform.aut_rep_type == 'G' %} For a form of general type the normalized values are expected to have absolute value at most \( 4 \) at the primes not dividing the level (the Ramanujan bound), but in weight \( k = 2 \) this is not proved in general.{% else %} The Saito&ndash;Kurokawa lifts and the Eisenstein series need not satisfy the Ramanujan bound \( 4 \) on the normalized values.{% endif %}{% if newform.family == 'P' and newform.level > 1 %} The primes \( p \mid {{ newform.level }} \), with no \( T(p) \) on \( \Gamma({{ newform.level }}) \), are omitted.{% endif %}</p>
 {{ embeddings | safe }}
 {% endif %}
 
@@ -317,8 +383,8 @@ function show_qexp(qstyle) {
 
 {% set charpolys = newform.display_siegel_hecke_charpolys() %}
 {% if charpolys %}
-<h2>{{ KNOWL('mf.siegel.heckecharpolys', title='Hecke characteristic polynomials') }}</h2>
-<p>The characteristic polynomial \( F_p(T) \) of the {{ KNOWL('mf.siegel.hecke_operator', title='Hecke operator') }} \( T(p) \) on the {{ KNOWL('mf.siegel.newform_subspace', title='newform subspace') }}.</p>
+<h2 id="heckecharpolys">{{ KNOWL('mf.siegel.heckecharpolys', title='Hecke characteristic polynomials') }}</h2>
+<p>The characteristic polynomial \( F_p(T) \) of the {{ KNOWL('mf.siegel.hecke_operator', title='Hecke operator') }} \( T(p) \) on the {{ KNOWL('mf.siegel.newform_subspace', title='newform subspace') }}.{% if newform.family == 'P' and newform.level > 1 %} There is no \( T(p) \) for \( p \mid {{ newform.level }} \) on \( \Gamma({{ newform.level }}) \), so the table omits these primes.{% endif %}</p>
 {{ charpolys | safe }}
 {% endif %}
 
@@ -361,10 +427,27 @@ function show_qexp(qstyle) {
 </table>
 {% endif %}
 
+{% if newform.twists is not none %}
+<h2>{{ KNOWL('mf.siegel.inner_twist', title='Inner twists') }}</h2>
+{% if newform.inner_twist_count == 1 %}
+<p>This newform has no nontrivial {{ KNOWL('mf.siegel.inner_twist', title='inner twists') }}.</p>
+{% else %}
+{% if newform.inner_twist_count is none or newform.inner_twist_count < 0 %}
+<p>The inner twists of this newform are not known: the table lists those confirmed.</p>
+{% endif %}
+{{ newform.display_inner_twists() | safe }}
+{% endif %}
+
+<h2>{{ KNOWL('mf.siegel.twist', title='Twists') }}</h2>
+{{ newform.display_twists() | safe }}
+{% endif %}
 
 {% if newform.has_fourier_coefficients %}
-<h2>Fourier coefficients</h2>
+<h2>{{ KNOWL('mf.siegel.fourier_coefficients', title='Fourier coefficients') }}</h2>
 <p>{{ newform.fourier_normalization() | safe }}</p>
+{% set fourier_condition = newform.fourier_normalization_condition() %}
+{% if fourier_condition %}<p>{{ fourier_condition | safe }}</p>{% endif %}
+{% if newform.fourier_vector_note %}<p>{{ newform.fourier_vector_note | safe }}</p>{% endif %}
 {{ newform.fourier_order_basis() | safe }}
 {% if newform.has_short_qexp %}
 <p>The {{ KNOWL('mf.siegel.q-expansion', title='Fourier expansion') }} is
@@ -480,6 +563,8 @@ Long coefficients are abbreviated with \( \cdots \); all of them are in the tabl
 {% endif %}
 {% endif %}
 </div>
+{% endif %}
+
 {% endif %}
 
 {% endblock %}
