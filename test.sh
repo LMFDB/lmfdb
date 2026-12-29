@@ -5,6 +5,8 @@
 
 # Note: to run the tests, sage must be in your path.  If necessary do
 # export PATH=$PATH:/path/to/sage
+# or set SAGE=/path/to/sage.  With Sage from conda-forge or pip, activate
+# its environment first; the script then uses that environment's python.
 # To run it, first install or upgrade "pytest", "pytest-cov" and
 # "pyflakes".  e.g. $ pip install --user -U pytest pytest-cov pyflakes
 # or $ sage -pip install --user -U pytest pytest-cov pyflakes
@@ -42,10 +44,22 @@ SAGE_COMMAND=$SAGE
 if [[ "$SAGE_COMMAND" == "" ]]; then
   SAGE_COMMAND=sage
 fi
-echo "Using Sage command $SAGE_COMMAND"
+
+# Sage installed from source provides "sage -python".  The sage command of
+# newer conda-forge and pip installs of Sage has no -python option; there the
+# environment's own python is Sage's Python, so fall back to it.
+if $SAGE_COMMAND -python -c '' >/dev/null 2>&1; then
+  PYTHON_COMMAND="$SAGE_COMMAND -python"
+elif python3 -c 'import sage.all' >/dev/null 2>&1; then
+  PYTHON_COMMAND=python3
+else
+  echo "Could not find Sage: neither '$SAGE_COMMAND -python' works nor can python3 import sage.all" >&2
+  exit 1
+fi
+echo "Using Python command $PYTHON_COMMAND"
 
 echo "Running pyflakes..."
-read PYFLAKES_ERRCNT < <(find . | grep "\.py$" | xargs $SAGE_COMMAND -python -m pyflakes 2>&1 | tee /dev/stderr | grep "py:" -c)
+read PYFLAKES_ERRCNT < <(find . | grep "\.py$" | xargs $PYTHON_COMMAND -m pyflakes 2>&1 | tee /dev/stderr | grep "py:" -c)
 if [[ $PYFLAKES_ERRCNT > 0 ]]; then
   echo "WARNING: pyflakes reported $PYFLAKES_ERRCNT error(s)"
 else
@@ -55,9 +69,9 @@ fi
 ARGS='-v -s'
 
 if [[ -n $WHAT ]]; then
-   eval "$SAGE_COMMAND -python -m pytest $ARGS $COVER $WHAT"
+   eval "$PYTHON_COMMAND -m pytest $ARGS $COVER $WHAT"
 else
-   eval "$SAGE_COMMAND -python -m pytest $ARGS $COVER lmfdb/"
+   eval "$PYTHON_COMMAND -m pytest $ARGS $COVER lmfdb/"
 fi
 
 if [[ $PYFLAKES_ERRCNT > 0 ]]; then
