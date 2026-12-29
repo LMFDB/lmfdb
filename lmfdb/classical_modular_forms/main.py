@@ -998,9 +998,10 @@ def newform_parse(info, query):
     parse_ints(info, query, 'analytic_rank')
     if info.get('trace_hash'):
         # set by the jump box, for a trace hash shared by several newforms
-        if not re.match(r'^\d+$', info['trace_hash'].strip()):
-            raise ValueError("Trace hash must be a nonnegative integer")
-        query['trace_hash'] = int(info['trace_hash'].strip())
+        h = info['trace_hash'].strip()
+        if not re.match(r'^\d+$', h) or int(h) >= 2**61:
+            raise ValueError("Trace hash must be an integer between 0 and 2^61")
+        query['trace_hash'] = int(h)
     parse_noop(info, query, 'atkin_lehner_string')
     parse_ints(info, query, 'fricke_eigenval')
     parse_bool(info, query, 'is_self_dual')
@@ -2027,7 +2028,7 @@ class CMFSearchArray(SearchArray):
             name='trace_hash',
             label='Trace hash',
             example='1527024024688602537')
-        self.refine_array[-1].append(trace_hash)
+        self.refine_array.append([trace_hash])
 
         self.space_array = [
             [level, weight, analytic_conductor, dim, num_newforms],

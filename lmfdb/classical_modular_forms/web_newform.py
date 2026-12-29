@@ -1517,7 +1517,7 @@ function switch_basis(btype) {
         tol = r * 1e-12
         x = 0.0 if abs(x) < tol else x
         y = 0.0 if abs(y) < tol else y
-        extra = 3 + max(0, math.ceil(-math.log10(r))) if r > 0 else 3
+        extra = 3 + max(0, math.ceil(-math.log10(r))) if 0 < r < math.inf else 3
         return x, y, extra
 
     def satake_re(self, m, p, i, prec=6):
@@ -1535,7 +1535,7 @@ function switch_basis(btype) {
             return ''
         if not self.is_cuspidal:
             x, y, extra = self._eisenstein_satake_parts(m, p, i)
-            return self._display_im(abs(y), prec, extra_truncation_digits=extra) if y else ''
+            return self._display_im(abs(y), prec, extra_truncation_digits=extra).replace('-', '&minus;') if y else ''
         return self._display_im(abs(self._get_alpha(m, p, i).imag()), prec)
 
     def satake_op(self, m, p, i, prec=6):

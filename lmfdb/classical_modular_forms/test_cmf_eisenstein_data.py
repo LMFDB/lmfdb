@@ -317,6 +317,9 @@ class EisensteinTraceHashTest(LmfdbTest):
         # not shown without it
         page = self.tc.get('/ModularForm/GL2/Q/holomorphic/?is_cuspidal=no&level=13').get_data(as_text=True)
         assert 'name="trace_hash"' not in page
+        # a hash too large for the database is a search error, not a server error
+        page = self.tc.get('/ModularForm/GL2/Q/holomorphic/?trace_hash=99999999999999999999&is_cuspidal=no').get_data(as_text=True)
+        assert 'Newform Search Input Error' in page
 
 
 class EisensteinLargeParameterTest(LmfdbTest):
@@ -364,6 +367,16 @@ class EisensteinLargeParameterTest(LmfdbTest):
         page = self.tc.get('/ModularForm/GL2/Q/holomorphic/1/40/E/a/a/?format=satake&n=97&prec=15').get_data(as_text=True)
         assert '1.81113649487207e&minus;39' in page    # 97^(-39/2)
         assert '5.52139500712029e38' in page           # 97^(39/2)
+
+    def test_small_complex_satake_parameters(self):
+        r"""
+        Small Satake parameters `\psi(p) p^{-(k-1)/2}` with `\psi(p)` not real show the
+        minus sign of the exponent the same way in the imaginary part as in the real part.
+        """
+        import re
+        page = self.tc.get('/ModularForm/GL2/Q/holomorphic/5/13/E/c/b/?format=satake&n=50').get_data(as_text=True)
+        assert '8.49986e&minus;6<em>i</em>' in page
+        assert not re.search(r'\de-\d', page)
 
     @staticmethod
     def primitive(q):
