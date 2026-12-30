@@ -491,8 +491,6 @@ def nf_knowl_guts(label):
     out += str(wnf.signature())
     out += '<br>Galois group: '+group_pretty_and_nTj(wnf.degree(),wnf.galois_t(), True)
     out += '<br>Class number: %s ' % str(wnf.class_number_latex())
-    if wnf.can_class_number():
-        out += wnf.short_grh_string()
     if wnf.is_galois():
         galstring = r'this field is Galois over $\Q$'
     else:
@@ -1168,8 +1166,6 @@ class WebNumberField:
             invs = 'trivial'
         else:
             invs = cg_list
-        if in_search_results:
-            invs += " " + self.short_grh_string()
         return invs
 
     def class_group_invariants_raw(self):
@@ -1185,8 +1181,6 @@ class WebNumberField:
             invs = 'trivial'
         else:
             invs = cg_list
-        if in_search_results:
-            invs += " " + self.short_grh_string()
         return invs
 
     def narrow_class_group_invariants_raw(self):
@@ -1244,16 +1238,6 @@ class WebNumberField:
 
     def is_null(self):
         return self._data is None
-
-    def used_grh(self):
-        if self.haskey('used_grh'):
-            return self._data['used_grh']
-        return False
-
-    def short_grh_string(self):
-        if self.used_grh():
-            return '<span style="font-size: x-small">(GRH)</span>'
-        return ''
 
     def frobs(self):
         return self._data['frobs']
