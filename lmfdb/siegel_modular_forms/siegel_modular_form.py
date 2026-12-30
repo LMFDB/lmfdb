@@ -2,6 +2,8 @@
 from collections import defaultdict
 import re
 import os
+from urllib.parse import urlencode
+from markupsafe import escape
 
 from flask import render_template, url_for, redirect, abort, request
 from sage.all import (
@@ -186,8 +188,24 @@ def empty_search_note(info, query):
                r"since \(-1_4\) acts on such a space by \(\chi(-1)(-1)^j = -1\).%s"
                % ("odd" if jpar == -1 else "even", "even" if cpar == 1 else "odd", stored))
 
+def default_type_note(info, query):
+    """On an empty first page of a search restricted to type G only by default, say so, with
+    the number of forms of the other types and a link to them."""
+    if info.get('number') != 0 or info.get('start', 0) != 0:
+        return
+    if str(request.args.get('aut_rep_type') or '').strip() or query.get('aut_rep_type') != AUT_TYPE_DEFAULT:
+        return
+    others = db.smf_newforms.count({key: val for key, val in query.items()
+                                    if key != 'aut_rep_type' and not key.startswith('__')})
+    if others:
+        # the same page (an index search or a URL such as .../2/K/61/) with every type
+        link = escape(request.path + '?' + urlencode(dict(request.args.items(), aut_rep_type=AUT_TYPE_ANY)))
+        flash_info('Only the newforms of general type (G) are shown by default: there are '
+                   '<a href="%s">%s newforms</a> of other types.' % (link, others))
+
 def empty_note_postprocess(res, info, query):
     empty_search_note(info, query)
+    default_type_note(info, query)
     return res
 
 def decomp_postprocess(res, info, query):
@@ -243,11 +261,11 @@ def display_decomp(level, weight, char_orbit_label, hecke_orbit_dims, new_cusp_d
             space_label = '.'.join(labels[0].split('.')[:-1])
         if space_label is not None:
             # the space as visible search fields, so that refining or paging keeps it
-            query = dict(space_search_fields(space_label), dim=dim, is_cuspidal='yes')
+            query = dict(space_search_fields(space_label), dim=dim, is_cuspidal='yes', aut_rep_type=AUT_TYPE_ANY)
             if HAS_MULTIPLICITY:
                 query['multiplicity'] = mult
         else:
-            query = {'weight': weight, 'char_label': '%s.%s' % (level, char_orbit_label), 'dim': dim}
+            query = {'weight': weight, 'char_label': '%s.%s' % (level, char_orbit_label), 'dim': dim, 'aut_rep_type': AUT_TYPE_ANY}
         terms.append(newform_search_link(short, title=title, **query))
     # the forms not in the database
     rest = (new_cusp_dim or 0) - sum(orbit[0] * orbit[1] for orbit in hecke_orbit_dims)
@@ -744,6 +762,8 @@ def by_url_full_space_label(degree, family, level, weight):
     info['family'] = family
     info['level'] = level
     info['weight'] = '(%s)' % ','.join(weight.split('.'))
+    # the URL of a space (the sum over its character orbits): all its forms, of every type
+    info.setdefault('aut_rep_type', AUT_TYPE_ANY)
     return newform_search(info)
 
 @smf_page.route("/<int:degree>/<family>/<int:level>/<weight>/<char_orbit_label>/")
@@ -1198,6 +1218,32 @@ def parse_discriminant(d, sign = 0):
         raise ValueError('%d != 0 or 1 mod 4' % d)
     return d
 
+# Newform searches show the forms of general type (G) unless another type, or AUT_TYPE_ANY,
+# is asked for: the default is filled into info, so that the search form shows it selected.
+# The links listing the forms of a space, or counting all of them, ask for AUT_TYPE_ANY.
+AUT_TYPE_DEFAULT = 'G'
+AUT_TYPE_ANY = 'any'
+
+def default_aut_type(info):
+    """G, unless the search lists the forms of one space (older links by space_label), or asks
+    only for forms of degree > 2 (lifts, of no general type)"""
+    if info.get('space_label'):
+        return AUT_TYPE_ANY
+    degree = str(info.get('degree', '2')).strip()
+    try:
+        degrees = [int(d) for d in re.split(r'[,\-]', degree) if d.strip()]
+    except ValueError:
+        return AUT_TYPE_DEFAULT
+    if degrees and min(degrees) > 2:
+        return AUT_TYPE_ANY
+    return AUT_TYPE_DEFAULT
+
+def parse_aut_type(info, query):
+    if not str(info.get('aut_rep_type') or '').strip():
+        info['aut_rep_type'] = default_aut_type(info)
+    if info['aut_rep_type'] != AUT_TYPE_ANY:
+        parse_noop(info, query, 'aut_rep_type')
+
 def newform_parse(info, query):
     if info.get('space_label'):
         if not NEWSPACE_RE.match(info['space_label']):
@@ -1220,7 +1266,7 @@ def newform_parse(info, query):
     parse_ints(info, query, 'hecke_ring_generator_nbound')
     parse_noop(info, query, 'projective_image', func=str.upper)
     parse_noop(info, query, 'projective_image_type')
-    parse_noop(info, query, 'aut_rep_type')
+    parse_aut_type(info, query)
     parse_sato_tate_group(info, query, 'sato_tate_group', name='Sato-Tate group')
     parse_ints(info, query, 'artin_degree', name="Artin degree")
     if info.get('space_label'):
@@ -1668,6 +1714,11 @@ def dimension_space_postprocess(res, info, query):
     return dim_dict
 
 def dimension_form_postprocess(res, info, query):
+    # The forms of every type are fetched (dimension_form_search drops the type from the query):
+    # the table 'S' counts those of the selected type (G by default), the table 'A' all of them,
+    # switched on the page as the tables of the classical dimension pages
+    sel = info.get('aut_rep_type')
+    sel = None if sel in (None, '', AUT_TYPE_ANY) else sel
     urlgen_info = dict(info)
     urlgen_info['count'] = 50
     # Remove entries that are unused for dimension tables
@@ -1675,20 +1726,25 @@ def dimension_form_postprocess(res, info, query):
     urlgen_info.pop('number', None)
     urlgen_info.pop('search_array', None)
 
-    def url_generator(g, F, N, k):
+    def url_generator(g, F, N, k, X='S'):
         info_copy = dict(urlgen_info)
         info_copy['search_type'] = 'List'
         info_copy['degree'] = str(g)
         info_copy['family'] = chr(F)
         info_copy['level'] = str(N)
         info_copy['weight'] = str(k)
+        if X == 'A':
+            info_copy['aut_rep_type'] = AUT_TYPE_ANY
         return url_for(".index", **info_copy)
 
     def pick_table(entry, X, typ):
-        # Only support one table
-        return entry
+        return entry[X]
 
-    dimension_common_postprocess(info, query, ['S'], ['new'], url_generator, pick_table)
+    def switch_text(X, typ):
+        return 'All newforms' if X == 'A' else 'Newforms of type (%s)' % sel
+
+    dimension_common_postprocess(info, query, ['S', 'A'] if sel else ['S'], ['new'], url_generator, pick_table,
+                                 switch_text if sel else None)
     # Determine which entries should have an "n/a"
     na_query = {}
     common_parse(info, na_query, na_check=True)
@@ -1700,7 +1756,7 @@ def dimension_form_postprocess(res, info, query):
         N = rec['level']
         k = tuple(rec['weight'])
         if (g,F,N,k) not in dim_dict:
-            dim_dict[g,F,N,k] = 0
+            dim_dict[g,F,N,k] = {'S': 0, 'A': 0}
         if rec.get('num_forms') is None:
             dim_dict[g,F,N,k] = False
     delete_false(dim_dict)
@@ -1710,7 +1766,10 @@ def dimension_form_postprocess(res, info, query):
         N = form['level']
         k = tuple(form['weight'])
         if (g,F,N,k) in dim_dict:
-            dim_dict[g,F,N,k] += form['dim'] * (form.get('multiplicity') or 1)
+            d = form['dim'] * (form.get('multiplicity') or 1)
+            dim_dict[g,F,N,k]['A'] += d
+            if sel is None or form.get('aut_rep_type') == sel:
+                dim_dict[g,F,N,k]['S'] += d
     return dim_dict
 
 @search_wrap(template="smf_dimension_search_results.html",
@@ -1718,7 +1777,7 @@ def dimension_form_postprocess(res, info, query):
              title='Dimension search results',
              err_title='Dimension search input error',
              per_page=None,
-             projection=['level', 'weight', 'dim', 'degree', 'family'] + (['multiplicity'] if HAS_MULTIPLICITY else []),
+             projection=['level', 'weight', 'dim', 'degree', 'family', 'aut_rep_type'] + (['multiplicity'] if HAS_MULTIPLICITY else []),
              postprocess=dimension_form_postprocess,
              bread=get_dim_bread,
              learnmore=learnmore_list)
@@ -1736,6 +1795,8 @@ def dimension_form_search(info, query):
     if 'level' not in info:
         info['level'] = '1-24'
     newform_parse(info, query)
+    # all the types: the postprocess counts the selected type and all of them, in two tables
+    query.pop('aut_rep_type', None)
     # We don't need to sort, since the dimensions are just getting added up
     query['__sort__'] = []
 
@@ -1940,6 +2001,8 @@ class SMF_stats(StatsDisplay):
         # the forms of degree 2, the degree of the searches the cells link to
         {'cols': ['level', 'dim'],
          'constraint': {'degree': 2},
+         # the counts are over all types: the links ask for them (the searches default to type G)
+         'url_extras': 'aut_rep_type=any&',
          'intro': ['Newforms of degree 2.'],
          'proportioner': proportioners.per_row_total,
          'totaler': totaler()}
@@ -2134,9 +2197,15 @@ class SMFSearchArray(SearchArray):
             name='aut_rep_type',
             knowl='mf.siegel.automorphic_type',
             label='Automorphic type',
-            options=[('', 'any type'), ('G', '(G)'), ('Y', '(Y)'),
+            options=[(AUT_TYPE_ANY, 'any type'), ('G', '(G)'), ('Y', '(Y)'),
                      ('P', '(P)'), ('Q', '(Q)'), ('B', '(B)'), ('F', '(F)'),
                      ('I', '(I)'), ('M', '(M)')],
+            # preselected on the browse page: the newform searches default to it (parse_aut_type)
+            example=AUT_TYPE_DEFAULT,
+            example_span='',
+            example_value=True,
+            # no example: an empty cell keeps the next box of the row in its column
+            example_col=True,
             )
 
         sato_tate_group = TextBox(
@@ -2254,10 +2323,12 @@ class SMFSearchArray(SearchArray):
             [char_order, char_primitive],
             [dim, coefficient_field],
             [coefficient_ring_index, hecke_ring_generator_nbound],
-            [results, Nk2],
             [aut_type, sato_tate_group],
             [analytic_conductor, analytic_rank]
-        ] + ([[self_twist, self_twist_discs], [inner_twist_count, is_twist_minimal]] if HAS_TWISTS else [])
+        ] + ([[self_twist, self_twist_discs], [inner_twist_count, is_twist_minimal]] if HAS_TWISTS else []) + [
+            [Nk2],
+            # the number of results last, as on the classical pages
+            [results]]
         self.refine_array = [
             [degree, family, level, weight],
             [level_primes, character, char_primitive, char_order, coefficient_field],
