@@ -389,6 +389,7 @@ class SpaceSearchArray(SearchArray):
     if has_nk2(SPACE_TABLE):
         sorts = sorts + [("nk2", "N(𝔫) ∏ kᵢ²", ["nk2", "field_label", "level_norm", "level_label", "weight", "char_orbit_letters"])]
     jump_example = "2.2.5.1-31.1-2.2-a-a"
+    jump_knowl = "mf.hilbert.labels"
     jump_egspan = "e.g. 2.2.5.1-31.1-2.2-a or 2.2.5.1-31.1-2.2-a-a"
 
     def __init__(self):
@@ -476,7 +477,7 @@ def parse_common(info, query):
 
 
 def cuspidal_box():
-    return SelectBox(name="is_cuspidal", label="Type", knowl="mf.hilbert.eisenstein",
+    return SelectBox(example_col=True, name="is_cuspidal", label="Type", knowl="mf.hilbert.eisenstein",
                      options=[("yes", "cusp forms"), ("no", "Eisenstein series"), ("any", "both")])
 
 
@@ -565,6 +566,7 @@ class NewformSearchArray(SearchArray):
     if has_nk2(FORM_TABLE):
         sorts = sorts + [("nk2", "N(𝔫) ∏ kᵢ²", ["nk2", "field_label", "level_norm", "level_label", "weight", "char_orbit_label", "orbit_index"])]
     jump_example = "2.2.5.1-31.1-2.2-a-a"
+    jump_knowl = "mf.hilbert.labels"
     # stored for every cusp form: the nulls are the Eisenstein series, which have none
     null_column_explanations = {"inner_twist_count": False,
                                 "is_twist_minimal": "twist minimality, not determined for some forms"}
@@ -582,16 +584,16 @@ class NewformSearchArray(SearchArray):
                       example="1", example_span="1 or 1-4")
         cfield = TextBox(name="coefficient_field", label="Coefficient field", knowl="mf.hilbert.coefficient_field",
                          example="Q", example_span="Q or 2.0.40.1")
-        galinv = YesNoBox(name="is_galois_invariant", label="Galois-invariant traces", knowl="mf.hilbert.galois_invariant")
-        fricke = SelectBox(name="fricke_sign", label="Fricke sign", knowl="mf.hilbert.fricke",
+        galinv = YesNoBox(example_col=True, name="is_galois_invariant", label="Galois-invariant traces", knowl="mf.hilbert.galois_invariant")
+        fricke = SelectBox(example_col=True, name="fricke_sign", label="Fricke sign", knowl="mf.hilbert.fricke",
                            options=[("", ""), ("1", "+1"), ("-1", "-1")])
-        cm = YesNoBox(name="is_cm", label="CM", knowl="mf.cm")
-        bc = YesNoBox(name="is_base_change", label="Base change", knowl="mf.hilbert.base_change_test")
+        cm = YesNoBox(example_col=True, name="is_cm", label="CM", knowl="mf.cm")
+        bc = YesNoBox(example_col=True, name="is_base_change", label="Base change", knowl="mf.hilbert.base_change_test")
         char = TextBox(name="char_orbit_label", label="Character", knowl="character.hecke",
                        example="2.2.5.1-20.1-b", example_span="a Hecke character orbit label, e.g. 2.2.5.1-20.1-b")
         al = TextBox(name="atkin_lehner", label="Atkin-Lehner signs", knowl="mf.hilbert.atkin_lehner",
                      example="4.1-,31.1+", example_span="4.1-,31.1+: prime labels followed by signs")
-        haslf = YesNoBox(name="has_lfunc", label="L-function", knowl="lfunction")
+        haslf = YesNoBox(example_col=True, name="has_lfunc", label="L-function", knowl="lfunction")
         rank = TextBox(name="analytic_rank", label="Analytic rank", knowl="lfunction.analytic_rank",
                        example="1", example_span="0 or 1-2")
         count = CountBox()
@@ -604,13 +606,13 @@ class NewformSearchArray(SearchArray):
             self.browse_array[6].append(nk2_box())
             self.refine_array[0].append(nk2_box())
         if has_inner_twists():
-            inner = YesNoBox(name="has_inner_twist", label="Inner twists", knowl="mf.hilbert.inner_twist")
+            inner = YesNoBox(example_col=True, name="has_inner_twist", label="Inner twists", knowl="mf.hilbert.inner_twist")
             ntw = TextBox(name="inner_twist_count", label="Inner twist count", knowl="mf.hilbert.inner_twist",
                           example="2", example_span="2 or 2-4; the trivial pair counts")
             self.browse_array.append([inner, ntw])
             self.refine_array[-1] += [inner, ntw]
         if has_twist_minimal():
-            tmin = YesNoBox(name="is_twist_minimal", label="Twist minimal", knowl="mf.hilbert.twist_minimal")
+            tmin = YesNoBox(example_col=True, name="is_twist_minimal", label="Twist minimal", knowl="mf.hilbert.twist_minimal")
             self.browse_array.append([tmin])
             self.refine_array[-1].append(tmin)
         self.browse_array.append([count])
