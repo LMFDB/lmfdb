@@ -128,8 +128,11 @@ function knowl_click_handler($el) {
   var $output_id = $(output_id);
 
   // slightly different behavior if we are inside a table, but
-  // not in a knowl inside a table.
-  var table_mode = $el.parent().is("td") || $el.parent().is("th");
+  // not in a knowl inside a table. TextBoxWithSelect labels sit in a
+  // flex wrapper that is a direct child of the cell, so recognize it too.
+  var $parent = $el.parent();
+  var table_mode = $parent.is("td") || $parent.is("th") ||
+    ($parent.hasClass("textbox-with-select") && $parent.parent().is("td, th"));
 
   // if we already have the content, toggle visibility
   if ($output_id.length > 0) {
@@ -149,8 +152,8 @@ function knowl_click_handler($el) {
     // behave a bit differently, if the knowl is inside a td or th in a table.
     // otherwise assume its sitting inside a <div> or <p>
     if(table_mode) {
-      // assume we are in a td or th tag, go 2 levels up
-      var td_tag = $el.parent();
+      // find the enclosing td or th and its table row
+      var td_tag = $el.closest("td, th");
       var tr_tag = td_tag.parent();
 
       // figure out max_width
