@@ -68,7 +68,10 @@ class CmfTest(LmfdbTest):
         data = self.tc.get(L + '1/6/E/a/a/').get_data(as_text=True)
         assert r'L(s,f) = \zeta(s)\, \zeta(s-5)' in data
         assert r'\varepsilon = -1' in data
-        assert 'zero of order 1' in data
+        assert 'Analytic rank' in data and r'<td>\(1\)</td>' in data
+        assert 'center \\(s = 3\\)' in data
+        # the explanations are in the knowl lfunction.eisenstein, not on the page
+        assert 'Fricke involution' not in data and 'trivial zero of a factor' not in data
         # E_2(z) - 11 E_2(11z) has an extra Euler factor at 11, and is its own dual
         data = self.tc.get(L + '11/2/E/a/a/').get_data(as_text=True)
         assert r'\left(1 - 11^{1-s}\right) \zeta(s)\, \zeta(s-1)' in data

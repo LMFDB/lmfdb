@@ -738,4 +738,4 @@ class EisensteinLfunctionTest(LmfdbTest):
         data = self.tc.get('/L/ModularForm/GL2/Q/holomorphic/11/2/E/a/a/').get_data(as_text=True)
         assert r'1 - 11^{1-s}' in data
         assert '2.6202918' in data and '5.2405836' in data
-        assert 'through the center' in data and 'neither of which' not in data
+        assert r'1 - 11^{1-s}\), on \(\mathrm{Re}(s) = 1\)' in data
