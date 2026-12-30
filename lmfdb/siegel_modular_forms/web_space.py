@@ -175,7 +175,8 @@ def ALdim_table(al_dims, al_dims_G, level, weight):
         sign = sum(b) % 2
         if num_primes > 1:
             row.append(r"<td class='right'>$%s$</td>"%sign_char(sign))
-        query = {'level':level, 'weight':weight, 'char_order':1, 'atkin_lehner_string':"".join(map(url_sign_char,b))}
+        # all the types (the newform searches default to type G)
+        query = {'level':level, 'weight':weight, 'char_order':1, 'atkin_lehner_string':"".join(map(url_sign_char,b)), 'aut_rep_type': 'any'}
         link = newform_search_link(r'\(%s\)'%dim, **query)
         row.append(r'<td>%s</td>'%(link))
         query_G = {'level':level, 'weight':weight, 'char_order':1, 'atkin_lehner_string':"".join(map(url_sign_char,b)), 'aut_rep_type' : 'G'}
@@ -190,10 +191,10 @@ def ALdim_table(al_dims, al_dims_G, level, weight):
         rows.append(tr + ''.join(row) + '</tr>')
     if num_primes > 1:
         plus_knowl = display_knowl('mf.siegel.plus_space',title='Plus space').replace('"',"'")
-        plus_link = newform_search_link(r'\(%s\)'%fricke[0], level=level, weight=weight, char_order=1, fricke_eigenval=1)
+        plus_link = newform_search_link(r'\(%s\)'%fricke[0], level=level, weight=weight, char_order=1, fricke_eigenval=1, aut_rep_type='any')
         plus_link_G = newform_search_link(r'\(%s\)'%fricke_G[0], level=level, weight=weight, char_order=1, fricke_eigenval=1, aut_rep_type='G')
         minus_knowl = display_knowl('mf.siegel.minus_space',title='Minus space').replace('"',"'")
-        minus_link = newform_search_link(r'\(%s\)'%fricke[1], level=level, weight=weight, char_order=1, fricke_eigenval=-1)
+        minus_link = newform_search_link(r'\(%s\)'%fricke[1], level=level, weight=weight, char_order=1, fricke_eigenval=-1, aut_rep_type='any')
         minus_link_G = newform_search_link(r'\(%s\)'%fricke_G[1], level=level, weight=weight, char_order=1, fricke_eigenval=-1, aut_rep_type='G')
         rows.append(r"<tr><td colspan='%s'>%s</td><td class='right'>\(+\)</td><td>%s</td><td>%s</td></tr>"%(num_primes, plus_knowl, plus_link, plus_link_G))
         rows.append(r"<tr><td colspan='%s'>%s</td><td class='right'>\(-\)</td><td>%s</td><td>%s</td></tr>"%(num_primes, minus_knowl, minus_link, minus_link_G))
