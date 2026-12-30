@@ -15,28 +15,38 @@ gp> K.sign
 [0, 4]
 gp> K.disc
 1257728
+gp> abs(K.disc)^(1/poldegree(K.pol))
+5.7869314938377107249608083540616376182
 gp> factor(abs(K.disc))[,1]~
 [2, 17]
 gp> K.zk
 [1, y^4 - y^3 - y^2 + 2*y - 1, y, y^7 - 2*y^6 + 4*y^4 - 3*y^3 - y^2 + 3*y - 1, -y^7 + 2*y^6 - 3*y^4 + 3*y^3 - 2*y + 1, -y^4 + 2*y^3 - 2*y + 2, -y^7 + 2*y^6 + y^5 - 5*y^4 + 3*y^3 + 2*y^2 - 3*y + 1, y^7 - y^6 - y^5 + 2*y^4 - y^2 + 1]
+gp> degrees(p) = [P.f | P <- idealprimedec(K, p)]
+(p)->[P.f|P<-idealprimedec(K,p)]
+gp> excess(p, F) = #select(f -> #select(d -> d == f, F) > ffnbirred(p, f), Set(F)) > 0
+(p,F)->#select(f->#select(d->d==f,F)>ffnbirred(p,f),Set(F))>0
+gp> select(p -> excess(p, degrees(p)), primes([2, poldegree(K.pol)-1]))
+[]
 gp> K.clgp
 [1, [], []]
 gp> bnfnarrow(K)
 [1, [], []]
-gp> K.fu
-[Mod(-y^7 + 2*y^6 + y^5 - 5*y^4 + 3*y^3 + 2*y^2 - 3*y + 1, y^8 - 2*y^7 + 4*y^5 - 4*y^4 + 3*y^2 - 2*y + 1), Mod(-y^5 + y^4 - y^2 + y - 1, y^8 - 2*y^7 + 4*y^5 - 4*y^4 + 3*y^2 - 2*y + 1), Mod(y^4 - y^3 - y^2 + 2*y - 1, y^8 - 2*y^7 + 4*y^5 - 4*y^4 + 3*y^2 - 2*y + 1)]
+gp> K.r1 + K.r2 - 1
+3
 gp> K.tu[2]
 Mod(y^7 - 2*y^6 + 3*y^4 - 3*y^3 + 2*y - 1, y^8 - 2*y^7 + 4*y^5 - 4*y^4 + 3*y^2 - 2*y + 1)
 gp> K.fu
 [Mod(-y^7 + 2*y^6 + y^5 - 5*y^4 + 3*y^3 + 2*y^2 - 3*y + 1, y^8 - 2*y^7 + 4*y^5 - 4*y^4 + 3*y^2 - 2*y + 1), Mod(-y^5 + y^4 - y^2 + y - 1, y^8 - 2*y^7 + 4*y^5 - 4*y^4 + 3*y^2 - 2*y + 1), Mod(y^4 - y^3 - y^2 + 2*y - 1, y^8 - 2*y^7 + 4*y^5 - 4*y^4 + 3*y^2 - 2*y + 1)]
 gp> K.reg
 0.61888661706726131515811940053067051840
+gp> K.r1 - valuation(bnfnarrow(K)[1] / K.no, 2)
+0
 gp> K = bnfinit(x^8 - 2*x^7 + 4*x^5 - 4*x^4 + 3*x^2 - 2*x + 1, 1);
 gp> [polcoeff (lfunrootres (lfuncreate (K))[1][1][2], -1), 2^K.r1 * (2*Pi)^K.r2 * K.reg * K.no / (K.tu[1] * sqrt (abs (K.disc)))]
 [0.21501918376579112565596207165050121225, 0.21501918376579112565596207165050121225]
 gp> L = nfsubfields(K); L[2..length(L)]
 [[x^2 + 1, -x^7 + 2*x^6 - 3*x^4 + 3*x^3 - 2*x + 1], [x^4 - 2*x^3 + x^2 + 1, -x^7 + 2*x^6 - 4*x^4 + 3*x^3 + x^2 - 2*x + 1], [x^8 - 2*x^7 + 4*x^5 - 4*x^4 + 3*x^2 - 2*x + 1, x]]
-gp> if(poldegree(K.pol) > 11, "polgalois only supports degree <= 11", iferr(polgalois(K.pol), E, "polgalois in degrees 8 to 11 requires the optional galdata package", errname(E) == "e_FILE" || errname(E) == "e_PACKAGE"))
+gp> polgalois(K.pol)  \\ requires the optional galdata package
 [32, -1, 17, "[4^2]2"]
 gp> p = 7; pfac = idealprimedec(K, p); vector(length(pfac), j, [pfac[j][3], pfac[j][4]])
 [[1, 8]]

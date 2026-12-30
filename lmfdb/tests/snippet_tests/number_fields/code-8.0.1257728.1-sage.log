@@ -10,6 +10,8 @@ sage: K.signature()
 (0, 4)
 sage: K.disc()
 1257728
+sage: (K.disc().abs())^(1./K.degree())
+5.78693149383771
 sage: K.disc().support()
 [2, 17]
 sage: K.automorphisms()
@@ -23,6 +25,10 @@ sage: K.automorphisms()
    Defn: a |--> a^7 - a^6 - a^5 + 2*a^4 - a^2 + 1]
 sage: K.integral_basis()
 [1, a, a^2, a^3, a^4, a^5, a^6, a^7]
+sage: res_degrees = lambda p: [P.residue_class_degree() for P in K.primes_above(p)]
+sage: has_excess = lambda p, F: any(F.count(f) > pari.ffnbirred(p, f) for f in set(F))
+sage: [p for p in prime_range(K.degree()) if has_excess(p, res_degrees(p))]
+[]
 sage: K.class_group().invariants()
 ()
 sage: K.narrow_class_group().invariants()
@@ -38,6 +44,9 @@ sage: UK.fundamental_units()
  a^4 - a^3 - a^2 + 2*a - 1]
 sage: K.regulator()
 0.618886617067261
+sage: hplus = K.narrow_class_group().order()
+sage: K.signature()[0] - ZZ(hplus // K.class_number()).valuation(2)
+0
 sage: x = polygen(QQ);  K.<a> = NumberField(x^8 - 2*x^7 + 4*x^5 - 4*x^4 + 3*x^2 - 2*x + 1)
 sage: DK = K.disc(); r1,r2 = K.signature(); RK = K.regulator();  RR = RK.parent()
 sage: hK = K.class_number(); wK = K.unit_group().torsion_generator().order();
