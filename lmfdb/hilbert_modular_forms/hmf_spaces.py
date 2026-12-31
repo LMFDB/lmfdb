@@ -417,6 +417,7 @@ class SpaceSearchArray(SearchArray):
 FIELD_RE = re.compile(r"^\d+\.\d+\.\d+\.\d+$")
 LEVEL_RE = re.compile(r"^(\d+\.\d+\.\d+\.\d+)-(\d+\.\d+)$")
 OLD_LABEL_RE = re.compile(r"^\d+\.\d+\.\d+\.\d+-\d+\.\d+-[a-z]+$")
+WEIGHT_RE = re.compile(r"^(\d+\.\d+\.\d+\.\d+)-(\d+\.\d+)-(\d+(?:\.\d+)*)$")
 
 
 def space_jump(info):
@@ -429,6 +430,9 @@ def space_jump(info):
     m = LEVEL_RE.match(label)
     if m:
         return redirect(url_for("hmf.hmf_level", field=m.group(1), level=m.group(2)))
+    m = WEIGHT_RE.match(label)
+    if m:
+        return redirect(url_for("hmf.hmf_weight", field=m.group(1), level=m.group(2), weight=m.group(3)))
     if OLD_LABEL_RE.match(label):
         return redirect(url_old_hmf(label))
     flash_error("%s is not a valid field, level, space or newform label", label)
@@ -927,7 +931,7 @@ def hmf_field(field):
     """A field: its levels against its weights, with dimensions, like the CMF dimension tables."""
     if not re.match(r"^\d+\.\d+\.\d+\.\d+$", field):
         # a label in place of the field, as in /ModularForm/GL2/Q/holomorphic/11.2.a.a
-        if SPACE_RE.match(field) or LEVEL_RE.match(field) or OLD_LABEL_RE.match(field):
+        if SPACE_RE.match(field) or LEVEL_RE.match(field) or WEIGHT_RE.match(field) or OLD_LABEL_RE.match(field):
             return space_jump({"jump": field})
         abort(404)
     typ = request.args.get("type", "new")
@@ -997,6 +1001,7 @@ def hmf_level(field, level):
     for s in spaces:
         s["url"] = url_space(s["label"])
         s["char_url"] = url_char_orbit(s["char_orbit_label"])
+        s["weight_url"] = url_weight(field, level, s["weight"])
     info = {"spaces": [s for s in spaces if s.get("is_cuspidal", True)],
             "eis_spaces": [s for s in spaces if not s.get("is_cuspidal", True)], "field": field_knowl(field), "level": level_tex(field, level),
             "level_label": level}
@@ -1006,6 +1011,94 @@ def hmf_level(field, level):
                                        ("Level norm", str(spaces[0]["level_norm"]))],
                            bread=bread_field(field, [
                                         (level, " ")]),
+                           learnmore=learnmore_list())
+
+
+def url_weight(field, level, weight):
+    """The page of all the spaces of a level and weight, as for M_k(Gamma1(N)) in the classical case."""
+    return url_for("hmf.hmf_weight", field=field, level=level, weight=".".join(map(str, weight)))
+
+
+def old_gamma1_decomposition(field, level, weight):
+    """The old subspace of the cusp forms of level N and weight k, summed over the characters, as the sum
+    over the proper divisors M of N of the new subspaces at M, each with multiplicity the number of divisors
+    of N/M: a list of (M label, new dim at M, multiplicity), sorted by norm, for the M with new dim > 0."""
+    K = nf_from_label(field)
+    N = ideal_from_label(K, level)
+    divs = {ideal_label(M): M for M in ideal_divisors(N) if M != N}
+    dims = {}
+    for r in db[SPACE_TABLE].search({"field_label": field, "level_label": {"$in": list(divs)}, "weight": list(weight),
+                                     "is_cuspidal": True, "new_dim": {"$gt": 0}}, ["level_label", "new_dim"]):
+        dims[r["level_label"]] = dims.get(r["level_label"], 0) + r["new_dim"]
+    out = [(lab, d, len(ideal_divisors(N / divs[lab])), divs[lab].norm()) for lab, d in dims.items()]
+    out.sort(key=lambda t: (t[3], [int(x) for x in t[0].split(".")]))
+    return [t[:3] for t in out]
+
+
+@hmf_page.route("/<field>/<level>/<weight>/")
+def hmf_weight(field, level, weight):
+    """All the spaces of a level and weight, summed over the characters: the counterpart of the
+    classical page of M_k(Gamma1(N)), such as /ModularForm/GL2/Q/holomorphic/31/2/."""
+    if (not FIELD_RE.match(field) or not re.match(r"^\d+\.\d+$", level)
+            or not re.match(r"^\d+(\.\d+)*$", weight)):
+        abort(404)
+    wt = [int(x) for x in weight.split(".")]
+    spaces = list(db[SPACE_TABLE].search({"field_label": field, "level_label": level, "weight": wt},
+                                         sort=["char_orbit_letters"]))
+    if not spaces:
+        abort(404, "No spaces of level %s and weight %s over %s in the database" % (level, weight, field))
+    cusp = [S for S in spaces if S.get("is_cuspidal", True)]
+    eis = [S for S in spaces if not S.get("is_cuspidal", True)]
+    forms = {}
+    for f in db[FORM_TABLE].search({"space_label": {"$in": [S["label"] for S in cusp if S["new_dim"]]}},
+                                   ["label", "space_label", "dim"], sort=["orbit_index"]):
+        forms.setdefault(f["space_label"], []).append((f["label"], url_space(f["label"]), f["dim"]))
+    degrees = {o["label"]: o["degree"] for o in db[ORBIT_TABLE].search(
+        {"label": {"$in": [S["char_orbit_label"] for S in cusp]}}, ["label", "degree"])}
+    rows = []
+    for S in cusp:
+        rows.append({"label": S["label"], "url": url_space(S["label"]), "char": S["char_orbit_label"],
+                     "char_url": url_char_orbit(S["char_orbit_label"]), "order": S["char_order"],
+                     "degree": degrees.get(S["char_orbit_label"]), "new_dim": S["new_dim"],
+                     "computed": S["forms_computed"], "forms": forms.get(S["label"], [])})
+
+    def total(L, key):
+        return sum(S[key] or 0 for S in L)
+    dims = {"cusp": (total(cusp, "cusp_dim"), total(cusp, "new_dim"), total(cusp, "old_dim")),
+            "eis": (total(eis, "eis_dim"), total(eis, "new_dim"), total(eis, "old_dim")) if eis else None}
+    if eis:
+        dims["all"] = tuple(a + b for a, b in zip(dims["cusp"], dims["eis"]))
+    # the trace form: the sum of the traces of the spaces, when every nonzero new space has them
+    newsp = [S for S in cusp if S["new_dim"]]
+    primes, traces = [], []
+    if newsp and all(S.get("traces") and S["hecke_primes"] == newsp[0]["hecke_primes"] for S in newsp):
+        primes = newsp[0]["hecke_primes"][:NSHOW]
+        traces = [sum(S["traces"][i] for S in newsp) for i in range(len(primes))]
+    old = old_gamma1_decomposition(field, level, wt) if dims["cusp"][2] else []
+    computed = all(S["forms_computed"] for S in newsp)
+    info = {"field": field_knowl(field), "level": level_tex(field, level), "level_label": level,
+            "level_norm": spaces[0]["level_norm"], "weight": weight_tex(wt), "dims": dims, "rows": rows,
+            "nonzero": len(newsp), "num_forms": sum(len(r["forms"]) for r in rows) if computed else None,
+            "num_chars": len(cusp), "primes": primes, "traces": traces,
+            "old": [(lab, url_weight(field, lab, wt), d, m) for lab, d, m in old],
+            "old_complete": sum(d * m for _, d, m in old) == dims["cusp"][2]}
+    label = "%s-%s-%s" % (field, level, weight)
+    properties = [("Label", label), ("Field", field_pretty(field)), ("Level", level),
+                  ("Level norm", str(spaces[0]["level_norm"])), ("Weight", weight_tex(wt)),
+                  ("Character orbits", str(len(cusp))), ("Nonzero newspaces", str(len(newsp))),
+                  ("Cusp dimension", str(dims["cusp"][0])), ("New dimension", str(dims["cusp"][1]))]
+    if info["num_forms"] is not None:
+        properties.append(("Newform orbits", str(info["num_forms"])))
+    friends = [("All spaces of level %s" % level, url_for("hmf.hmf_level", field=field, level=level)),
+               ("Hilbert modular forms over %s" % field, url_for("hmf.hmf_field", field=field)),
+               ("Ray class group %s-%s" % (field, level),
+                url_for("characters.hecke_group", field=field, modulus=level))]
+    return render_template("hmf_weight_page.html", info=info,
+                           title="Hilbert modular forms of level %s and weight (%s) over %s"
+                           % (level, ", ".join(map(str, wt)), field),
+                           properties=properties, friends=friends,
+                           bread=bread_field(field, [(level, url_for("hmf.hmf_level", field=field, level=level)),
+                                                     (weight, " ")]),
                            learnmore=learnmore_list())
 
 
@@ -1081,6 +1174,7 @@ def hmf_space(field, level, weight, char):
     properties += conductor_props(info)
     other = "%s-%s-%s-%s" % (field, level, weight, char[2:] if eis else "E-" + char)
     friends = [("Character %s" % S["char_orbit_label"], url_char_orbit(S["char_orbit_label"])),
+               ("All spaces of level %s and weight %s" % (level, weight), url_weight(field, level, S["weight"])),
                ("All spaces of level %s" % level, url_for("hmf.hmf_level", field=field, level=level))]
     if db[SPACE_TABLE].exists({"label": other}):
         friends.append(("%s %s" % ("Cusp forms" if eis else "Eisenstein series", other), url_space(other)))
@@ -1088,7 +1182,7 @@ def hmf_space(field, level, weight, char):
                            properties=properties, friends=friends,
                            bread=bread_field(field, [
                                         (level, url_for("hmf.hmf_level", field=field, level=level)),
-                                        (weight, " "), (char, " ")]),
+                                        (weight, url_weight(field, level, S["weight"])), (char, " ")]),
                            learnmore=learnmore_list())
 
 

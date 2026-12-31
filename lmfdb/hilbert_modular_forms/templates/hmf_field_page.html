@@ -48,7 +48,7 @@ Each entry links to the spaces of that level.
       <td class="center">
         {% if (l, w) in info.cells %}
           {% set d = info.cells[(l, w)] %}
-          {% if d %}<a href="{{ url }}">{{ d }}</a>{% else %}<span style="color:gray">0</span>{% endif %}
+          {% if d %}<a href="{{ url_for('.hmf_weight', field=info.field, level=l, weight=w|join('.')) }}">{{ d }}</a>{% else %}<span style="color:gray">0</span>{% endif %}
         {% else %}<small style="color:gray">n/a</small>{% endif %}
       </td>
       {% endfor %}

@@ -305,3 +305,12 @@
     A finite-order {{ KNOWL('character.hecke', 'Hecke character') }} $\chi$ of {{ KNOWL('character.hecke.order', 'order') }} $d$ is determined by its values at the generators of its {{ KNOWL('character.hecke.ray_class_group', 'ray class group') }}, and its value at any prime $\mathfrak{p}$ not dividing the modulus is a power of $\zeta_d = e^{2\pi i/d}$.  The pages give the values at the generators and at the first primes in {{ KNOWL('nf.ideal_labels', 'label order') }}; at a prime dividing the modulus the character is not defined.
 
     The complex conjugate $\overline{\chi} = \chi^{-1}$ has the conjugate values, and lies in the same {{ KNOWL('character.hecke.galois_orbit', 'Galois orbit') }} as $\chi$.
+
+- id: mf.hilbert.gamma1
+  title: Hilbert modular forms of a level and weight, over all characters
+  content: |
+    Let $F$ be a {{ KNOWL('nf.totally_real', 'totally real') }} field, $\mathfrak{N}$ a nonzero ideal of $\Z_F$ and $k$ a {{ KNOWL('mf.hilbert.weight_vector', 'weight') }}.  The space
+    $$M_k(\mathfrak{N}) = \bigoplus_\chi M_k(\mathfrak{N}, \chi)$$
+    is the direct sum of the {{ KNOWL('mf.hilbert.newspace', 'spaces of Hilbert modular forms') }} of level $\mathfrak{N}$, weight $k$ and character $\chi$, over the {{ KNOWL('character.hecke', 'Hecke characters') }} $\chi$ of {{ KNOWL('character.hecke.modulus', 'modulus') }} $\mathfrak{N}\infty$ with {{ KNOWL('character.hecke.signature', 'sign') }} $(-1)^{k_v}$ at each real place $v$; for the other characters the space is zero.  It is the counterpart of the space $M_k(\Gamma_1(N))$ of {{ KNOWL('cmf', 'classical modular forms') }}.  The spaces $S_k(\mathfrak{N})$ and $E_k(\mathfrak{N})$ of cusp forms and Eisenstein series, and their new and old subspaces, are the sums of the corresponding subspaces.
+
+    The LMFDB stores one space for each {{ KNOWL('character.hecke.galois_orbit', 'Galois orbit') }} of characters, of dimension the sum over the characters of the orbit, so the dimensions of $M_k(\mathfrak{N})$ are the sums over the stored spaces.  The label of $M_k(\mathfrak{N})$ is the label of a space without its character orbit letters, as in 2.2.5.1-31.1-2.2.

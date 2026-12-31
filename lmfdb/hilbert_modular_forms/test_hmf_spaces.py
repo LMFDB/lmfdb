@@ -73,9 +73,25 @@ class HMFSpacesTest(LmfdbTest):
             assert r.status_code == 302 and r.headers["Location"].endswith(target), label
         assert 'name="jump"' in self.text(BASE)
 
+    def test_weight_page(self):
+        # all the spaces of a level and weight, as the classical page of M_k(Gamma1(N))
+        t = self.text(BASE + "2.2.5.1/124.1/2.2/")
+        for s in ["2.2.5.1-124.1-2.2-a-a", "2.2.5.1-124.1-2.2-c-a", "Trace form", "Nonzero newspaces"]:
+            assert s in t
+        # dimensions: cusp forms 9 = 7 new + 2 old; the old part is the newform of level 31.1, twice
+        assert r'<td>Cusp forms</td><td class="center">\(9\)</td><td class="center">\(7\)</td><td class="center">\(2\)</td>' in t
+        assert 'href="%s2.2.5.1/31.1/2.2/"' % BASE in t and r"^{\oplus 2}" in t
+        assert "does not account" not in t
+        # links to it from the space, level and field pages
+        assert 'href="%s2.2.5.1/124.1/2.2/"' % BASE in self.text(BASE + "2.2.5.1/124.1/2.2/a/")
+        assert 'href="%s2.2.5.1/124.1/2.2/"' % BASE in self.text(BASE + "2.2.5.1/124.1/")
+        assert 'href="%s2.2.5.1/124.1/2.2/"' % BASE in self.text(BASE + "2.2.5.1/")
+        assert self.tc.get(BASE + "2.2.5.1/124.1/9.9/").status_code == 404
+
     def test_label_urls(self):
         # a label in place of the path, as for classical modular forms
         for label, target in [("2.2.5.1-31.1", BASE + "2.2.5.1/31.1/"),
+                              ("2.2.5.1-31.1-2.2", BASE + "2.2.5.1/31.1/2.2/"),
                               ("2.2.5.1-31.1-2.2-a", BASE + "2.2.5.1/31.1/2.2/a/"),
                               ("2.2.5.1-31.1-2.2-a-a", BASE + "2.2.5.1/31.1/2.2/a/a/")]:
             r = self.tc.get(BASE + label + "/")

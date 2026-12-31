@@ -1,0 +1,66 @@
+{% extends 'homepage.html' %}
+
+{% block content %}
+
+<h2> Defining parameters </h2>
+<table>
+  <tr><td>{{ KNOWL('nf', 'Field') }}:</td><td>{{ info.field | safe }}</td></tr>
+  <tr><td>{{ KNOWL('mf.hilbert.level_norm', 'Level') }}:</td><td>\(\mathfrak{N} = \) {{ info.level | safe }} (ideal {{ info.level_label }}, norm \({{ info.level_norm }}\))</td></tr>
+  <tr><td>{{ KNOWL('mf.hilbert.weight_vector', 'Weight') }}:</td><td>\(k = \) {{ info.weight | safe }}</td></tr>
+  <tr><td>{{ KNOWL('character.hecke.galois_orbit', 'Character orbits') }}:</td><td>\({{ info.num_chars }}\)</td></tr>
+  <tr><td>{{ KNOWL('mf.hilbert.newspace', 'Nonzero newspaces') }}:</td><td>\({{ info.nonzero }}\)</td></tr>
+  <tr><td>{{ KNOWL('mf.hilbert.newform', 'Newform orbits') }}:</td><td>{% if info.num_forms is none %}not all {{ KNOWL('rcs.cande.hmf', 'computed') }}{% else %}\({{ info.num_forms }}\){% endif %}</td></tr>
+</table>
+
+<h2> {{ KNOWL('mf.hilbert.gamma1', 'Dimensions') }} </h2>
+<p>The spaces \(M_k(\mathfrak{N})\), \(S_k(\mathfrak{N})\) and \(E_k(\mathfrak{N})\) are the sums of the spaces of level \(\mathfrak{N}\) and weight \(k\) over the {{ KNOWL('character.hecke', 'Hecke characters') }} of {{ KNOWL('character.hecke.modulus', 'modulus') }} \(\mathfrak{N}\infty\) with sign \((-1)^{k_v}\) at each real place \(v\).</p>
+<table class="ntdata">
+  <thead><tr><th></th><th>Total</th><th>New</th><th>Old</th></tr></thead>
+  <tbody>
+  {% if info.dims.all %}<tr><td>Modular forms</td>{% for d in info.dims.all %}<td class="center">\({{ d }}\)</td>{% endfor %}</tr>{% endif %}
+  <tr><td>Cusp forms</td>{% for d in info.dims.cusp %}<td class="center">\({{ d }}\)</td>{% endfor %}</tr>
+  {% if info.dims.eis %}<tr><td>{{ KNOWL('mf.hilbert.eisenstein', 'Eisenstein series') }}</td>{% for d in info.dims.eis %}<td class="center">\({{ d }}\)</td>{% endfor %}</tr>{% endif %}
+  </tbody>
+</table>
+
+{% if info.traces %}
+<h2> {{ KNOWL('mf.hilbert.trace', 'Trace form') }} </h2>
+<p>The traces of \(a_\mathfrak{p}\) on \(S_k^{\mathrm{new}}(\mathfrak{N})\), summed over its newforms and their conjugates.</p>
+<div class="table-scroll-wrapper">
+<table class="ntdata">
+  <thead><tr><th>{{ KNOWL('nf.ideal_labels', 'Prime') }}</th>{% for p in info.primes %}<th class="center">\({{ p }}\)</th>{% endfor %}</tr></thead>
+  <tbody><tr><td>\(\mathrm{Tr}\, a_\mathfrak{p}\)</td>{% for t in info.traces %}<td class="center">\({{ t }}\)</td>{% endfor %}</tr></tbody>
+</table>
+</div>
+{% endif %}
+
+<h2> Decomposition of \(S_k^{\mathrm{new}}(\mathfrak{N})\) into {{ KNOWL('mf.hilbert.newspace', 'newspaces') }} </h2>
+<table class="ntdata">
+  <thead><tr><th>{{ KNOWL('mf.hilbert.labels', 'Label') }}</th><th>{{ KNOWL('character.hecke.galois_orbit', '\\(\\chi\\)') }}</th><th>{{ KNOWL('mf.hilbert.newform', 'Newforms') }}</th><th>{{ KNOWL('mf.hilbert.dimension', 'Dimension') }}</th><th>{{ KNOWL('character.hecke.galois_orbit', '\\(\\chi\\) degree') }}</th></tr></thead>
+  <tbody>
+  {% for r in info.rows %}
+    <tr>
+      <td><a href="{{ r.url }}">{{ r.label }}</a></td>
+      <td class="center"><a href="{{ r.char_url }}">{{ r.char }}</a></td>
+      <td>{% if not r.new_dim %}None{% elif not r.computed %}not computed{% else %}{% for lab, url, d in r.forms %}<a href="{{ url }}">{{ lab }}</a>{% if not loop.last %}, {% endif %}{% endfor %}{% endif %}</td>
+      <td class="center">\({{ r.new_dim }}\)</td>
+      <td class="center">{% if r.degree %}\({{ r.degree }}\){% endif %}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+
+{% if info.dims.cusp[2] %}
+<h2> Decomposition of \(S_k^{\mathrm{old}}(\mathfrak{N})\) into lower level spaces </h2>
+{% if info.old %}
+<p>
+\( S_k^{\mathrm{old}}(\mathfrak{N}) \cong \)
+{% for lab, url, d, m in info.old %}<a href="{{ url }}">\(S_k^{\mathrm{new}}(\mathfrak{m}_{ {{ lab }} })\)</a>\(^{\oplus {{ m }}}\){% if not loop.last %} \(\oplus\) {% endif %}{% endfor %}
+</p>
+<p>Here \(\mathfrak{m}_{\ell}\) is the ideal with label \(\ell\), and the exponent is the number of divisors of \(\mathfrak{N}\mathfrak{m}^{-1}\).{% if not info.old_complete %} Some of the lower level spaces are not in the database, so this sum does not account for the whole old subspace.{% endif %}</p>
+{% else %}
+<p>The spaces of lower level are not in the database.</p>
+{% endif %}
+{% endif %}
+
+{% endblock %}
