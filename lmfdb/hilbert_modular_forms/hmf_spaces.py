@@ -155,6 +155,18 @@ def field_knowl(field):
     return nf_display_knowl(field, field_pretty(field))
 
 
+def w_poly(field):
+    """TeX of the defining polynomial of the generator w of the field, or None."""
+    coeffs = db.nf_fields.lookup(field, projection="coeffs")
+    return poly_tex(coeffs, var="w") if coeffs else None
+
+
+def field_with_gen(field):
+    """The field, with the generator w in which the ideals of the page are written."""
+    p = w_poly(field)
+    return field_knowl(field) + (r", where \(w\) is a root of \(%s\)" % p if p else "")
+
+
 def poly_tex(coeffs, var="x"):
     """TeX of a polynomial from its coefficients, constant term first."""
     terms = []
@@ -319,6 +331,11 @@ def nk2(level_norm, weight):
     return r
 
 
+def lfunction_analytic_conductor(N, mu, nu):
+    from lmfdb.lfunctions.LfunctionPoC import analytic_conductor as ac
+    return ac(N, mu, nu)
+
+
 def analytic_conductor(field_label, level_norm, weight):
     """The analytic conductor of the L-function of a cusp form: conductor d_F^2 N(n) and
     Gamma-factors Gamma_C(s + (k_i - 1)/2) in the analytic normalisation, so
@@ -333,6 +350,16 @@ def add_conductors(info, field, S, eis):
     info["nk2"] = nk2(S["level_norm"], S["weight"])
     if not eis:
         info["analytic_conductor"] = conductor_str(analytic_conductor(field, S["level_norm"], S["weight"]))
+    elif S.get("eis_eta_orbit"):
+        # L(E, s) = L(eta, s) L(psi, s - k + 1) has a non-tempered factor, so it has no analytic
+        # conductor; give those of the Hecke L-functions L(eta, s) and L(psi, s): conductor
+        # d_F N(f), and Gamma_R(s + a_v) with a_v = 1 at the real places where the sign is -1
+        orbs = {o["label"]: o for o in db[ORBIT_TABLE].search(
+            {"label": {"$in": [S["eis_eta_orbit"], S["eis_psi_orbit"]]}}, ["label", "conductor_norm", "signature"])}
+        info["eis_conductors"] = [
+            conductor_str(lfunction_analytic_conductor(field_disc(field) * orbs[lab]["conductor_norm"], [
+                1 if a < 0 else 0 for a in orbs[lab]["signature"]], []))
+            for lab in (S["eis_eta_orbit"], S["eis_psi_orbit"]) if lab in orbs]
 
 
 def conductor_props(info):
@@ -341,8 +368,8 @@ def conductor_props(info):
 
 def conductor_str(a):
     """TeX of an analytic conductor: three decimals, or four significant digits times a power
-    of 10 from 10^6 on."""
-    if a < 10**6:
+    of 10 below 1/100 and from 10^6 on (the Dedekind zeta function of Q(sqrt5) has about 10^-4)."""
+    if 0.01 <= a < 10**6:
         return r"\(%.3f\)" % a
     m, e = ("%.3e" % a).split("e")
     return r"\(%s \cdot 10^{%d}\)" % (m, int(e))
@@ -535,7 +562,7 @@ newform_columns = SearchColumns([
     ProcessedCol("is_galois_invariant", "mf.hilbert.galois_invariant", "Galois-invariant traces",
                  lambda b: {True: "&#x2713;", False: ""}.get(b, "n/a"), align="center"),
     ProcessedCol("fricke_sign", "mf.hilbert.fricke", "Fricke sign",
-                 lambda s: r"\(%s\)" % ("+" if s > 0 else "-") if isinstance(s, int) else "", align="center"),
+                 lambda s: r"\(%s\)" % ("+" if s > 0 else "-") if isinstance(s, int) else "n/a", align="center"),
     ProcessedCol("atkin_lehner", "mf.hilbert.atkin_lehner", "Atkin-Lehner signs", lambda s: al_signs_tex(s), align="center", default=False),  # pylint: disable=unnecessary-lambda  (defined below)
     ProcessedCol("is_cm", "mf.cm", "CM", lambda b: "&#x2713;" if b is True else "", align="center", default=False),
     MultiProcessedCol("sato_tate", "mf.hilbert.sato_tate", "Sato-Tate group", ["weight", "char_order", "is_cm", "is_cuspidal"],
@@ -961,6 +988,7 @@ def hmf_field(field):
     nf = db.nf_fields.lookup(field, ["degree", "disc_abs", "disc_sign", "class_number", "narrow_class_number"])
     info = {
         "field": field, "field_knowl": field_knowl(field), "type": typ, "trivial": trivial,
+        "w_poly": w_poly(field),
         "types": GRID_TYPES, "type_name": dict(GRID_TYPES)[typ],
         "weights": weights,
         "levels": [(l, r"\((%s)\)" % ", ".join(x.replace("*", "") for x in gens[l]) if l in gens else "",
@@ -1003,7 +1031,7 @@ def hmf_level(field, level):
         s["char_url"] = url_char_orbit(s["char_orbit_label"])
         s["weight_url"] = url_weight(field, level, s["weight"])
     info = {"spaces": [s for s in spaces if s.get("is_cuspidal", True)],
-            "eis_spaces": [s for s in spaces if not s.get("is_cuspidal", True)], "field": field_knowl(field), "level": level_tex(field, level),
+            "eis_spaces": [s for s in spaces if not s.get("is_cuspidal", True)], "field": field_with_gen(field), "level": level_tex(field, level),
             "level_label": level}
     return render_template("hmf_level_page.html", info=info,
                            title="Hilbert modular forms of level %s over %s" % (level, field),
@@ -1076,7 +1104,7 @@ def hmf_weight(field, level, weight):
         traces = [sum(S["traces"][i] for S in newsp) for i in range(len(primes))]
     old = old_gamma1_decomposition(field, level, wt) if dims["cusp"][2] else []
     computed = all(S["forms_computed"] for S in newsp)
-    info = {"field": field_knowl(field), "level": level_tex(field, level), "level_label": level,
+    info = {"field": field_with_gen(field), "level": level_tex(field, level), "level_label": level,
             "level_norm": spaces[0]["level_norm"], "weight": weight_tex(wt), "dims": dims, "rows": rows,
             "nonzero": len(newsp), "num_forms": sum(len(r["forms"]) for r in rows) if computed else None,
             "num_chars": len(cusp), "primes": primes, "traces": traces,
@@ -1156,7 +1184,7 @@ def hmf_space(field, level, weight, char):
     if eis:
         for f in forms:
             f["eta_url"], f["psi_url"] = url_char_orbit(f["eis_eta_orbit"]), url_char_orbit(f["eis_psi_orbit"])
-    info = {"S": S, "eis": eis, "forms": forms, "field": field_knowl(field), "level": level_tex(field, level),
+    info = {"S": S, "eis": eis, "forms": forms, "field": field_with_gen(field), "level": level_tex(field, level),
             "weight": weight_tex(S["weight"]), "char_url": url_char_orbit(S["char_orbit_label"]),
             "primes": S["hecke_primes"][:NSHOW], "space_traces": (S.get("traces") or [])[:NSHOW]}
     if S["old_dim"]:
@@ -1222,7 +1250,7 @@ def hmf_embedding(field, level, weight, char, orbit, c, j):
         rows.append(row)
     # as on the classical pages, a column of real numbers takes one cell per row, not three
     real_cols = {"ap": all_real(aps), "apn": all_real(apns), "alpha": all_real(alphas)}
-    info = {"e": e, "f": f, "rows": rows, "real_cols": real_cols, "field": field_knowl(field), "level": level_tex(field, level),
+    info = {"e": e, "f": f, "rows": rows, "real_cols": real_cols, "field": field_with_gen(field), "level": level_tex(field, level),
             "weight": weight_tex(f["weight"]), "newform_url": url_space(flabel),
             "char_url": url_char_orbit(f["char_orbit_label"]),
             "root": complex_tex([e["embedding_root_real"], e["embedding_root_imag"]], digits=12),
@@ -1450,7 +1478,7 @@ def hmf_newform(field, level, weight, char, orbit):
         al = [(p, elt_tex(e) if len(h["field_poly"]) > 2 else elt_tex(e[:1]))
               for p, e in h.get("al_eigenvalues") or []]
     eis = not f.get("is_cuspidal", True)
-    info = {"f": f, "S": S, "eis": eis, "capped": capped, "field": field_knowl(field), "level": level_tex(field, level),
+    info = {"f": f, "S": S, "eis": eis, "capped": capped, "field": field_with_gen(field), "level": level_tex(field, level),
             "weight": weight_tex(f["weight"]), "char_url": url_char_orbit(f["char_orbit_label"]),
             "coeff_field": ("a field of degree %s (not computed)" % dim) if capped else coefficient_field(f["field_poly"]),
             "beta_poly": None if capped else poly_tex(h["field_poly"]), "evs": evs, "space_url": url_space(slabel),

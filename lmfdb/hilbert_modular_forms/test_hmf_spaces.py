@@ -96,6 +96,16 @@ class HMFSpacesTest(LmfdbTest):
         t = self.text(BASE + "2.2.5.1/124.1/2.2/c/a/")
         assert t.index("Newspace parameters") < t.index("Newform invariants") < t.index("Embeddings")
 
+    def test_page_fixes(self):
+        # w is defined where the ideals written in terms of it first appear
+        for path in ["2.2.5.1/124.1/", "2.2.5.1/124.1/2.2/", "2.2.5.1/124.1/2.2/c/", "2.2.5.1/124.1/2.2/c/a/"]:
+            assert r"where \(w\) is a root of \(w^{2} - w - 1\)" in self.text(BASE + path), path
+        # Eisenstein series: the analytic conductors of L(eta, s) and L(psi, s), here both zeta of Q(sqrt5)
+        t = self.text(BASE + "2.2.5.1/1.1/2.2/E-a/a/")
+        assert "not defined for" in t and r"\(1.078 \cdot 10^{-4}\)" in t
+        # no Fricke sign for a nontrivial character
+        assert ">n/a<" in self.text(BASE + "newforms/?field_label=2.2.5.1&char_order=3")
+
     def test_label_urls(self):
         # a label in place of the path, as for classical modular forms
         for label, target in [("2.2.5.1-31.1", BASE + "2.2.5.1/31.1/"),

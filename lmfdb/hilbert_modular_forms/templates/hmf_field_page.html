@@ -5,7 +5,8 @@
 Dimensions of the spaces of Hilbert modular forms over {{ info.field_knowl | safe }} in the database, by
 {{ KNOWL('mf.hilbert.level_norm', 'level') }} and {{ KNOWL('mf.hilbert.weight_vector', 'weight') }},
 summed over the {{ KNOWL('character.hecke', 'characters') }}{% if info.trivial %} (here only the trivial one){% endif %}.
-Each entry links to the spaces of that level.
+Each entry links to the spaces of that level and weight.
+{% if info.w_poly %}The generators of the levels are written in terms of \(w\), a root of \({{ info.w_poly }}\).{% endif %}
 </p>
 
 <table class="browse">

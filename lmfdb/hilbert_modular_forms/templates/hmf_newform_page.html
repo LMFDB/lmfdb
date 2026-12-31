@@ -21,7 +21,7 @@
   {% if info.beta_poly and info.f.field_poly|length > 2 %}
   <tr><td>{{ KNOWL('mf.hilbert.coefficient_field', 'Generator') }}:</td><td>\(\beta\), a root of \({{ info.beta_poly }}\)</td></tr>
   {% endif %}
-  <tr><td>{{ KNOWL('mf.hilbert.analytic_conductor', 'Analytic conductor') }}:</td><td>{% if info.analytic_conductor %}{{ info.analytic_conductor | safe }} &nbsp; {% endif %}(\(\mathrm{N}(\mathfrak{n}) \prod_i k_i^2 = {{ info.nk2 }}\))</td></tr>
+  <tr><td>{{ KNOWL('mf.hilbert.analytic_conductor', 'Analytic conductor') }}:</td><td>{% if info.analytic_conductor %}{{ info.analytic_conductor | safe }} &nbsp; (\(\mathrm{N}(\mathfrak{n}) \prod_i k_i^2 = {{ info.nk2 }}\)){% elif info.eis %}not defined for {{ KNOWL('mf.hilbert.eisenstein_lfunction', 'Eisenstein series') }}{% if info.eis_conductors|length == 2 %}; \(L(\eta, s)\) and \(L(\psi, s)\) have analytic conductors {{ info.eis_conductors[0] | safe }} and {{ info.eis_conductors[1] | safe }}{% endif %} &nbsp; (\(\mathrm{N}(\mathfrak{n}) \prod_i k_i^2 = {{ info.nk2 }}\)){% else %}(\(\mathrm{N}(\mathfrak{n}) \prod_i k_i^2 = {{ info.nk2 }}\)){% endif %}</td></tr>
   {% if not info.eis %}
   {% if info.al %}<tr><td>{{ KNOWL('mf.hilbert.fricke', 'Fricke sign') }}:</td><td>{% if info.f.fricke_sign is not none %}\({{ "+" if info.f.fricke_sign > 0 else "-" }}1\){% else %}not defined{% endif %}</td></tr>{% endif %}
   <tr><td>{{ KNOWL('mf.cm', 'Complex multiplication') }}:</td><td>{% if info.f.is_cm %}yes{% elif info.f.is_cm is none %}not determined{% else %}no{% endif %}</td></tr>

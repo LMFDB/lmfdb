@@ -100,7 +100,7 @@ def conductor_tex(o):
 def basic_info(o, G):
     """What the orbit and character pages show under Basic properties and Related number fields."""
     d = o["order"]
-    return {"o": o, "G": G, "field": field_knowl(o["field_label"]), "modulus": modulus_tex(G),
+    return {"o": o, "G": G, "field": field_with_gen(o["field_label"]), "modulus": modulus_tex(G),
             "conductor": conductor_tex(o), "signature": r"\(%s\)" % signature_tex(o["signature"]),
             "value_field": r"\(\Q\)" if d <= 2 else r"\(\Q(\zeta_{%d})\)" % d,
             "kernel_field": kernel_field_html(o),
@@ -109,6 +109,14 @@ def basic_info(o, G):
 
 def field_knowl(field_label):
     return nf_display_knowl(field_label, field_pretty(field_label))
+
+
+def field_with_gen(field_label):
+    """The field, with the generator w in which the ideals of the page are written."""
+    coeffs = db.nf_fields.lookup(field_label, projection="coeffs")
+    if not coeffs:
+        return field_knowl(field_label)
+    return field_knowl(field_label) + r", where \(w\) is a root of \(%s\)" % poly_tex(coeffs, var="w")
 
 
 def members(orbit):
@@ -359,7 +367,7 @@ def hecke_group(field, modulus):
                   ("Order", str(G["num_chars"])),
                   ("Orbits", str(G["num_orbits"]))]
     info = {"G": G, "rows": rows, "structure": structure,
-            "field": field_knowl(G["field_label"]), "modulus": modulus_tex(G),
+            "field": field_with_gen(G["field_label"]), "modulus": modulus_tex(G),
             "gens": list(zip(G["gens"], G["gen_orders"]))}
     return render_template("hecke_group.html", info=info, title="Ray class group %s" % G["label"],
                            properties=properties,
