@@ -88,6 +88,25 @@ def modulus_tex(G):
     return ideal_tex(G["modulus_gens"]) + (r"\(\,\infty\)" if r else "")
 
 
+def conductor_tex(o):
+    """The conductor of an orbit: its ideal, by generators when the group of that modulus is stored,
+    followed by the real places at which the sign is -1."""
+    g = groups().lookup("%s-%s" % (o["field_label"], o["conductor_label"]), projection="modulus_gens")
+    ideal = ideal_tex(g) if g else o["conductor_label"]
+    places = [i + 1 for i, a in enumerate(o["conductor_real_places"]) if a]
+    return ideal + "".join(r"\(\,\infty_{%d}\)" % i for i in places)
+
+
+def basic_info(o, G):
+    """What the orbit and character pages show under Basic properties and Related number fields."""
+    d = o["order"]
+    return {"o": o, "G": G, "field": field_knowl(o["field_label"]), "modulus": modulus_tex(G),
+            "conductor": conductor_tex(o), "signature": r"\(%s\)" % signature_tex(o["signature"]),
+            "value_field": r"\(\Q\)" if d <= 2 else r"\(\Q(\zeta_{%d})\)" % d,
+            "kernel_field": kernel_field_html(o),
+            "primitive_url": url_hecke(o["primitive_orbit_label"])}
+
+
 def field_knowl(field_label):
     return nf_display_knowl(field_label, field_pretty(field_label))
 
@@ -386,11 +405,8 @@ def hecke_orbit(field, modulus, orbit):
     o = orbit_from_url(field, modulus, orbit)
     G = group_from_url(field, modulus)
     mems = members(o)
-    info = {"o": o, "G": G, "rows": value_rows(G, o, mems),
-            "primes": G["display_primes"][:NSHOW],
-            "field": field_knowl(o["field_label"]), "modulus": modulus_tex(G),
-            "primitive_url": url_hecke(o["primitive_orbit_label"]),
-            "kernel_field": kernel_field_html(o)}
+    info = basic_info(o, G)
+    info.update({"rows": value_rows(G, o, mems), "primes": G["display_primes"][:NSHOW]})
     return render_template("hecke_orbit.html", info=info, title="Hecke character orbit %s" % o["label"],
                            properties=orbit_properties(o),
                            friends=[("Ray class group %s" % G["label"], url_hecke(G["label"]))]
@@ -455,19 +471,20 @@ def hecke_character(field, modulus, orbit, index):
     kp = pmems[int(o["primitive_label"].rsplit(".", 1)[1]) - 1][0]
     pidx = [i for i, m in enumerate(pmems) if m[0] == (kp * k) % d or d == 1][0] + 1
     primitive_label = "%s.%d" % (po["label"], pidx)
-    info = {"o": o, "G": G, "label": label,
+    info = basic_info(o, G)
+    info.update({"label": label,
             "gens": [(p, zeta_tex(a, d)) for p, a in zip(G["gens"], gvals)],
             "primes": [(p, zeta_tex(a, d)) for p, a in zip(G["display_primes"], vals)],
-            "field": field_knowl(o["field_label"]), "modulus": modulus_tex(G),
+            "members": [("%s.%d" % (o["label"], i), url_hecke("%s.%d" % (o["label"], i)))
+                        for i in range(1, len(mems) + 1)],
             "conjugate": "%s.%d" % (o["label"], inv_index),
             "conjugate_url": url_hecke("%s.%d" % (o["label"], inv_index)),
             "orbit_url": url_hecke(o["label"]),
             "primitive_label": primitive_label,
-            "primitive_url": url_hecke(primitive_label),
-            "kernel_field": kernel_field_html(o),
+            "primitive_char_url": url_hecke(primitive_label),
             # the L-function is the primitive character's; none for the trivial character
             "L": lfunction_info(primitive_label) if d > 1 else None,  # with "page" set below
-            "L_of": None if o["is_primitive"] else primitive_label}
+            "L_of": None if o["is_primitive"] else primitive_label})
     properties = [("Label", label)] + orbit_properties(o)[1:]
     return render_template("hecke_character.html", info=info, title="Hecke character %s" % label,
                            properties=properties,

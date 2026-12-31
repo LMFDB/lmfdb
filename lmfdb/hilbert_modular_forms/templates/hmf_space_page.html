@@ -2,26 +2,33 @@
 
 {% block content %}
 
-<h2> {{ KNOWL('mf.hilbert.newspace', 'Space') }} of Hilbert {% if info.eis %}{{ KNOWL('mf.hilbert.eisenstein', 'Eisenstein series') }}{% else %}cusp forms{% endif %} </h2>
+<h2> Defining parameters </h2>
 <table>
   <tr><td>{{ KNOWL('nf', 'Field') }}:</td><td>{{ info.field | safe }}</td></tr>
-  <tr><td>{{ KNOWL('mf.hilbert.level_norm', 'Level') }}:</td><td>{{ info.level | safe }} (ideal {{ info.S.level_label }}, norm \({{ info.S.level_norm }}\))</td></tr>
-  <tr><td>{{ KNOWL('mf.hilbert.weight_vector', 'Weight') }}:</td><td>{{ info.weight | safe }}</td></tr>
+  <tr><td>{{ KNOWL('mf.hilbert.level_norm', 'Level') }}:</td><td>\(\mathfrak{N} = \) {{ info.level | safe }} (ideal {{ info.S.level_label }}, norm \({{ info.S.level_norm }}\))</td></tr>
+  <tr><td>{{ KNOWL('mf.hilbert.weight_vector', 'Weight') }}:</td><td>\(k = \) {{ info.weight | safe }}</td></tr>
+  <tr><td>{{ KNOWL('character.hecke.galois_orbit', 'Character orbit') }}:</td><td>\([\chi] = \) <a href="{{ info.char_url }}">{{ info.S.char_orbit_label }}</a>, of order \({{ info.S.char_order }}\) and conductor {{ info.S.char_conductor_label }}</td></tr>
+  <tr><td>{{ KNOWL('character.hecke.order', 'Character field') }}:</td><td>{{ info.char_field | safe }}</td></tr>
+  <tr><td>{{ KNOWL('mf.hilbert.newform', 'Newform orbits') }}:</td><td>{% if info.S.num_forms is none %}not {{ KNOWL('rcs.cande.hmf', 'computed') }}{% else %}\({{ info.S.num_forms }}\){% endif %}</td></tr>
   <tr><td>{{ KNOWL('mf.hilbert.analytic_conductor', 'Analytic conductor') }}:</td><td>{% if info.analytic_conductor %}{{ info.analytic_conductor | safe }} &nbsp; {% endif %}(\(\mathrm{N}(\mathfrak{n}) \prod_i k_i^2 = {{ info.nk2 }}\))</td></tr>
-  <tr><td>{{ KNOWL('character.hecke', 'Character') }}:</td><td><a href="{{ info.char_url }}">{{ info.S.char_orbit_label }}</a>, of order \({{ info.S.char_order }}\) and conductor {{ info.S.char_conductor_label }}</td></tr>
 </table>
 
 <h2> {{ KNOWL('mf.hilbert.dimension', 'Dimensions') }} </h2>
 <table class="ntdata">
-  <thead><tr><th>{% if info.eis %}Eisenstein series{% else %}Cusp forms{% endif %}</th><th>{{ KNOWL('mf.hilbert.newspace', 'New') }}</th><th>{{ KNOWL('mf.hilbert.newspace', 'Old') }}</th></tr></thead>
-  <tbody><tr><td class="center">\({{info.S.eis_dim if info.eis else info.S.cusp_dim}}\)</td><td class="center">\({{info.S.new_dim}}\)</td><td class="center">\({{info.S.old_dim}}\)</td></tr></tbody>
+  <thead><tr><th></th><th>Total</th><th>{{ KNOWL('mf.hilbert.newspace', 'New') }}</th><th>{{ KNOWL('mf.hilbert.newspace', 'Old') }}</th></tr></thead>
+  <tbody>
+  {% if info.dims.all %}<tr><td>Modular forms</td>{% for d in info.dims.all %}<td class="center">\({{ d }}\)</td>{% endfor %}</tr>{% endif %}
+  {% if info.dims.cusp %}<tr><td>Cusp forms</td>{% for d in info.dims.cusp %}<td class="center">\({{ d }}\)</td>{% endfor %}</tr>{% endif %}
+  {% if info.dims.eis %}<tr><td>{{ KNOWL('mf.hilbert.eisenstein', 'Eisenstein series') }}</td>{% for d in info.dims.eis %}<td class="center">\({{ d }}\)</td>{% endfor %}</tr>{% endif %}
+  </tbody>
 </table>
+<p>The spaces of all the characters of level \(\mathfrak{N}\) and weight \(k\) are summed on the page of <a href="{{ info.weight_url }}">{{ info.S.field_label }}-{{ info.S.level_label }}-{{ info.S.weight|join('.') }}</a>.</p>
 
-<h2> Decomposition of the new subspace into {{ KNOWL('mf.hilbert.newform', 'newform') }} orbits </h2>
+<h2> Decomposition of \({% if info.eis %}E{% else %}S{% endif %}_k^{\mathrm{new}}(\mathfrak{N}, [\chi])\) into {{ KNOWL('mf.hilbert.newform', 'newform') }} orbits </h2>
 {% if info.forms %}
 <table class="ntdata">
   <thead><tr>
-    <th>{{ KNOWL('mf.hilbert.labels', 'Label') }}</th><th>{{ KNOWL('mf.hilbert.dimension', 'Dim') }}</th><th>{{ KNOWL('mf.hilbert.coefficient_field', 'Coefficient field') }}</th>{% if info.eis %}<th>\(\eta\)</th><th>\(\psi\)</th>{% endif %}
+    <th>{{ KNOWL('mf.hilbert.labels', 'Label') }}</th><th>{{ KNOWL('mf.hilbert.dimension', 'Dim') }}</th><th>{{ KNOWL('mf.hilbert.coefficient_field', 'Coefficient field') }}</th>{% if info.eis %}<th>\(\eta\)</th><th>\(\psi\)</th>{% else %}<th>{{ KNOWL('mf.cm', 'CM') }}</th><th>{{ KNOWL('mf.hilbert.fricke', 'Fricke sign') }}</th>{% endif %}
     {% for p in info.primes %}<th>{{ KNOWL('mf.hilbert.trace', '\\(\\mathrm{Tr}\\, a_{%s}\\)' % p) }}</th>{% endfor %}
   </tr></thead>
   <tbody>
@@ -30,14 +37,15 @@
       <td><a href="{{f.url}}">{{f.label}}</a></td>
       <td class="center">\({{f.dim}}\)</td>
       <td class="center">{{ f.field | safe }}</td>
-      {% if info.eis %}<td><a href="{{f.eta_url}}">{{f.eis_eta_orbit}}</a></td><td><a href="{{f.psi_url}}">{{f.eis_psi_orbit}}</a></td>{% endif %}
+      {% if info.eis %}<td><a href="{{f.eta_url}}">{{f.eis_eta_orbit}}</a></td><td><a href="{{f.psi_url}}">{{f.eis_psi_orbit}}</a></td>
+      {% else %}<td class="center">{% if f.is_cm %}yes{% elif f.is_cm is none %}?{% else %}no{% endif %}</td><td class="center">{% if f.fricke_sign is not none %}\({{ "+" if f.fricke_sign > 0 else "-" }}\){% endif %}</td>{% endif %}
       {% for t in f.traces[:info.primes|length] %}<td class="center">\({{t}}\)</td>{% endfor %}
     </tr>
   {% endfor %}
   {% if info.forms|length > 1 and info.space_traces %}
     <tr class="totalrow">
       <td>{{ KNOWL('mf.hilbert.trace', 'Trace form') }}</td>
-      <td class="center">\({{ info.S.new_dim }}\)</td><td></td>{% if info.eis %}<td></td><td></td>{% endif %}
+      <td class="center">\({{ info.S.new_dim }}\)</td><td></td><td></td><td></td>
       {% for t in info.space_traces %}<td class="center">\({{t}}\)</td>{% endfor %}
     </tr>
   {% endif %}

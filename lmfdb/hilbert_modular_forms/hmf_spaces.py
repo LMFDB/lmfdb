@@ -1173,10 +1173,22 @@ def hmf_space(field, level, weight, char):
                   ("Newforms", "not computed" if S["num_forms"] is None else str(S["num_forms"]))]
     properties += conductor_props(info)
     other = "%s-%s-%s-%s" % (field, level, weight, char[2:] if eis else "E-" + char)
+    O = db[SPACE_TABLE].lookup(other, ["cusp_dim", "eis_dim", "new_dim", "old_dim"])
+    cuspS, eisS = (O, S) if eis else (S, O)
+    dims = {}
+    if cuspS:
+        dims["cusp"] = (cuspS["cusp_dim"], cuspS["new_dim"], cuspS["old_dim"])
+    if eisS:
+        dims["eis"] = (eisS["eis_dim"], eisS["new_dim"], eisS["old_dim"])
+    if cuspS and eisS:
+        dims["all"] = tuple(a + b for a, b in zip(dims["cusp"], dims["eis"]))
+    info["dims"] = dims
+    info["char_field"] = r"\(\Q\)" if S["char_order"] <= 2 else r"\(\Q(\zeta_{%d})\)" % S["char_order"]
+    info["weight_url"] = url_weight(field, level, S["weight"])
     friends = [("Character %s" % S["char_orbit_label"], url_char_orbit(S["char_orbit_label"])),
                ("All spaces of level %s and weight %s" % (level, weight), url_weight(field, level, S["weight"])),
                ("All spaces of level %s" % level, url_for("hmf.hmf_level", field=field, level=level))]
-    if db[SPACE_TABLE].exists({"label": other}):
+    if O:
         friends.append(("%s %s" % ("Cusp forms" if eis else "Eisenstein series", other), url_space(other)))
     return render_template("hmf_space_page.html", info=info, title="Space %s" % label,
                            properties=properties, friends=friends,

@@ -42,10 +42,20 @@ class HeckeCharacterTest(LmfdbTest):
         # conjugate, orbit and inducing primitive character
         assert 'href="/Character/Hecke/2.2.5.1/45.1/f/1">2.2.5.1-45.1-f.1' in t
         assert 'href="/Character/Hecke/2.2.5.1/45.1/f"' in t
-        assert "(primitive)" in t
+        assert re.search(r"Primitive(</a>)?:</td><td>yes</td>", t)
         # an imprimitive character links to the primitive one inducing it
         t = self.text(BASE + "2.2.5.1/45.1/c/1")
         assert 'href="/Character/Hecke/2.2.5.1/5.1/b/1">2.2.5.1-5.1-b.1' in t
+
+    def test_layout(self):
+        # the sections of the Dirichlet character pages
+        for path in [BASE + "2.2.5.1/45.1/f", BASE + "2.2.5.1/45.1/f/2"]:
+            t = self.text(path)
+            for s in ["Basic properties", "Related number fields", "Field of values", "Kernel field"]:
+                assert s in t, (path, s)
+        t = self.text(BASE + "2.2.5.1/45.1/c/1")
+        assert 'no, induced from <a href="/Character/Hecke/2.2.5.1/5.1/b/1">' in t
+        assert r"\infty_{1}" in t and r"\infty_{2}" in t   # ramified at both real places
 
     def test_label_urls(self):
         # a label in place of the path, as for Dirichlet characters
@@ -78,7 +88,7 @@ class HeckeCharacterTest(LmfdbTest):
     def values(self, path):
         # the table of values at the first primes, as {prime label: value}
         t = self.text(BASE + path)
-        t = t[t.index("Values at the first primes"):]
+        t = t[t.index("First values"):]
         head, vals = re.findall(r"<tr>(.*?)</tr>", t, re.S)[:2]
         return dict(zip(re.findall(r"\\\((.*?)\\\)", head), re.findall(r"\\\((.*?)\\\)", vals)[1:]))
 

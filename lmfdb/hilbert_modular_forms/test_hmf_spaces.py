@@ -88,6 +88,14 @@ class HMFSpacesTest(LmfdbTest):
         assert 'href="%s2.2.5.1/124.1/2.2/"' % BASE in self.text(BASE + "2.2.5.1/")
         assert self.tc.get(BASE + "2.2.5.1/124.1/9.9/").status_code == 404
 
+    def test_layout(self):
+        # the sections of the classical newspace and newform pages
+        t = self.text(BASE + "2.2.5.1/124.1/2.2/c/")
+        for s in ["Defining parameters", "Character field", "Modular forms", "Eisenstein series"]:
+            assert s in t, s
+        t = self.text(BASE + "2.2.5.1/124.1/2.2/c/a/")
+        assert t.index("Newspace parameters") < t.index("Newform invariants") < t.index("Embeddings")
+
     def test_label_urls(self):
         # a label in place of the path, as for classical modular forms
         for label, target in [("2.2.5.1-31.1", BASE + "2.2.5.1/31.1/"),
@@ -407,9 +415,9 @@ class HMFSpacesTest(LmfdbTest):
         assert "Eisenstein series" in t
         assert "2.2.5.1-9.1-2.2-E-a" in t
         t = self.text(BASE + "2.2.5.1/9.1/2.2/E-a/")
-        # the heading has knowl links once the knowls exist
-        assert re.search(r"<h2>[^<]*(<a[^>]*>)?\s*Space(</a>)?\s+of Hilbert\s+(<a[^>]*>)?\s*Eisenstein series", t)
-        assert r'\(2\)</td><td class="center">\(0\)</td><td class="center">\(2\)' in t
+        # the dimensions of the Eisenstein series: total 2, new 0, old 2
+        assert "Defining parameters" in t
+        assert re.search(r'Eisenstein series(</a>)?</td><td class="center">\\\(2\\\)</td><td class="center">\\\(0\\\)</td><td class="center">\\\(2\\\)', t)
         assert "2.2.5.1-9.1-2.2-a" in t  # the cusp space as a friend
 
     def test_eisenstein_newform(self):
