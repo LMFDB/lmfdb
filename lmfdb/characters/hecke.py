@@ -215,15 +215,15 @@ def value_rows(group, orbit, mems):
 ###############################################################################
 
 hecke_columns = SearchColumns([
-    LinkCol("label", "character.hecke", "Label", url_hecke, align="left"),
+    LinkCol("label", "character.hecke.label", "Label", url_hecke, align="left"),
     ProcessedCol("field_label", "nf", "Field", field_knowl, align="center"),
-    ProcessedCol("modulus_label", "character.hecke", "Modulus", lambda x: x, align="center"),
-    MathCol("modulus_norm", "character.hecke", "Modulus norm"),
-    ProcessedCol("conductor_label", "character.hecke", "Conductor", lambda x: x, align="center"),
-    MathCol("order", "character.hecke", "Order"),
-    ProcessedCol("signature", "character.hecke", "Signature", lambda s: r"\(%s\)" % signature_tex(s), align="center"),
-    CheckCol("is_primitive", "character.hecke", "Primitive"),
-    CheckCol("is_real", "character.hecke", "Real"),
+    ProcessedCol("modulus_label", "character.hecke.modulus", "Modulus", lambda x: x, align="center"),
+    MathCol("modulus_norm", "character.hecke.modulus", "Modulus norm"),
+    ProcessedCol("conductor_label", "character.hecke.conductor", "Conductor", lambda x: x, align="center"),
+    MathCol("order", "character.hecke.order", "Order"),
+    ProcessedCol("signature", "character.hecke.signature", "Signature", lambda s: r"\(%s\)" % signature_tex(s), align="center"),
+    CheckCol("is_primitive", "character.hecke.primitive", "Primitive"),
+    CheckCol("is_real", "character.hecke.order", "Real"),
 ])
 
 
@@ -234,20 +234,21 @@ class HeckeSearchArray(SearchArray):
              ("order", "order", ["order", "field_label", "modulus_norm", "modulus_label", "orbit_index"]),
              ("conductor", "conductor", ["conductor_norm", "field_label", "modulus_norm", "modulus_label", "orbit_index"])]
     jump_example = "2.2.5.1-31.1-b"
+    jump_knowl = "character.hecke.label"
     jump_egspan = "e.g. 2.2.5.1-31.1-b or 2.2.5.1-45.1"
 
     def __init__(self):
         field = TextBox(name="field_label", label="Field", knowl="nf",
                         example="2.2.5.1")
         modulus = TextBox(name="modulus_norm", label="Modulus norm",
-                          knowl="character.hecke", example="31", example_span="31 or 1-100")
+                          knowl="character.hecke.modulus", example="31", example_span="31 or 1-100")
         conductor = TextBox(name="conductor_norm", label="Conductor norm",
-                            knowl="character.hecke", example="31", example_span="31 or 1-100")
-        order = TextBox(name="order", label="Order", knowl="character.hecke",
+                            knowl="character.hecke.conductor", example="31", example_span="31 or 1-100")
+        order = TextBox(name="order", label="Order", knowl="character.hecke.order",
                         example="3", example_span="3 or 2-6")
-        primitive = YesNoBox(name="is_primitive", label="Primitive", knowl="character.hecke")
-        real = YesNoBox(name="is_real", label="Real", knowl="character.hecke")
-        signature = TextBox(name="signature", label="Signature", knowl="character.hecke",
+        primitive = YesNoBox(name="is_primitive", label="Primitive", knowl="character.hecke.primitive")
+        real = YesNoBox(name="is_real", label="Real", knowl="character.hecke.order")
+        signature = TextBox(name="signature", label="Signature", knowl="character.hecke.signature",
                             example="+-", example_span="+- or ++: the sign at each real place, in order")
         count = CountBox()
         self.browse_array = [[field, modulus], [conductor, order], [primitive, real], [signature], [count]]
@@ -305,6 +306,16 @@ def hecke_index():
 ###############################################################################
 # Object pages
 ###############################################################################
+
+@characters_page.route("/Hecke/<label>", strict_slashes=False)
+def hecke_by_label(label):
+    """A label in place of the path, as in /Character/Dirichlet/11.2; a field label goes to its characters."""
+    if LABEL_RE.match(label):
+        return redirect(url_hecke(label), 301)
+    if re.match(r"^\d+\.\d+\.\d+\.\d+$", label) and groups().exists({"field_label": label}):
+        return redirect(url_for("characters.hecke_index", field_label=label))
+    abort(404, "%s is not a valid Hecke character label" % label)
+
 
 @characters_page.route("/Hecke/<field>/<modulus>/")
 def hecke_group(field, modulus):

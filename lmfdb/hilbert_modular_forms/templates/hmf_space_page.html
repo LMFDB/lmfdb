@@ -4,16 +4,16 @@
 
 <h2> {{ KNOWL('mf.hilbert.newspace', 'Space') }} of Hilbert {% if info.eis %}{{ KNOWL('mf.hilbert.eisenstein', 'Eisenstein series') }}{% else %}cusp forms{% endif %} </h2>
 <table>
-  <tr><td>Field:</td><td>{{ info.field | safe }}</td></tr>
-  <tr><td>Level:</td><td>{{ info.level | safe }} (ideal {{ info.S.level_label }}, norm \({{ info.S.level_norm }}\))</td></tr>
-  <tr><td>Weight:</td><td>{{ info.weight | safe }}</td></tr>
+  <tr><td>{{ KNOWL('nf', 'Field') }}:</td><td>{{ info.field | safe }}</td></tr>
+  <tr><td>{{ KNOWL('mf.hilbert.level_norm', 'Level') }}:</td><td>{{ info.level | safe }} (ideal {{ info.S.level_label }}, norm \({{ info.S.level_norm }}\))</td></tr>
+  <tr><td>{{ KNOWL('mf.hilbert.weight_vector', 'Weight') }}:</td><td>{{ info.weight | safe }}</td></tr>
   <tr><td>{{ KNOWL('mf.hilbert.analytic_conductor', 'Analytic conductor') }}:</td><td>{% if info.analytic_conductor %}{{ info.analytic_conductor | safe }} &nbsp; {% endif %}(\(\mathrm{N}(\mathfrak{n}) \prod_i k_i^2 = {{ info.nk2 }}\))</td></tr>
-  <tr><td>Character:</td><td><a href="{{ info.char_url }}">{{ info.S.char_orbit_label }}</a>, of order \({{ info.S.char_order }}\) and conductor {{ info.S.char_conductor_label }}</td></tr>
+  <tr><td>{{ KNOWL('character.hecke', 'Character') }}:</td><td><a href="{{ info.char_url }}">{{ info.S.char_orbit_label }}</a>, of order \({{ info.S.char_order }}\) and conductor {{ info.S.char_conductor_label }}</td></tr>
 </table>
 
-<h2> Dimensions </h2>
+<h2> {{ KNOWL('mf.hilbert.dimension', 'Dimensions') }} </h2>
 <table class="ntdata">
-  <thead><tr><th>{% if info.eis %}Eisenstein series{% else %}Cusp forms{% endif %}</th><th>New</th><th>Old</th></tr></thead>
+  <thead><tr><th>{% if info.eis %}Eisenstein series{% else %}Cusp forms{% endif %}</th><th>{{ KNOWL('mf.hilbert.newspace', 'New') }}</th><th>{{ KNOWL('mf.hilbert.newspace', 'Old') }}</th></tr></thead>
   <tbody><tr><td class="center">\({{info.S.eis_dim if info.eis else info.S.cusp_dim}}\)</td><td class="center">\({{info.S.new_dim}}\)</td><td class="center">\({{info.S.old_dim}}\)</td></tr></tbody>
 </table>
 
@@ -21,8 +21,8 @@
 {% if info.forms %}
 <table class="ntdata">
   <thead><tr>
-    <th>Label</th><th>Dim</th><th>Coefficient field</th>{% if info.eis %}<th>\(\eta\)</th><th>\(\psi\)</th>{% endif %}
-    {% for p in info.primes %}<th>\(\mathrm{Tr}\, a_{ {{p}} }\)</th>{% endfor %}
+    <th>{{ KNOWL('mf.hilbert.labels', 'Label') }}</th><th>{{ KNOWL('mf.hilbert.dimension', 'Dim') }}</th><th>{{ KNOWL('mf.hilbert.coefficient_field', 'Coefficient field') }}</th>{% if info.eis %}<th>\(\eta\)</th><th>\(\psi\)</th>{% endif %}
+    {% for p in info.primes %}<th>{{ KNOWL('mf.hilbert.trace', '\\(\\mathrm{Tr}\\, a_{%s}\\)' % p) }}</th>{% endfor %}
   </tr></thead>
   <tbody>
   {% for f in info.forms %}

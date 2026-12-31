@@ -926,6 +926,9 @@ GRID_TYPES = [("new", "new cusp forms"), ("cusp", "all cusp forms"), ("eis", "ne
 def hmf_field(field):
     """A field: its levels against its weights, with dimensions, like the CMF dimension tables."""
     if not re.match(r"^\d+\.\d+\.\d+\.\d+$", field):
+        # a label in place of the field, as in /ModularForm/GL2/Q/holomorphic/11.2.a.a
+        if SPACE_RE.match(field) or LEVEL_RE.match(field) or OLD_LABEL_RE.match(field):
+            return space_jump({"jump": field})
         abort(404)
     typ = request.args.get("type", "new")
     if typ not in dict(GRID_TYPES):

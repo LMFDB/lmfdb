@@ -4,7 +4,7 @@
 
 <h2> Cusp form spaces of level {{ info.level | safe }} over {{ info.field | safe }} </h2>
 <table class="ntdata">
-  <thead><tr><th>Space</th><th>Weight</th><th>Character</th><th>Order</th><th>New dim</th><th>Old dim</th><th>Newform dimensions</th></tr></thead>
+  <thead><tr><th>{{ KNOWL('mf.hilbert.labels', 'Space') }}</th><th>{{ KNOWL('mf.hilbert.weight_vector', 'Weight') }}</th><th>{{ KNOWL('character.hecke', 'Character') }}</th><th>{{ KNOWL('character.hecke.order', 'Order') }}</th><th>{{ KNOWL('mf.hilbert.newspace', 'New dim') }}</th><th>{{ KNOWL('mf.hilbert.newspace', 'Old dim') }}</th><th>{{ KNOWL('mf.hilbert.dimension', 'Newform dimensions') }}</th></tr></thead>
   <tbody>
   {% for s in info.spaces %}
     <tr>
@@ -21,9 +21,9 @@
 </table>
 
 {% if info.eis_spaces %}
-<h2> Eisenstein series </h2>
+<h2> {{ KNOWL('mf.hilbert.eisenstein', 'Eisenstein series') }} </h2>
 <table class="ntdata">
-  <thead><tr><th>Space</th><th>Weight</th><th>Character</th><th>Order</th><th>Dim</th><th>New dim</th><th>Old dim</th><th>Newform dimensions</th></tr></thead>
+  <thead><tr><th>{{ KNOWL('mf.hilbert.labels', 'Space') }}</th><th>{{ KNOWL('mf.hilbert.weight_vector', 'Weight') }}</th><th>{{ KNOWL('character.hecke', 'Character') }}</th><th>{{ KNOWL('character.hecke.order', 'Order') }}</th><th>{{ KNOWL('mf.hilbert.newspace', 'Dim') }}</th><th>{{ KNOWL('mf.hilbert.newspace', 'New dim') }}</th><th>{{ KNOWL('mf.hilbert.newspace', 'Old dim') }}</th><th>{{ KNOWL('mf.hilbert.dimension', 'Newform dimensions') }}</th></tr></thead>
   <tbody>
   {% for s in info.eis_spaces %}
     <tr>

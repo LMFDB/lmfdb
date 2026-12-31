@@ -4,11 +4,11 @@
 
 <h2> {{ KNOWL('mf.hilbert.embedding', 'Embedding') }} of a Hilbert newform </h2>
 <table>
-  <tr><td>Newform orbit:</td><td><a href="{{ info.newform_url }}">{{ info.f.label }}</a></td></tr>
-  <tr><td>Field:</td><td>{{ info.field | safe }}</td></tr>
-  <tr><td>Level:</td><td>{{ info.level | safe }}</td></tr>
-  <tr><td>Weight:</td><td>{{ info.weight | safe }}</td></tr>
-  <tr><td>Character:</td><td><a href="{{ info.char_url }}">{{ info.e.char_label }}</a></td></tr>
+  <tr><td>{{ KNOWL('mf.hilbert.newform', 'Newform orbit') }}:</td><td><a href="{{ info.newform_url }}">{{ info.f.label }}</a></td></tr>
+  <tr><td>{{ KNOWL('nf', 'Field') }}:</td><td>{{ info.field | safe }}</td></tr>
+  <tr><td>{{ KNOWL('mf.hilbert.level_norm', 'Level') }}:</td><td>{{ info.level | safe }}</td></tr>
+  <tr><td>{{ KNOWL('mf.hilbert.weight_vector', 'Weight') }}:</td><td>{{ info.weight | safe }}</td></tr>
+  <tr><td>{{ KNOWL('character.hecke', 'Character') }}:</td><td><a href="{{ info.char_url }}">{{ info.e.char_label }}</a></td></tr>
   <tr><td>{{ KNOWL('mf.hilbert.embedding', 'Root') }}:</td><td>\(\iota(\beta) = {{ info.root }}\)</td></tr>
   {% if info.dual_url %}<tr><td>{{ KNOWL('mf.hilbert.embedding', 'Dual embedding') }}:</td><td><a href="{{ info.dual_url }}">{{ info.e.dual_label }}</a></td></tr>{% endif %}
 </table>

@@ -47,6 +47,15 @@ class HeckeCharacterTest(LmfdbTest):
         t = self.text(BASE + "2.2.5.1/45.1/c/1")
         assert 'href="/Character/Hecke/2.2.5.1/5.1/b/1">2.2.5.1-5.1-b.1' in t
 
+    def test_label_urls(self):
+        # a label in place of the path, as for Dirichlet characters
+        for label, target in [("2.2.5.1-45.1", BASE + "2.2.5.1/45.1/"), ("2.2.5.1-45.1-f", BASE + "2.2.5.1/45.1/f"),
+                              ("2.2.5.1-45.1-f.2", BASE + "2.2.5.1/45.1/f/2"),
+                              ("2.2.5.1", BASE + "?field_label=2.2.5.1")]:
+            r = self.tc.get(BASE + label)
+            assert r.status_code in (301, 302) and r.headers["Location"].endswith(target), label
+        assert self.tc.get(BASE + "junk").status_code == 404
+
     def test_hmf_links(self):
         # the group links to the HMF level page, an orbit and its characters to the spaces
         # with that nebentypus (cusp forms and Eisenstein series)

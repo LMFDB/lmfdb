@@ -73,6 +73,15 @@ class HMFSpacesTest(LmfdbTest):
             assert r.status_code == 302 and r.headers["Location"].endswith(target), label
         assert 'name="jump"' in self.text(BASE)
 
+    def test_label_urls(self):
+        # a label in place of the path, as for classical modular forms
+        for label, target in [("2.2.5.1-31.1", BASE + "2.2.5.1/31.1/"),
+                              ("2.2.5.1-31.1-2.2-a", BASE + "2.2.5.1/31.1/2.2/a/"),
+                              ("2.2.5.1-31.1-2.2-a-a", BASE + "2.2.5.1/31.1/2.2/a/a/")]:
+            r = self.tc.get(BASE + label + "/")
+            assert r.status_code == 302 and r.headers["Location"].endswith(target), label
+        assert self.tc.get(BASE + "nonsense/").status_code == 404
+
     def test_embedding_lfunction(self):
         # 2.2.5.1-31.1-2.2-a-a is the newform of the elliptic curve 2.2.5.1-31.1-a, L-function 4-775-1.1-c1e2-0-0
         t = self.text(BASE + "2.2.5.1/31.1/2.2/a/a/1/1/")
@@ -286,7 +295,7 @@ class HMFSpacesTest(LmfdbTest):
 
     def test_field_grid(self):
         t = self.text(BASE + "2.2.12.1/")
-        assert "Dimensions of new cusp forms" in t
+        assert "Dimensions</a> of new cusp forms" in t
         assert "Narrow class number" in t
         # level 16.1 in weight (2,2): new cusp dimension 3, summed over the characters (each
         # form counted once: before hilbertmodularforms#612 the spaces of chi and chi*eta,
@@ -295,7 +304,7 @@ class HMFSpacesTest(LmfdbTest):
         cells = re.findall(r'<td class="center">\s*(?:<a[^>]*>)?(?:<span[^>]*>)?([0-9]+|<small)', row)
         assert cells[0] == "3", cells
         t = self.text(BASE + "2.2.12.1/?type=eis&char=trivial")
-        assert "Dimensions of new Eisenstein series" in t
+        assert "Dimensions</a> of new Eisenstein series" in t
         self.text(BASE + "2.2.5.2/", status=404)
 
     def test_space_index(self):
