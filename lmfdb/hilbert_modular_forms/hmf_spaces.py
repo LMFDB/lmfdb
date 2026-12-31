@@ -1063,6 +1063,24 @@ def old_gamma1_decomposition(field, level, weight):
     return [t[:3] for t in out]
 
 
+def trace_bound(forms):
+    """The trace bound, as for classical newspaces: the least j such that the traces of a_p at
+    the first j primes (in the order of their labels) tell the newform orbits apart, with the
+    label of the j-th prime; (0, None) for at most one orbit, None if the stored traces do not
+    suffice or are missing."""
+    if len(forms) <= 1:
+        return (0, None)
+    if not all(f.get("traces") and f.get("hecke_primes") for f in forms):
+        return None
+    primes = min((f["hecke_primes"] for f in forms), key=len)
+    if not all(f["hecke_primes"][:len(primes)] == primes for f in forms):
+        return None
+    for j in range(1, len(primes) + 1):
+        if len({tuple(f["traces"][:j]) for f in forms}) == len(forms):
+            return (j, primes[j - 1])
+    return None
+
+
 @hmf_page.route("/<field>/<level>/<weight>/")
 def hmf_weight(field, level, weight):
     """All the spaces of a level and weight, summed over the characters: the counterpart of the
@@ -1077,10 +1095,11 @@ def hmf_weight(field, level, weight):
         abort(404, "No spaces of level %s and weight %s over %s in the database" % (level, weight, field))
     cusp = [S for S in spaces if S.get("is_cuspidal", True)]
     eis = [S for S in spaces if not S.get("is_cuspidal", True)]
-    forms = {}
+    forms, allforms = {}, []
     for f in db[FORM_TABLE].search({"space_label": {"$in": [S["label"] for S in cusp if S["new_dim"]]}},
-                                   ["label", "space_label", "dim"], sort=["orbit_index"]):
+                                   ["label", "space_label", "dim", "traces", "hecke_primes"], sort=["orbit_index"]):
         forms.setdefault(f["space_label"], []).append((f["label"], url_space(f["label"]), f["dim"]))
+        allforms.append(f)
     degrees = {o["label"]: o["degree"] for o in db[ORBIT_TABLE].search(
         {"label": {"$in": [S["char_orbit_label"] for S in cusp]}}, ["label", "degree"])}
     rows = []
@@ -1108,6 +1127,7 @@ def hmf_weight(field, level, weight):
             "level_norm": spaces[0]["level_norm"], "weight": weight_tex(wt), "dims": dims, "rows": rows,
             "nonzero": len(newsp), "num_forms": sum(len(r["forms"]) for r in rows) if computed else None,
             "num_chars": len(cusp), "primes": primes, "traces": traces,
+            "trace_bound": trace_bound(allforms) if computed else None,
             "old": [(lab, url_weight(field, lab, wt), d, m) for lab, d, m in old],
             "old_complete": sum(d * m for _, d, m in old) == dims["cusp"][2]}
     label = "%s-%s-%s" % (field, level, weight)
@@ -1186,7 +1206,8 @@ def hmf_space(field, level, weight, char):
             f["eta_url"], f["psi_url"] = url_char_orbit(f["eis_eta_orbit"]), url_char_orbit(f["eis_psi_orbit"])
     info = {"S": S, "eis": eis, "forms": forms, "field": field_with_gen(field), "level": level_tex(field, level),
             "weight": weight_tex(S["weight"]), "char_url": url_char_orbit(S["char_orbit_label"]),
-            "primes": S["hecke_primes"][:NSHOW], "space_traces": (S.get("traces") or [])[:NSHOW]}
+            "primes": S["hecke_primes"][:NSHOW], "space_traces": (S.get("traces") or [])[:NSHOW],
+            "trace_bound": trace_bound(forms) if S.get("forms_computed") else None}
     if S["old_dim"]:
         old = old_decomposition(S)
         if old is not None:

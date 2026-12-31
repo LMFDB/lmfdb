@@ -10,6 +10,7 @@
   <tr><td>{{ KNOWL('character.hecke.galois_orbit', 'Character orbits') }}:</td><td>\({{ info.num_chars }}\)</td></tr>
   <tr><td>{{ KNOWL('mf.hilbert.newspace', 'Nonzero newspaces') }}:</td><td>\({{ info.nonzero }}\)</td></tr>
   <tr><td>{{ KNOWL('mf.hilbert.newform', 'Newform orbits') }}:</td><td>{% if info.num_forms is none %}not all {{ KNOWL('rcs.cande.hmf', 'computed') }}{% else %}\({{ info.num_forms }}\){% endif %}</td></tr>
+  <tr><td>{{ KNOWL('mf.hilbert.trace_bound', 'Trace bound') }}:</td><td>{% if info.trace_bound %}\({{ info.trace_bound[0] }}\){% if info.trace_bound[1] %} (the primes up to {{ info.trace_bound[1] }}){% endif %}{% else %}not determined{% endif %}</td></tr>
 </table>
 
 <h2> {{ KNOWL('mf.hilbert.gamma1', 'Dimensions') }} </h2>

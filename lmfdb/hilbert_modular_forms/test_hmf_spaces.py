@@ -106,6 +106,12 @@ class HMFSpacesTest(LmfdbTest):
         # no Fricke sign for a nontrivial character
         assert ">n/a<" in self.text(BASE + "newforms/?field_label=2.2.5.1&char_order=3")
 
+    def test_trace_bound(self):
+        # one newform orbit: trace bound 0; the level-and-weight page has its own
+        assert re.search(r"Trace bound(</a>)?:</td><td>\\\(0\\\)", self.text(BASE + "2.2.5.1/124.1/2.2/c/"))
+        t = self.text(BASE + "2.2.5.1/124.1/2.2/")
+        assert "Trace bound" in t and "not determined" not in t.split("Trace bound", 1)[1][:300]
+
     def test_label_urls(self):
         # a label in place of the path, as for classical modular forms
         for label, target in [("2.2.5.1-31.1", BASE + "2.2.5.1/31.1/"),

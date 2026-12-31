@@ -10,6 +10,7 @@
   <tr><td>{{ KNOWL('character.hecke.galois_orbit', 'Character orbit') }}:</td><td>\([\chi] = \) <a href="{{ info.char_url }}">{{ info.S.char_orbit_label }}</a>, of order \({{ info.S.char_order }}\) and conductor {{ info.S.char_conductor_label }}</td></tr>
   <tr><td>{{ KNOWL('character.hecke.order', 'Character field') }}:</td><td>{{ info.char_field | safe }}</td></tr>
   <tr><td>{{ KNOWL('mf.hilbert.newform', 'Newform orbits') }}:</td><td>{% if info.S.num_forms is none %}not {{ KNOWL('rcs.cande.hmf', 'computed') }}{% else %}\({{ info.S.num_forms }}\){% endif %}</td></tr>
+  <tr><td>{{ KNOWL('mf.hilbert.trace_bound', 'Trace bound') }}:</td><td>{% if info.trace_bound %}\({{ info.trace_bound[0] }}\){% if info.trace_bound[1] %} (the primes up to {{ info.trace_bound[1] }}){% endif %}{% else %}not determined{% endif %}</td></tr>
   <tr><td>{{ KNOWL('mf.hilbert.analytic_conductor', 'Analytic conductor') }}:</td><td>{% if info.analytic_conductor %}{{ info.analytic_conductor | safe }} &nbsp; (\(\mathrm{N}(\mathfrak{n}) \prod_i k_i^2 = {{ info.nk2 }}\)){% elif info.eis %}not defined for {{ KNOWL('mf.hilbert.eisenstein_lfunction', 'Eisenstein series') }}{% if info.eis_conductors|length == 2 %}; \(L(\eta, s)\) and \(L(\psi, s)\) have analytic conductors {{ info.eis_conductors[0] | safe }} and {{ info.eis_conductors[1] | safe }}{% endif %} &nbsp; (\(\mathrm{N}(\mathfrak{n}) \prod_i k_i^2 = {{ info.nk2 }}\)){% else %}(\(\mathrm{N}(\mathfrak{n}) \prod_i k_i^2 = {{ info.nk2 }}\)){% endif %}</td></tr>
 </table>
 
