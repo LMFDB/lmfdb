@@ -14,7 +14,7 @@ from lmfdb.utils import (
     search_wrap, display_float, factor_base_factorization_latex,
     flash_error, to_dict, comma, display_knowl, bigint_knowl, num2letters,
     SearchArray, TextBox, TextBoxNoEg, SelectBox, TextBoxWithSelect, YesNoBox,
-    DoubleSelectBox, RowSpacer, HiddenBox, SearchButtonWithSelect,
+    DoubleSelectBox, RowSpacer, HiddenBox, SneakyTextBox, SearchButtonWithSelect,
     SubsetBox, ParityMod, CountBox, send_file_from_beta,
     StatsDisplay, proportioners, totaler, integer_divisors,
     redirect_no_cache)
@@ -998,9 +998,10 @@ def newform_parse(info, query):
     parse_ints(info, query, 'analytic_rank')
     if info.get('trace_hash'):
         # set by the jump box, for a trace hash shared by several newforms
-        if not re.match(r'^\d+$', info['trace_hash'].strip()):
-            raise ValueError("Trace hash must be a nonnegative integer")
-        query['trace_hash'] = int(info['trace_hash'].strip())
+        h = info['trace_hash'].strip()
+        if not re.match(r'^\d+$', h) or int(h) >= 2**61:
+            raise ValueError("Trace hash must be an integer between 0 and 2^61")
+        query['trace_hash'] = int(h)
     parse_noop(info, query, 'atkin_lehner_string')
     parse_ints(info, query, 'fricke_eigenval')
     parse_bool(info, query, 'is_self_dual')
@@ -2020,6 +2021,14 @@ class CMFSearchArray(SearchArray):
             [level_primes, character, char_primitive, char_order, is_maximal_largest],
             [coefficient_field, self_twist, self_twist_discs, inner_twist_count, is_self_dual],
             [coefficient_ring_index, hecke_ring_generator_nbound, is_twist_minimal, projective_image, is_cuspidal]]
+
+        # set by the jump box for a trace hash shared by several newforms; shown only when
+        # present, so that pagination, sorting and refined searches keep it
+        trace_hash = SneakyTextBox(
+            name='trace_hash',
+            label='Trace hash',
+            example='1527024024688602537')
+        self.refine_array.append([trace_hash])
 
         self.space_array = [
             [level, weight, analytic_conductor, dim, num_newforms],

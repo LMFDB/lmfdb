@@ -18,9 +18,7 @@ primes `q \mid N`.
 Unlike twists of cusp forms, these are not stored in mf_twists_nf and
 mf_twists_cc, but computed here in the same format from the characters stored
 with each Eisenstein newform: ``embedded_related_objects`` gives the pair
-`(\psi,\varphi)` of every embedding, and for the newforms without stored
-embeddings, ``related_objects`` gives the Galois orbits of `\psi` and `\varphi`.
-The other members of the twist class are found through the stored
+`(\psi,\varphi)` of every embedding.  The other members of the twist class are found through the stored
 ``minimal_twist``.
 """
 from collections import Counter
@@ -103,49 +101,12 @@ def conrey_pair(urls):
     return tuple(tuple(int(x) for x in url.split('/')[2:4]) for url in urls)
 
 
-def _orbit_label(url):
-    """'Character/Dirichlet/13/e' -> '13.e'"""
-    return '.'.join(url.split('/')[2:4])
-
-
-def galois_conjugates(pair):
-    r"""
-    The Galois conjugates `(\psi^a, \varphi^a)` of a pair of characters.
-    """
-    (q1, n1), (q2, n2) = pair
-    m = order(q1, n1) * order(q2, n2) // gcd(order(q1, n1), order(q2, n2))
-    return {((q1, pow(n1, a, q1) if q1 > 1 else 1), (q2, pow(n2, a, q2) if q2 > 1 else 1))
-            for a in range(1, m + 1) if gcd(a, m) == 1}
-
-
 def character_pairs(newforms):
     r"""
     For each newform (a dictionary with the columns ``NEWFORM_COLUMNS``), the set
     of pairs `(\psi, \varphi)` of its embeddings, as Conrey labels.
     """
-    res = {}
-    missing = [f for f in newforms if not f.get('embedded_related_objects')]
-    if missing:
-        labels = {_orbit_label(url) for f in missing for url in f['related_objects']}
-        labels.update('%s.%s' % (f['level'], f['char_orbit_label']) for f in missing)
-        first = {r['label']: (r['modulus'], r['first'])
-                 for r in db.char_dirichlet.search({'label': {'$in': sorted(labels)}}, ['label', 'modulus', 'first'])}
-    for f in newforms:
-        ero = f.get('embedded_related_objects')
-        if ero:
-            res[f['label']] = {conrey_pair(urls) for urls in ero}
-            continue
-        # the newforms without stored embeddings are the only ones in their newspace with
-        # their Galois orbits of characters, so any pair in those orbits with product in
-        # the character orbit of the newform is one of its pairs
-        (q1, n1), (q2, n2) = [first[_orbit_label(url)] for url in f['related_objects']]
-        N, target = first['%s.%s' % (f['level'], f['char_orbit_label'])]
-        for m2 in galois_orbit(q2, n2):
-            m = induce(q1, n1, N) * induce(q2, m2, N) % N if N > 1 else 1
-            if min(galois_orbit(N, m)) == target:
-                res[f['label']] = galois_conjugates(((q1, n1), (q2, m2)))
-                break
-    return res
+    return {f['label']: {conrey_pair(urls) for urls in f['embedded_related_objects']} for f in newforms}
 
 
 def _is_quasimodular(f, pairs):
@@ -155,15 +116,12 @@ def _is_quasimodular(f, pairs):
 def _class_members(newform, pair):
     r"""
     The Eisenstein newforms in the database that are twists of ``newform``, whose
-    characters are ``pair``, and ``newform`` itself; or None if its minimal twist is
-    not known.
+    characters are ``pair``, and ``newform`` itself.
     """
     if newform['weight'] == 2 and pair[0] == pair[1]:
         # lambda = 1 in weight 2: the E_{alpha,alpha}, of square level, and the E^{(q)} for q | N
         levels = sorted({c * c for c in range(2, 101)} | {int(q) for q in prime_divisors(newform["level"])})
         return list(db.mf_newforms_eis.search({'weight': 2, 'is_cuspidal': False, 'level': {'$in': levels}}, NEWFORM_COLUMNS))
-    if not newform.get('minimal_twist'):
-        return None
     return list(db.mf_newforms_eis.search({'minimal_twist': newform['minimal_twist'], 'is_cuspidal': False}, NEWFORM_COLUMNS))
 
 
@@ -210,8 +168,6 @@ def eisenstein_twists(newform):
     f = _source_data(newform)
     pair = min(character_pairs([f])[f['label']])
     members = _class_members(f, pair)
-    if members is None:
-        return []
     pairs = character_pairs(members)
     counts = Counter()
     targets = {}
@@ -243,13 +199,10 @@ def eisenstein_embedded_twists(newform, embedding_label):
     f = _source_data(newform)
     ero = f.get('embedded_related_objects')
     emb = db.mf_hecke_cc_eis.lucky({'label': '%s.%s' % (f['label'], embedding_label)}, ['embedding_m'])
-    if not ero or emb is None:
+    if emb is None:
         return []
     pair = conrey_pair(ero[emb['embedding_m'] - 1])
     members = _class_members(f, pair)
-    if members is None:
-        return []
-    members = [g for g in members if g.get('embedded_related_objects')]
     pairs = character_pairs(members)
     twists = list(_twists_of_pair(f, pair, members, pairs))
     # the labels of the target embeddings

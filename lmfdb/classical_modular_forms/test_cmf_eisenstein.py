@@ -68,7 +68,10 @@ class CmfTest(LmfdbTest):
         data = self.tc.get(L + '1/6/E/a/a/').get_data(as_text=True)
         assert r'L(s,f) = \zeta(s)\, \zeta(s-5)' in data
         assert r'\varepsilon = -1' in data
-        assert 'zero of order 1' in data
+        assert 'Analytic rank' in data and r'<td>\(1\)</td>' in data
+        assert 'center \\(s = 3\\)' in data
+        # the explanations are in the knowl lfunction.eisenstein, not on the page
+        assert 'Fricke involution' not in data and 'trivial zero of a factor' not in data
         # E_2(z) - 11 E_2(11z) has an extra Euler factor at 11, and is its own dual
         data = self.tc.get(L + '11/2/E/a/a/').get_data(as_text=True)
         assert r'\left(1 - 11^{1-s}\right) \zeta(s)\, \zeta(s-1)' in data
@@ -85,6 +88,30 @@ class CmfTest(LmfdbTest):
         # a Galois orbit of dimension 2 has an L-function for each embedding, not for the orbit
         assert self.tc.get(L + '13/2/E/e/a/').status_code == 404
         assert self.tc.get(L + '1/70/E/a/a/').status_code == 404
+
+    def test_lfunction_invalid_urls(self):
+        r"""
+        L-function URLs of Eisenstein newforms or embeddings not in the database give
+        a 404, not a server error.
+        """
+        from lmfdb.lfunctions.EisensteinLfunction import (
+            EisensteinLfunctionError, _character_pair, _parse_dirichlet_url)
+        L = '/L/ModularForm/GL2/Q/holomorphic/'
+        for url in ['13/2/E/e/z/', '13/2/E/e/a/4/99/', '13/2/E/e/a/5/1/', '13/3/E/e/a/4/1/', '7/4/E/a/a/']:
+            assert self.tc.get(L + url).status_code == 404, url
+        # the data the pages are built from, if incomplete, raises the error handled as a 404
+        for bad in ['Character/Dirichlet/13', 'Character/Hecke/13/4']:
+            try:
+                _parse_dirichlet_url(bad)
+                assert False, bad
+            except EisensteinLfunctionError:
+                pass
+        try:
+            _character_pair({'label': '13.2.E.e.a', 'dim': 2, 'embedded_related_objects': None},
+                            {'label': '13.2.E.e.a.4.1', 'embedding_m': 1})
+            assert False
+        except EisensteinLfunctionError:
+            pass
 
     def test_badp(self):
         data = self.tc.get("/ModularForm/GL2/Q/holomorphic/?level_primes=7&count=100&is_cuspidal=no").get_data(as_text=True)
