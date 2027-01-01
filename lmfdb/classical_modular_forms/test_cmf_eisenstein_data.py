@@ -89,6 +89,14 @@ class EisensteinDataTest(LmfdbTest):
         assert ranks['13.2.E.e.a'] == 0
         assert ranks['11.2.E.a.a'] == 0
 
+    def test_characters_and_minimal_twists_stored(self):
+        r"""
+        Every Eisenstein newform has the characters of its embeddings and its minimal
+        twist stored, which the twists computed in ``eisenstein_twists`` use.
+        """
+        for col in ['embedded_related_objects', 'minimal_twist']:
+            assert db.mf_newforms_eis.count({'is_cuspidal': False, col: None}) == 0, col
+
     def test_embedded_characters(self):
         r"""
         For every embedding of an Eisenstein newform of level at most 60, the
@@ -113,10 +121,6 @@ class EisensteinDataTest(LmfdbTest):
         for code, f in forms.items():
             N, k = f['level'], f['weight']
             ero = f.get('embedded_related_objects')
-            if not embeddings[code]:
-                # newforms of large dimension have no embeddings stored, so no characters for them
-                assert ero is None, f['label']
-                continue
             assert ero is not None and len(ero) == f['dim'] == len(embeddings[code]), f['label']
             for m, conrey, ap_normalized in embeddings[code]:
                 (q1, n1), (q2, n2) = conrey_pair(ero[m - 1])
