@@ -3,6 +3,7 @@
 from collections import defaultdict
 from ast import literal_eval
 import re
+from urllib.parse import urlencode
 
 from flask import request, url_for
 from functools import reduce
@@ -737,10 +738,12 @@ class WebNewform():
             if f_url[1:-1] not in [u.strip('/') for u in (related_objects or [])]:
                 res.append(('Modular form ' + f_label, f_url))
 
-        # finally L-functions
+        # finally L-functions, under their own labels (degree-conductor-...)
         if self.weight[0] <= 200:
-            if (self.dim==1 or not self.embedding_label) and db.lfunc_instances.exists({'url': nf_url[1:]}):
-                res.append(('L-function ' + self.label, '/L' + nf_url + '/'))
+            if (self.dim==1 or not self.embedding_label) and self.lfunction_label:
+                res.append(('L-function ' + self.lfunction_label, self.lfunction_url))
+            if self.standard_lfunction_label:
+                res.append(('Standard L-function ' + self.standard_lfunction_label, self.standard_lfunction_url))
 #            if self.embedding_label is None and len(self.conrey_indexes)*self.rel_dim > 50:
 #                res = [list(map(str, elt)) for elt in res]
                 # properties_lfun(initialFriends, label, nf_url, conrey_indexes, rel_dim)
@@ -754,6 +757,36 @@ class WebNewform():
 
         return res
 
+
+    @lazy_attribute
+    def _newform_url(self):
+        """the URL of the newform orbit, without the leading and trailing slashes"""
+        weight = '.'.join(str(w) for w in self.weight)
+        return '/'.join(['ModularForm/GSp/Q', str(self.degree), self.family, str(self.level), weight,
+                         self.char_orbit_label, self.hecke_orbit_label])
+
+    @lazy_attribute
+    def lfunction_label(self):
+        """The label (degree-conductor-...) of the spin L-function of the newform orbit in the
+        LMFDB, from lfunc_instances (the instance URL is that of the orbit); None if there is none"""
+        return db.lfunc_instances.lucky({'url': self._newform_url}, 'label')
+
+    @property
+    def lfunction_url(self):
+        return '/L/' + self._newform_url + '/'
+
+    # The standard L-function would be the instance at the URL of the orbit followed by /std; no
+    # standard L-function of a Siegel newform is in the LMFDB yet.
+    @lazy_attribute
+    def standard_lfunction_label(self):
+        """The label of the standard L-function in the LMFDB (lfunc_instances), or None"""
+        if self.higher_degree:
+            return None
+        return db.lfunc_instances.lucky({'url': self._newform_url + '/std'}, 'label')
+
+    @property
+    def standard_lfunction_url(self):
+        return '/L/' + self._newform_url + '/std/'
 
     @lazy_attribute
     def _arthur_labels(self):
@@ -959,16 +992,11 @@ class WebNewform():
 
     @lazy_attribute
     def standard_lfunction_description(self):
-        """HTML: the standard L-function, and for a Saito-Kurokawa or Yoshida lift its factorization"""
+        """HTML: for a Saito-Kurokawa or Yoshida lift, the factorization of its standard L-function
+        (the definition and the Euler factors are in the knowl mf.siegel.standard_lfunction)"""
         k, j = self.weight
         w = 2 * k + j - 3
         zeta = r'<a href="%s">\(\zeta(s)\)</a>' % url_for('l_functions.l_function_riemann_page')
-        intro = (r'<p>The standard \(L\)-function \(L(f, s, \mathrm{std})\) of degree 5 comes from the 5-dimensional '
-                 r'representation of the dual group \(\mathrm{Sp}(4)\) (\(\Lambda^2\) of the spin representation, '
-                 r'without its trivial summand). In the arithmetic normalization its motivic weight is \(%d\), and its '
-                 r'Euler factor at a prime \(p\) not dividing the level, with \(W = p^{%d}\), is'
-                 r'\[1 - (a_p^2 - a_{p^2} - W) T + W a_{p^2} T^2 - W^2 a_{p^2} T^3 + W^3 (a_p^2 - a_{p^2} - W) T^4 - W^5 T^5,\]'
-                 r'where \(a_n\) are the coefficients of the spin Dirichlet series.</p>' % (2 * w, w))
         f_url = None
         if self.aut_rep_type == 'P' and j == 0:
             cmf_base = 'ModularForm/GL2/Q/holomorphic/'
@@ -978,24 +1006,19 @@ class WebNewform():
                 f_url = lifted[0]
         if f_url:
             g_label = '.'.join(f_url.split('/')[4:])
-            Lg = r'L(g,\cdot)'
             if db.lfunc_instances.exists({'url': f_url}):
                 Lg = r'<a href="/L/%s/">\(L(g, \cdot)\)</a>' % f_url
             else:
                 Lg = r'\(L(g, \cdot)\)'
             sh = lambda a: 's' if a == 0 else 's - %d' % a
-            return intro + (r'<p>As \(f\) is the Saito&ndash;Kurokawa lift of \(g\) = <a href="/%s/">%s</a>, '
-                            r'\[L(f, s, \mathrm{std}) = \zeta(%s)\, L(g, %s)\, L(g, %s),\] '
-                            r'where %s is the \(L\)-function of \(g\) and %s the Riemann zeta function.</p>'
-                            % (f_url, g_label, sh(w), sh(k - 1), sh(k - 2), Lg, zeta))
+            return (r'<p>As \(f\) is the Saito&ndash;Kurokawa lift of \(g\) = <a href="/%s/">%s</a>, '
+                    r'\[L(f, s, \mathrm{std}) = \zeta(%s)\, L(g, %s)\, L(g, %s),\] '
+                    r'where %s is the \(L\)-function of \(g\) and %s the Riemann zeta function.</p>'
+                    % (f_url, g_label, sh(w), sh(k - 1), sh(k - 2), Lg, zeta))
         if self.aut_rep_type == 'Y':
-            return intro + (r'<p>For a Yoshida lift of a pair of classical newforms \((g, h)\), '
-                            r'\(L(f, s, \mathrm{std}) = \zeta(s - %d)\, L(g \otimes h, s)\), with the Rankin&ndash;Selberg '
-                            r'\(L\)-function of \(g\) and \(h\).</p>' % w)
-        if self.aut_rep_type == 'G':
-            return intro + (r'<p>The LMFDB does not have this \(L\)-function: it needs the eigenvalues of \(T(p^2)\) at every '
-                            r'prime up to several thousand, which have not been computed.</p>')
-        return intro
+            return (r'<p>As \(f\) is a Yoshida lift of a pair of classical newforms \((g, h)\), '
+                    r'\(L(f, s, \mathrm{std}) = \zeta(s - %d)\, L(g \otimes h, s)\).</p>' % w)
+        return ''
 
     @property
     def downloads(self):
@@ -1472,8 +1495,9 @@ class WebNewform():
             return r'no (minimal twist has level %s)' % (self.minimal_twist.split('.')[2]) if self.minimal_twist else r'no'
 
     def display_newspace(self):
-        # as on the space page: S_{k,j}^new(K(N)) etc. (common_latex)
-        return r'\(%s\)' % common_latex(self.family, self.level, ",".join(str(w) for w in self.weight), None, "S", 0, "new")
+        # as on the space page: S_{k,j}^new(K(N)) etc., S_k^new(Sp(2n, Z)) in degree n > 2 (common_latex)
+        weight = str(self.weight[0]) if self.higher_degree else ",".join(str(w) for w in self.weight)
+        return r'\(%s\)' % common_latex(self.family, self.level, weight, None, "S", 0, "new", degree=self.degree)
 
     def display_hecke_cutters(self):
         acting_on = f"acting on {self.display_newspace()}"
@@ -2280,36 +2304,35 @@ function switch_basis(btype) {
         else:
             return coeff_to_power_series([0,1], prec=2)._latex_()
 
-    def fourier_normalization(self):
-        """A sentence on how the stored Fourier coefficients are normalized (see smf_hecke_nf.qexp_*)."""
+    def fourier_invariants(self):
+        """[(label, value)] for the table at the start of the Fourier coefficients section: the
+        precision, the basis and the normalization of the stored coefficients (smf_hecke_nf.qexp_*).
+        The conventions are explained in the knowls mf.siegel.fourier_coefficients and
+        mf.siegel.fourier_coefficients.normalization."""
         P = getattr(self, 'fourier_prec', None)
         if P is None:
-            return ""
+            return []
         idx = getattr(self, 'fourier_order_index', None) or 1
         rational_only = getattr(self, 'fourier_ideal_index', None) is None    # no maximal order of the field
         jdx = getattr(self, 'fourier_ideal_index', None) or 1
-        ring = display_knowl('mf.siegel.coefficient_ring', title='coefficient ring')
-        s = r"The coefficients \(a(T)\) with \(T = [a, b, c]\), \(a + c/N \lt %s\), are stored. " % P
-        if idx == 1:
-            o = r"the %s \(\mathcal{O}\)" % ring
-            O = r"\mathcal{O}"
-        else:
-            s += (r"They generate a module \(I\) over the %s \(\mathcal{O}\), whose order \(\mathcal{O}' = \{x : x I \subseteq I\}\) "
-                  r"contains \(\mathcal{O}\) with index \(%s\); they are written in the basis \(1, %s\) of \(\mathcal{O}'\) below. ") % (ring, idx, self._fourier_gamma_names())
-            o = r"\(\mathcal{O}'\)"
-            O = r"\mathcal{O}'"
-        if self.weight[1]:
-            s += r"Here the coefficients are the components of all the \(a(T)\). "
+        norm_knowl = 'mf.siegel.fourier_coefficients.normalization'
+        rows = [(display_knowl('mf.siegel.fourier_coefficients', title='Precision'),
+                 r"\(a(T)\) for \(T = [a, b, c]\) with \(a + c/N \lt %s\)" % P)]
+        if self.dim > 1 or idx > 1:
+            if idx == 1:
+                basis = r"the %s \(\mathcal{O}\)" % display_knowl('mf.siegel.coefficient_ring', title='coefficient ring')
+            else:
+                basis = r"\(1, %s\), of an order \(\mathcal{O}' \supseteq \mathcal{O}\) of index \(%s\)" % (self._fourier_gamma_names(), idx)
+            rows.append((display_knowl(norm_knowl, title='Basis'), basis))
+        O = r"\mathcal{O}" if idx == 1 else r"\mathcal{O}'"
         if rational_only:
-            return s + (r"They are scaled by a rational number so that their coordinates in the basis of the %s are coprime integers, "
-                        r"the first nonzero coordinate at the index of least discriminant being positive: this determines the form up to sign. "
-                        r"The finer normalization by an element of the coefficient field needs the ring of integers, the class group and the units of the field, "
-                        r"which were not computed (the class group and units are computed under GRH, within 24 hours).") % ring
-        if jdx == 1:
-            return s + r"They are normalized to generate %s: this determines the form up to a unit of \(%s\)." % (o, O)
-        return s + (r"No multiple of the form has coefficients generating %s, as \(I\) is not a principal ideal of \(%s\). "
-                    r"They are normalized to generate an integral ideal \(J\) of \(%s\) of least index \([%s : J] = %s\) among the multiples \(cI\) "
-                    r"(the least in Hermite normal form if there are several; \(J\) is in the download): this determines the form up to a unit of \(%s\).") % (o, O, O, O, jdx, O)
+            norm = "rational scaling: coprime integer coordinates"
+        elif jdx == 1:
+            norm = r"the coefficients generate \(%s\)" % O
+        else:
+            norm = r"the coefficients generate an ideal \(J\) of index \([%s : J] = %s\) (not principal)" % (O, jdx)
+        rows.append((display_knowl(norm_knowl, title='Normalization'), norm))
+        return rows
 
     def fourier_normalization_condition(self):
         """One line on what the normalization of the stored Fourier coefficients rests on
@@ -2317,9 +2340,9 @@ function switch_basis(btype) {
         kind = getattr(self, 'fourier_normalization_kind', None)
         norm = display_knowl('mf.siegel.fourier_coefficients.normalization', title='normalization')
         if kind == 'GRH':
-            return "The %s assumes GRH: the class group and units of the coefficient field were computed without certification." % norm
+            return "The %s assumes GRH." % norm
         if kind == 'rational':
-            return "The %s is only a rational scaling, as the class group and units of the coefficient field are not available." % norm
+            return "The %s is only a rational scaling." % norm
         return ""
 
     def _fourier_gamma_names(self):
@@ -2355,18 +2378,13 @@ function switch_basis(btype) {
 
     @lazy_attribute
     def fourier_vector_note(self):
-        """For weight det^k Sym^j, j > 0: how a coefficient is written (empty for scalar weight)."""
+        """For weight det^k Sym^j, j > 0: a pointer to how a coefficient is written (empty for scalar weight)"""
         k, j = self.weight
         if j == 0:
             return ""
         mons = [("x^{%d}" % (j - i) if j - i > 1 else ("x" if j - i == 1 else "")) + ("y^{%d}" % i if i > 1 else ("y" if i == 1 else "")) for i in range(j + 1)]
-        return (r"The weight is \(\det^{%d} \mathrm{Sym}^{%d}\), realized on the polynomials \(P(x, y)\) of degree %d with "
-                r"\(\rho(g) P(x, y) = \det(g)^{%d} P((x, y)\, g)\); a coefficient \(a(T)\) is shown as the column of the "
-                r"coefficients of \(%s\) in \(P\)%s.  For \(U \in \mathrm{GL}_2(\mathbb{Z})\) with \(N \mid U_{12}\), "
-                r"\(a(U^t T U) = \rho(U^t)\, a(T)\).") % (
-                    k, j, j, k, ", ".join(mons),
-                    r" (for \(j = 2\), \(P = (x, y)\, M (x, y)^t\) for the symmetric matrix \(M = a(T)\), "
-                    r"so the column is \(M_{11}, 2M_{12}, M_{22}\))" if j == 2 else "")
+        return r"Each \(a(T)\) is the column of the coefficients of \(%s\) (%s)." % (
+            ", ".join(mons), display_knowl('mf.siegel.fourier_coefficients.vector_valued', title='vector-valued forms'))
 
     def fourier_order_basis(self):
         """A table giving the basis 1, gamma_1, ... of O' in terms of the basis of the coefficient ring."""
@@ -2393,23 +2411,65 @@ function switch_basis(btype) {
     # TeX; coefficients and the Laurent polynomials in q_12 are compressed as on the classical pages.
     QEXP_BUDGET = 2000
     QEXP_ZTHRESH = 150
-    QEXP_MMAX = 3      # the views show phi_1, ..., phi_3 and the full expansion up to n, m <= 3
+    QEXP_MMAX = 3      # by default the views show phi_1, ..., phi_3 and the full expansion up to n, m <= 3
+    QEXP_VIEWS = ('fj', 'full')
 
     @lazy_attribute
     def has_short_qexp(self):
         return not self.higher_degree and self.weight[1] == 0 and db.smf_qexp_short.exists({'hecke_orbit_code': self.hecke_orbit_code})
 
     @lazy_attribute
+    def qexp_levels_stored(self):
+        """the bound B of smf_qexp_short: every a(n, r, m) with n, m <= B is stored (trace n + N m <= B + N B)"""
+        t = db.smf_qexp_short.max('trace', {'hecke_orbit_code': self.hecke_orbit_code})
+        return (t or 0) // (self.level + 1)
+
+    @lazy_attribute
+    def qexp_levels(self):
+        """the number M of Fourier-Jacobi coefficients phi_1, ..., phi_M shown, and of the levels
+        max(n, m) <= M of the full expansion: QEXP_MMAX, or the request argument qexp_levels
+        (between 1 and the stored bound)"""
+        try:
+            M = int(request.args.get('qexp_levels', self.QEXP_MMAX))
+        except (ValueError, TypeError, RuntimeError):
+            M = self.QEXP_MMAX
+        return max(1, min(M, self.qexp_levels_stored or self.QEXP_MMAX))
+
+    @lazy_attribute
+    def qexp_view(self):
+        """the view of the expansion shown first: 'fj' (Fourier-Jacobi, the default) or 'full', from the request argument qexp_view"""
+        try:
+            view = request.args.get('qexp_view', 'fj')
+        except RuntimeError:
+            view = 'fj'
+        return view if view in self.QEXP_VIEWS else 'fj'
+
+    def qexp_levels_url(self, M, view='fj'):
+        """the URL of this page with M levels of the expansion, in the view view (the other arguments kept)"""
+        args = {k: v for k, v in request.args.items() if k not in ('qexp_levels', 'qexp_view')}
+        args['qexp_levels'] = M
+        if view == 'full':
+            args['qexp_view'] = 'full'
+        return '?' + urlencode(args) + '#qexp-anchor'
+
+    def _qexp_budget(self, full=False):
+        # the character budget of each expansion grows with the number of levels M shown: like M
+        # for each phi_m, like M^2 for the full expansion (QEXP_BUDGET for the default M = 3)
+        M = max(self.qexp_levels, self.QEXP_MMAX)
+        return self.QEXP_BUDGET * M**2 // self.QEXP_MMAX**2 if full else self.QEXP_BUDGET * M // self.QEXP_MMAX
+
+    @lazy_attribute
     def _short_qexp(self):
-        # only the rows with m <= QEXP_MMAX are displayed: trace = n + N m <= 7 + N QEXP_MMAX
-        N = self.level
-        query = {'hecke_orbit_code': self.hecke_orbit_code, 'trace': {'$lte': 7 + N * self.QEXP_MMAX}}
+        # only the rows with n, m <= M are displayed, M = qexp_levels: trace = n + N m <= M + N M
+        # (and the rows of m = 1 up to n = 7, as before, for the default M = 3)
+        N, M = self.level, self.qexp_levels
+        query = {'hecke_orbit_code': self.hecke_orbit_code, 'trace': {'$lte': max(M, 7) + N * M}}
         return {(r['qf'][0], r['qf'][1], r['qf'][2] // N): r['coeff']
                 for r in db.smf_qexp_short.search(query, ['qf', 'coeff'])}
 
     @lazy_attribute
     def short_qexp_bound(self):
-        """the largest B such that every a(n, r, m) with n <= B and m <= QEXP_MMAX is stored"""
+        """the largest B such that every a(n, r, m) with n <= B and m <= qexp_levels is stored"""
         return max((n for n, _, m in self._short_qexp if m == 1), default=0)
 
     def _qexp_coeff_tex(self, coeff):
@@ -2478,12 +2538,13 @@ function switch_basis(btype) {
     def _qexp_pow(v, e):
         return '' if e == 0 else (v if e == 1 else '%s^{%d}' % (v, e))
 
-    def _qexp_fit(self, render, bmax):
-        """render(b) for the largest b <= bmax within QEXP_BUDGET (at least b = 1)"""
+    def _qexp_fit(self, render, bmax, full=False):
+        """render(b) for the largest b <= bmax within the budget _qexp_budget (at least b = 1)"""
         best = None
+        budget = self._qexp_budget(full)
         for b in range(1, bmax + 1):
             s = render(b)
-            if best is not None and len(s) > self.QEXP_BUDGET:
+            if best is not None and len(s) > budget:
                 break
             best = s
         return best or ''
@@ -2510,7 +2571,7 @@ function switch_basis(btype) {
                 if z:
                     terms.append(('+', z + self._qexp_pow('q_1', n) + self._qexp_pow('q_2', N * m)))
             return (self._qexp_join(terms) or '0') + r' + O(q_1^{%d}, q_2^{%d})' % (b + 1, N * (b + 1))
-        return self._qexp_fit(render, min(self.short_qexp_bound, self.QEXP_MMAX))
+        return self._qexp_fit(render, min(self.short_qexp_bound, self.qexp_levels), full=True)
 
     # ------------------------------------------------------------------ coefficient lookup
     def _class_value(self, key, sign, t=None):

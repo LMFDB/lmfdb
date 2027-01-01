@@ -2,6 +2,27 @@
 
 {% block show_results %}
 
+{% if info.switch_text %}
+{# as the dimension tables of the classical pages (cmf_dimension_space_search_results.html) #}
+<script>
+  function switch_space(newspace) {
+  $('.table_hidable').hide();
+  $('.table_' + newspace).show();
+  $('.a_switcher').removeClass('inactive');
+  $('.a_' + newspace).addClass('inactive');
+  $('.span_switcher').removeClass('disable-links');
+  $('.span_' + newspace).addClass('disable-links');
+  }
+</script>
+<p>Use these links to change the {{ KNOWL('mf.siegel.automorphic_type', title='automorphic types') }} of the newforms counted in the table.</p>
+<table>
+  <tr>
+    {% for X in info.cusp_types %}
+    <td><span class="span_switcher span_{{X}}new{% if X=='S' %} disable-links{% endif %}"><a class="a_switcher a_{{X}}new{% if X=='S' %} inactive{% endif %}" onclick="switch_space('{{X}}new'); return false" href="#">{{ info.switch_text(X, 'new') }}</a></span></td>
+    {% endfor %}
+  </tr>
+</table>
+{% endif %}
 <p>The dimensions shown below are for the space of newforms in each weight and level satisfying the specified conditions.</p>
 
 {% include 'smf_dimension_table_display.html' %}

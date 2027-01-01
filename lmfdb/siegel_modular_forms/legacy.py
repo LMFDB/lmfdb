@@ -191,7 +191,7 @@ def space_url(N, k, j, degree=2):
     if db.smf_newspaces.exists({'label': '%d.K.%d.%d.%d.a' % (degree, N, k, j)}):
         return url_for('smf.by_url_space_label', degree=degree, family='K', level=N,
                        weight='%d.%d' % (k, j), char_orbit_label='a')
-    return url_for('smf.index', degree=degree, family='K', level=N, weight='(%d,%d)' % (k, j))
+    return url_for('smf.index', degree=degree, family='K', level=N, weight='(%d,%d)' % (k, j), aut_rep_type='any')
 
 
 def redirect_sample(key):
@@ -212,7 +212,8 @@ def redirect_family(name):
         flash_info("The family %s of the old Siegel modular forms pages is not in the database." % name)
         return redirect(url_for('smf.index'), 302)
     fam, N, weight = f[:3]
-    args = {'search_type': 'List', 'family': fam}
+    # the old collections listed the forms of every type
+    args = {'search_type': 'List', 'family': fam, 'aut_rep_type': 'any'}
     if len(f) > 3:
         args['degree'] = f[3]
     if N is not None:
