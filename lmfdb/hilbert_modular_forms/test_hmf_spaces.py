@@ -112,6 +112,17 @@ class HMFSpacesTest(LmfdbTest):
         t = self.text(BASE + "2.2.5.1/124.1/2.2/")
         assert "Trace bound" in t and "not determined" not in t.split("Trace bound", 1)[1][:300]
 
+    def test_review_fixes(self):
+        # statistics links: forms_computed and num_forms are parsed, including ranges
+        # (unfiltered, the cusp spaces with computed newforms are "at least 1000")
+        assert "at least 1000" in self.text(BASE + "spaces/?forms_computed=True")
+        for q, n in [("num_forms=2", 337), ("num_forms=5-8", 109)]:
+            t = re.sub("<[^>]+>", "", self.text(BASE + "spaces/?forms_computed=True&" + q))
+            assert "of %d matches" % n in t, q
+        # the Eisenstein download pairs psi with eta against the eigenvalues, and sets chi = eta psi
+        t = self.text(BASE + "2.2.40.1/9.1/2.2/E-a/a/download/magma")
+        assert "assert #pairs eq 1;" in t and "chi := Extend(eta, GN) * Extend(psi, GN);" in t
+
     def test_label_urls(self):
         # a label in place of the path, as for classical modular forms
         for label, target in [("2.2.5.1-31.1", BASE + "2.2.5.1/31.1/"),

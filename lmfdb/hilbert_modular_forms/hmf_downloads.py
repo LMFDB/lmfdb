@@ -86,8 +86,25 @@ def newform_magma(f, h):
         for name, lab in [("eta", f["eis_eta_orbit"]), ("psi", f["eis_psi_orbit"])]:
             mod = lab.split("-")[1]
             M = ideal_from_label(K, mod)
-            out += ["%sModulus := ideal<ZF | %s>;" % (name, ", ".join("F!%s" % list(g) for g in M.gens_reduced())),
-                    _magma_char(name, lab, name + "Modulus", n)]
+            out += ["%sModulus := ideal<ZF | %s>;" % (name, ", ".join("F!%s" % list(g) for g in M.gens_reduced()))]
+        # eta is the representative of its orbit; psi is not picked independently, since only
+        # some members of its orbit pair with that eta (e.g. for 2.2.40.1-9.1-2.2-E-a-a, eta and
+        # psi are inverse quartic characters), but matched with eta against the eigenvalues
+        out += [_magma_char("eta", f["eis_eta_orbit"], "etaModulus", n),
+                "// psi: the character of modulus psiModulus (its conductor) with eta(p) + psi(p) Nm(p)^(k-1)",
+                "// equal to the eigenvalues at the primes not dividing NN, under an embedding of K;",
+                "// chi is then eta psi",
+                "psiOrder := %d;" % _orbit_values(f["eis_psi_orbit"])[0],
+                "L := CyclotomicField(LCM([Order(eta), psiOrder, 2]));",
+                "good := [P : P in primes | Valuation(NN, P) eq 0];",
+                "embs := Type(K) eq FldRat select [Coercion(K, L)] else [hom<K -> L | r[1]> : r in Roots(DefiningPolynomial(K), L)];",
+                "pairs := [<c, e> : c in Elements(HeckeCharacterGroup(psiModulus, [1..%d])), e in embs |" % n,
+                "  Order(c) eq psiOrder and",
+                "  forall{P : P in good | e(heckeEigenvalues[P]) eq L!eta(P) + L!c(P) * Norm(P)^(k[1] - 1)}];",
+                "assert #pairs eq 1;",
+                "psi := pairs[1][1];",
+                "GN := HeckeCharacterGroup(NN, [1..%d]);" % n,
+                "chi := Extend(eta, GN) * Extend(psi, GN);"]
         out += ["// With the hilbertmodularforms package (github.com/edgarcosta/hilbertmodularforms):",
                 "// M := GradedRingOfHMFs(F, 100); E := EisensteinSeries(HMFSpace(M, NN, k, chi), eta, psi);"]
         return "\n".join(out) + "\n"

@@ -431,10 +431,13 @@ class SpaceSearchArray(SearchArray):
                       example="1", example_span="1 or 1-4")
         char = TextBox(name="char_orbit_label", label="Character", knowl="character.hecke",
                        example="2.2.5.1-20.1-b", example_span="a Hecke character orbit label, e.g. 2.2.5.1-20.1-b")
+        nforms = TextBox(name="num_forms", label="Newforms", knowl="mf.hilbert.newform",
+                         example="2", example_span="2 or 5-8: the number of newform orbits, in spaces where they are computed")
+        computed = YesNoBox(name="forms_computed", label="Newforms computed", knowl="rcs.cande.hmf", example_col=True)
         cusp = cuspidal_box()
         count = CountBox()
-        self.browse_array = [[field, level], [weight, order], [dim, cusp], [char]]
-        self.refine_array = [[field, level, weight], [order, dim, cusp], [char]]
+        self.browse_array = [[field, level], [weight, order], [dim, cusp], [char, nforms], [computed]]
+        self.refine_array = [[field, level, weight], [order, dim, cusp], [char, nforms, computed]]
         if has_nk2(SPACE_TABLE):
             self.browse_array[-1].append(nk2_box())
             self.refine_array[-1].append(nk2_box())
@@ -478,6 +481,11 @@ def space_jump(info):
 def space_search(info, query):
     parse_common(info, query)
     parse_ints(info, query, "new_dim")
+    # as linked from the statistics page, e.g. forms_computed=True&num_forms=5-8
+    parse_bool(info, query, "forms_computed")
+    if info.get("num_forms"):
+        parse_ints(info, query, "num_forms")
+        query["forms_computed"] = True
 
 
 def parse_common(info, query):
