@@ -8,7 +8,9 @@ Rewrites <rows dir>/hmf_newforms_<field>.jsonl, setting on every row:
 * self_twists: orbit labels of the primitive quadratic characters chi, of conductor
   dividing the level, with f (x) chi = f, i.e. a_p = 0 at every good prime p among the
   first primes with chi(p) = -1 (tested on the exact eigenvalues; at least MINZERO
-  such primes are required).
+  such primes are required).  For a capped orbit (no exact eigenvalues) a nonzero trace
+  rules chi out, but zero traces prove nothing: if some chi is not ruled out, self_twists
+  and is_cm stay null.
 * is_cm: whether one of them is odd at every real place (it then cuts out a CM
   extension of F).
 * base_change: [[classical newform label, twist]] for the classical newforms g with
@@ -99,27 +101,38 @@ def main(FIELD, orbit_file, rowsdir):
             cache[key] = [dict(zip(["label", "dim", "cond", "parity", "traces"], r)) for r in cur]
         return cache[key]
 
-    n_st = n_cm = n_bc = n_tw = 0
+    n_st = n_cm = n_bc = n_tw = n_unknown = 0
     for r in rows:
         r["self_twists"], r["is_cm"], r["base_change"], r["is_base_change"] = None, None, None, None
         if not r.get("is_cuspidal", True):
             continue
         hp = r["hecke_primes"]
+        # capped orbits (dimension above the cap) store no exact eigenvalues, only traces
         ev = hecke[r["label"]]["eigenvalues"]
         N = ideals[r["level_label"]]
         good = [i for i, p in enumerate(hp) if N.valuation(pinfo[p]["P"]) == 0]
-        # self-twists
-        st = []
+        # self-twists: a_p = 0 at the good primes with chi(p) = -1.  Without exact eigenvalues a
+        # nonzero trace still rules chi out, but zero traces do not prove a_p = 0, and then the
+        # self-twists (and CM) stay unknown
+        st, unknown = [], False
         for chi in chis:
             if not cond_divides(chi["cond"], r["level_label"]):
                 continue
             minus = [i for i in good if i < NCHI and chi["val"][i] == -1]
-            if len(minus) >= MINZERO and all(all(QQ(c) == 0 for c in ev[i]) for i in minus):
+            if len(minus) < MINZERO:
+                continue
+            if ev is None:
+                if all(r["traces"][i] == 0 for i in minus):
+                    unknown = True
+            elif all(all(QQ(c) == 0 for c in ev[i]) for i in minus):
                 st.append(chi)
-        r["self_twists"] = [c["label"] for c in st]
-        r["is_cm"] = any(c["odd"] for c in st)
-        n_st += bool(st)
-        n_cm += r["is_cm"]
+        if not unknown:
+            r["self_twists"] = [c["label"] for c in st]
+            r["is_cm"] = any(c["odd"] for c in st)
+            n_st += bool(st)
+            n_cm += r["is_cm"]
+        else:
+            n_unknown += 1
 
         k = r["weight"][0]
         if r["weight"] != [k] * len(r["weight"]):
@@ -187,8 +200,9 @@ def main(FIELD, orbit_file, rowsdir):
     with open(forms_path, "w") as fh:
         for r in rows:
             fh.write(json.dumps(r) + "\n")
-    print("%s: %d orbits with a self-twist, %d CM; %d base changes from Q, %d more twists of one; %d classical queries"
-          % (FIELD, n_st, n_cm, n_bc, n_tw, len(cache)))
+    print("%s: %d orbits with a self-twist, %d CM, %d capped orbits with self-twists unknown; "
+          "%d base changes from Q, %d more twists of one; %d classical queries"
+          % (FIELD, n_st, n_cm, n_unknown, n_bc, n_tw, len(cache)))
 
 
 if __name__ == "__main__":

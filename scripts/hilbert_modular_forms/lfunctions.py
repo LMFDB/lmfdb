@@ -162,6 +162,19 @@ def complete_primes(K, aP, p):
     return all(P in aP for P, _ in K.ideal(p).factor())
 
 
+def leading_term_str(lt, self_dual):
+    """The leading term [re, im] from the driver as stored: a real decimal string when the
+    L-function is self-dual (it is then real), else "re + im*I" (as makeLfromdata reads it)."""
+    if lt is None:
+        return None
+    if isinstance(lt, str):
+        return lt
+    re_, im_ = lt
+    if self_dual:
+        return re_
+    return "%s %s %s*I" % (re_, "-" if im_.startswith("-") else "+", im_.lstrip("-"))
+
+
 def run_driver(driver, header, factors, workdir):
     lines = [header]
     for p in sorted(factors):
@@ -278,7 +291,7 @@ def main(field, rows_dir, driver, export_files, outpath, euler_only=False):
                        "euler_factors": [c for _, c in sorted(stored)],
                        "euler_primes": [int(p) for p, _ in sorted(stored)],
                        "bad_primes": [int(p) for p in bad], "nmax": res["nmax"], "rank": res.get("rank"),
-                       "root_number": res.get("sign"), "leading_term": res.get("leading_term"),
+                       "root_number": res.get("sign"), "leading_term": leading_term_str(res.get("leading_term"), selfdual),
                        "positive_zeros": res.get("zeros", [])[:NZEROS],
                        "dual_zeros": (res.get("dual_zeros") or [])[:NZEROS] or None,
                        "plot_delta": res.get("plot_delta"), "plot_values": [float(v) for v in res["plot_values"]] if res.get("plot_values") else None,

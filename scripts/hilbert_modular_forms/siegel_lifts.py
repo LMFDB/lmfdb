@@ -47,7 +47,7 @@ def main(field, outpath, suffix="_test"):
     maxlevel = {}
     out, stats = [], Counter()
     for f in db["hmf_newforms" + suffix].search({"field_label": field, "is_cuspidal": True, "char_order": 1},
-                                                ["label", "weight", "level_norm", "is_base_change"]):
+                                                ["label", "weight", "level_norm", "is_base_change", "hecke_primes", "traces"]):
         w = f["weight"]
         if w[0] == w[1] and f.get("is_base_change") is not False:
             continue
@@ -59,13 +59,8 @@ def main(field, outpath, suffix="_test"):
         N = d**2 * f["level_norm"]
         if N > maxlevel[tuple(sw)]:
             continue
-        h = db["hmf_hecke_nf" + suffix].lookup(f["label"], ["field_poly", "hecke_primes", "eigenvalues"])
-        if len(h["field_poly"]) == 2:
-            tr = lambda e: QQ(e[0])
-        else:
-            L = NumberField(PolynomialRing(QQ, "y")([QQ(c) for c in h["field_poly"]]), "b")
-            tr = lambda e: L([QQ(c) for c in e]).trace()
-        ap = {p: tr(e) for p, e in zip(h["hecke_primes"], h["eigenvalues"])}
+        # the stored traces, which capped orbits (no exact eigenvalues) have too
+        ap = {p: QQ(t) for p, t in zip(f["hecke_primes"], f["traces"])}
         lam = {}
         for p in prime_range(100):
             if N % p:

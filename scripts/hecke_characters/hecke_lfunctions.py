@@ -93,6 +93,19 @@ def dirichlet_label(psi, modulus):
     raise ValueError("no Dirichlet character of modulus %d with these values" % modulus)
 
 
+def leading_term_str(lt, self_dual):
+    """The leading term [re, im] from the driver as stored: a real decimal string when the
+    L-function is self-dual (it is then real), else "re + im*I" (as makeLfromdata reads it)."""
+    if lt is None:
+        return None
+    if isinstance(lt, str):
+        return lt
+    re_, im_ = lt
+    if self_dual:
+        return re_
+    return "%s %s %s*I" % (re_, "-" if im_.startswith("-") else "+", im_.lstrip("-"))
+
+
 def run_driver(driver, header, factors, workdir, max_t=MAX_T, prec=TARGET_PREC):
     lines = [header]
     for p in sorted(factors):
@@ -185,7 +198,13 @@ def main(field, driver, outpath, suffix="_test", resume=False, only=None, max_t=
                     r = sum(e * val[P] for P, e in K.ideal(p).factor()) + (QQ(1) / 2 if kronecker_symbol(dF, p) == -1 else 0)
                     psi[p] = r - r.floor()
                 cc = dirichlet_label(psi, cond)
-                selfdual = d <= 2
+                # self-dual after induction to Q: L(chi, s) is self-dual exactly when its Dirichlet
+                # coefficients are real, i.e. when its Euler factors are.  This is not the same as
+                # chi^2 = 1: e.g. the quartic characters of 2.2.5.1-441.1-f, with chi^sigma = chi^-1
+                # for the nontrivial automorphism sigma of F, have real Euler factors
+                eps = CF(2) ** -200
+                selfdual = all(abs(c.imag()) < eps for poly in factors.values() for c in poly)
+                assert selfdual or d > 2, label
                 prelabel = "%d-%s-%s-%s" % (n, power_label(cond), cc, spectral_label(mus))
                 header = "%d %d 0 %d %d %s" % (n, cond, 1 if selfdual else 0, len(mus), " ".join(str(m) for m in mus))
                 res = run_driver(driver, header, factors, workdir, max_t, prec)
@@ -199,7 +218,7 @@ def main(field, driver, outpath, suffix="_test", resume=False, only=None, max_t=
                        "euler_factors": [c for _, c in stored], "euler_primes": [int(p) for p, _ in stored],
                        "bad_primes": [int(p) for p in prime_range(EULER_BOUND) if cond % p == 0],
                        "nmax": res["nmax"], "target_prec": res.get("target_prec"), "rank": res.get("rank"),
-                       "root_number": res.get("sign"), "leading_term": res.get("leading_term"),
+                       "root_number": res.get("sign"), "leading_term": leading_term_str(res.get("leading_term"), selfdual),
                        "positive_zeros": res.get("zeros", [])[:NZEROS],
                        "dual_zeros": (res.get("dual_zeros") or [])[:NZEROS] or None,
                        "plot_delta": res.get("plot_delta"),

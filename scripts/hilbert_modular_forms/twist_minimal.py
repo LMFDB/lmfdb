@@ -16,7 +16,7 @@ every stored prime P dividing neither level (|a_P| is twist invariant, which rul
 pairs at once).  This is determined from the 50 stored primes, not proven.
 
 f is twist minimal (True) if no such g exists and every space that could hold one is in the
-table; not (False) if one exists; and undetermined (None) otherwise.  The minimal twist is
+table (and neither f nor a candidate g is a capped orbit, with no exact eigenvalues); not (False) if one exists; and undetermined (None) otherwise.  The minimal twist is
 followed through the found twists of smallest level: it is set when the chain ends at a
 form that is twist minimal.
 
@@ -113,9 +113,10 @@ def main(field, outpath, suffix="_test", only=None):
     embs = {}
 
     def embeddings(label):
+        """The embeddings of a form, or None for a capped orbit (no exact eigenvalues)."""
         if label not in embs:
-            embs[label] = Embeddings(db["hmf_hecke_nf" + suffix].lookup(
-                label, ["field_poly", "hecke_primes", "eigenvalues"]))
+            h = db["hmf_hecke_nf" + suffix].lookup(label, ["field_poly", "hecke_primes", "eigenvalues"])
+            embs[label] = None if h["eigenvalues"] is None else Embeddings(h)
         return embs[label]
 
     rows = {}
@@ -159,11 +160,20 @@ def main(field, outpath, suffix="_test", only=None):
                         continue
                     cands += forms_in.get((Dl, w, p), [])
             ef = embeddings(f["label"])
+            if ef is None:
+                # a capped orbit: its twists cannot be tested, so its minimality stays unknown
+                rows[f["label"]] = {"label": f["label"], "complete": False, "twists": [],
+                                    "level_norm": f["level_norm"], "nprimes": 0}
+                stats["capped, unknown"] += 1
+                continue
             good_f = [lab for lab in ef.primes if lab not in bad(level)]
             v0 = ef.emb[0]
             found = []
             for g in cands:
                 eg = embeddings(g)
+                if eg is None:
+                    complete = False   # a capped candidate cannot be ruled out
+                    continue
                 bad_g = bad(form_by_label[g]["level_label"])
                 common = [lab for lab in good_f if lab in eg.emb[0] and lab not in bad_g]
                 scale = {lab: max(1, abs(v0[lab])) for lab in common}

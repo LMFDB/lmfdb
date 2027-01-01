@@ -38,6 +38,11 @@ def check(suffix, rows):
     for r in rows:
         f = r["label"].split("-")[0]
         tw = r["inner_twists"]
+        if tw is None:
+            # a capped orbit: unknown
+            if r["inner_twist_count"] is not None or r["inner_twist_proved"] is not False:
+                raise ValueError("%s: null inner twists with a count" % r["label"])
+            continue
         if sum(m for _, m in tw) != r["inner_twist_count"]:
             raise ValueError("%s: multiplicities do not add up to the count" % r["label"])
         for o, m in tw:
@@ -52,8 +57,8 @@ def check(suffix, rows):
     for f in sorted(fields):
         rs = [r for r in rows if r["label"].startswith(f + "-")]
         print("%s: %d forms, %d with a nontrivial inner twist; counts %s" % (
-            f, len(rs), sum(1 for r in rs if r["inner_twist_count"] > 1),
-            dict(sorted(Counter(r["inner_twist_count"] for r in rs).items()))))
+            f, len(rs), sum(1 for r in rs if (r["inner_twist_count"] or 0) > 1),
+            dict(sorted(Counter(r["inner_twist_count"] for r in rs).items(), key=lambda t: (t[0] is None, t[0] or 0)))))
     if uncovered:
         print("note: %d cusp forms of these fields have no row, e.g. %s" % (len(uncovered), sorted(uncovered)[:3]))
 

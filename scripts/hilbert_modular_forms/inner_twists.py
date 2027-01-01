@@ -23,7 +23,8 @@ writes for each cusp form:
     label, inner_twists: [[primitive character orbit label, multiplicity], ...] (the characters
     chi up to Galois conjugacy, by their primitive orbit, with the number of pairs (sigma, chi)
     for chi in the orbit), inner_twist_count (the number of pairs, the trivial one included),
-    inner_twist_proved: false, and nprimes (the good primes the test used).
+    inner_twist_proved: false, and nprimes (the good primes the test used).  Capped orbits
+    (no exact eigenvalues) get null inner_twists and inner_twist_count.
 """
 import json
 import os
@@ -85,6 +86,12 @@ def main(field, outpath, suffix="_test"):
         trivial = orbit_of[tuple(QQ(0) for _ in gens)]
         for f in fs:
             h = db["hmf_hecke_nf" + suffix].lookup(f["label"], ["field_poly", "hecke_primes", "eigenvalues"])
+            if h["eigenvalues"] is None:
+                # a capped orbit stores no exact eigenvalues: its inner twists stay unknown
+                out.write(json.dumps({"label": f["label"], "inner_twists": None, "inner_twist_count": None,
+                                      "inner_twist_proved": False, "nprimes": 0}) + "\n")
+                stats["capped, unknown"] += 1
+                continue
             poly = PolynomialRing(QQ, "x")([QQ(c) for c in h["field_poly"]])
             good = [(lab, [QQ(c) for c in e]) for lab, e in zip(h["hecke_primes"], h["eigenvalues"])
                     if not by_lab[lab].divides(N)]

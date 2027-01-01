@@ -4,8 +4,10 @@
 //         then one line per prime p <= M:  p d re_0 im_0 re_1 im_1 ... re_d im_d
 //         (coefficients of the Euler polynomial in the arithmetic normalisation, as decimal
 //         strings; each gets a radius of 2^-ERR_EXP for the rounding of the input)
-// stdout: one JSON object: rank, sign, leading term, zeros of L (and of its dual when
-//         not self-dual), plot of Z(t), error flags.
+// stdout: one JSON object: rank, sign (the root number, [re, im]), leading term
+//         (L^(r)(1/2)/r!, [re, im]), taylor (the calculator's real leading coefficient of
+//         its Z-function), zeros of L (and of its dual when not self-dual), plot of Z(t),
+//         error flags.
 //
 // The zeros are certified (each to its own error bound). In degree >= 3 the calculator
 // currently cannot confirm by Turing's method that no zero is missing, and reports
@@ -101,18 +103,36 @@ int main(int argc, char **argv) {
     fprint_errors(stderr, ecode);
     return 1;
   }
-  acb_srcptr s = Lfunc_sign(L);
-  o << ",\"rank\":" << Lfunc_rank(L)
-    << ",\"sign\":[" << arbs(acb_realref(s)) << "," << arbs(acb_imagref(s)) << "]"
-    << ",\"sign_radius\":" << radius(acb_realref(s))
-    << ",\"leading_term\":" << arbs(Lfunc_Taylor(L))
-    << ",\"zeros\":"; zeros_json(o, Lfunc_zeros(L, 0));
-  if (self_dual != 1) { o << ",\"dual_zeros\":"; zeros_json(o, Lfunc_zeros(L, 1)); }
-  Lplot_t *pl = Lfunc_plot_data(L, 0, max_t, npoints);
+  // The calculator's "L" (side 0) is the conjugate of the L-function of the Euler factors
+  // given: its sign, zeros and Z-plot are those of the dual.  (In its own example dir.cpp the
+  // input has chi_5(2) = -i, and it prints the zeros of the character with chi_5(2) = i; for
+  // 2.2.5.1-49.1-c.1 it gives the root number and zeros of 2.2.5.1-49.1-c.2, by PARI.)  So the
+  // root number is eps = conj(Lfunc_sign), the zeros of L are side 1 and those of its dual
+  // side 0, and with r the rank, L^(r)(1/2)/r! = conj(Lfunc_sqrt_sign) i^r Lfunc_Taylor
+  // (checked: for 2.2.5.1-49.1-c.1, L(1/2) = 0.3194629143 + 0.0202731756 i, as PARI gives; for
+  // the elliptic curve 37a, L'(1/2) = 0.3059997738, i.e. L'(E, 1) arithmetically).
+  // a self-dual L-function is its own conjugate, and the calculator fills only side 0
+  const uint64_t side = (self_dual == 1) ? 0 : 1;
+  int64_t rank = Lfunc_rank(L);
+  acb_t eps, lead;
+  acb_init(eps); acb_init(lead);
+  acb_conj(eps, Lfunc_sign(L));
+  acb_conj(lead, Lfunc_sqrt_sign(L));
+  acb_mul_arb(lead, lead, Lfunc_Taylor(L), INPREC);
+  for (int64_t j = 0; j < (rank > 0 ? rank : 0); j++) acb_mul_onei(lead, lead);
+  o << ",\"rank\":" << rank
+    << ",\"sign\":[" << arbs(acb_realref(eps)) << "," << arbs(acb_imagref(eps)) << "]"
+    << ",\"sign_radius\":" << radius(acb_realref(eps))
+    << ",\"leading_term\":[" << arbs(acb_realref(lead)) << "," << arbs(acb_imagref(lead)) << "]"
+    << ",\"taylor\":" << arbs(Lfunc_Taylor(L))
+    << ",\"zeros\":"; zeros_json(o, Lfunc_zeros(L, side));
+  if (self_dual != 1) { o << ",\"dual_zeros\":"; zeros_json(o, Lfunc_zeros(L, 1 - side)); }
+  Lplot_t *pl = Lfunc_plot_data(L, side, max_t, npoints);
   o << ",\"plot_delta\":" << pl->spacing << ",\"plot_values\":[";
   for (uint64_t k = 0; k < pl->n_points; k++) o << (k ? "," : "") << pl->points[k];
   o << "]}";
   Lfunc_clear_plot(pl);
+  acb_clear(eps); acb_clear(lead);
   std::cout << o.str() << std::endl;
   fprint_errors(stderr, ecode);
   Lfunc_clear(L);
