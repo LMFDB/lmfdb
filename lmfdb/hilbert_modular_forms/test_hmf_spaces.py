@@ -4,6 +4,7 @@
 import re
 
 from lmfdb.tests import LmfdbTest
+from lmfdb.hilbert_modular_forms.hmf_spaces import siegel_url
 
 BASE = "/ModularForm/GL2/TotallyReal/"
 
@@ -266,8 +267,12 @@ class HMFSpacesTest(LmfdbTest):
 
     def test_siegel_lift(self):
         # f of weight (2,4) and its conjugate of weight (4,2) at 11.2 lift to one form in the orbit
+        # /ModularForm/GSp/Q/2/K/275/3.0/a/d before the relabel by type, .../3.0/G/a/d after it
         for url in ("2.2.5.1/11.1/2.4/a/a/", "2.2.5.1/11.2/4.2/a/a/"):
-            assert "/ModularForm/GSp/Q/2/K/275/3.0/a/d" in self.text(BASE + url)
+            assert re.search(r"/ModularForm/GSp/Q/2/K/275/3\.0/(G/)?a/d(?!\w)", self.text(BASE + url))
+        assert siegel_url("2.K.275.3.0.a.d") == "/ModularForm/GSp/Q/2/K/275/3.0/a/d"
+        assert siegel_url("2.K.275.3.0.G.a.d") == "/ModularForm/GSp/Q/2/K/275/3.0/G/a/d"
+        assert siegel_url("2.K.275.3.0") is None
         # its lift would be at K(400), which smf_newforms does not cover
         assert "/ModularForm/GSp/" not in self.text(BASE + "2.2.5.1/16.1/2.4/a/a/")
 

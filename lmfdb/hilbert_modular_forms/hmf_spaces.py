@@ -1485,6 +1485,17 @@ def lfunc_link(L):
             "url": url_for("l_functions.by_full_label", label=L["lmfdb_label"]) if L.get("lmfdb_label") else None}
 
 
+def siegel_url(label):
+    """The URL of a Siegel newform label, in the scheme before the relabel by type, g.F.N.k.j.c.x
+    (2.K.275.3.0.a.d at /ModularForm/GSp/Q/2/K/275/3.0/a/d), or after it, g.F.N.k.j.T.c.x
+    (2.K.275.3.0.G.a.d at /ModularForm/GSp/Q/2/K/275/3.0/G/a/d); None for anything else."""
+    parts = label.split(".")
+    if len(parts) not in (7, 8) or not all(parts):
+        return None
+    g, fam, N, k, j = parts[:5]
+    return "/ModularForm/GSp/Q/%s/%s/%s/%s.%s/%s" % (g, fam, N, k, j, "/".join(parts[5:]))
+
+
 @hmf_page.route("/<field>/<level>/<weight>/<char>/<orbit>/")
 def hmf_newform(field, level, weight, char, orbit):
     slabel = "%s-%s-%s-%s" % (field, level, weight, char)
@@ -1608,11 +1619,10 @@ def hmf_newform(field, level, weight, char, orbit):
     related = [u if isinstance(u, str) else u["url"] for u in related]
     friends += names_and_urls(related, exclude={u for u in related if u.startswith("ModularForm/GL2/TotallyReal/")})
     if f.get("siegel_lift"):
-        # paramodular lift, matched by eigenvalues (siegel_lifts.py); 2.K.275.3.0.a.d is at
-        # /ModularForm/GSp/Q/2/K/275/3.0/a/d, served by the Siegel pages of LMFDB PR #7300
-        _, fam, N, k, j, sp, orb = f["siegel_lift"].split(".")
-        friends.append(("Siegel modular form %s" % f["siegel_lift"],
-                        "/ModularForm/GSp/Q/2/%s/%s/%s.%s/%s/%s" % (fam, N, k, j, sp, orb)))
+        # paramodular lift, matched by eigenvalues (siegel_lifts.py)
+        url = siegel_url(f["siegel_lift"])
+        if url:
+            friends.append(("Siegel modular form %s" % f["siegel_lift"], url))
     dl = lambda t: url_for("hmf.hmf_newform_download", field=field, level=level, weight=weight, char=char,
                            orbit=orbit, download_type=t)
     downloads = ([] if capped else [("Newform to Magma", dl("magma")), ("Eigenvalues to Sage", dl("sage"))]) \
