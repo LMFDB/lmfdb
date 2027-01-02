@@ -108,5 +108,10 @@
         "files": "lmfdb/modular_curves/test_modular_curves.py",
         "folders": "modular_curves",
         "server": "devmirror"
+    },
+    {
+        "files": "lmfdb/hilbert_modular_forms/test_hmf_spaces.py lmfdb/characters/test_hecke.py",
+        "folders": "hilbert_modular_forms/spaces characters/hecke",
+        "server": "devmirror"
     }
 ]

@@ -1,0 +1,63 @@
+{% extends 'homepage.html' %}
+
+{% block content %}
+
+<h2> {{ KNOWL('character.hecke', 'Basic properties') }} </h2>
+<table>
+  <tr><td>{{ KNOWL('nf', 'Field') }}:</td><td>{{ info.field | safe }}</td></tr>
+  <tr><td>{{ KNOWL('character.hecke.modulus', 'Modulus') }}:</td><td>{{ info.modulus | safe }}</td></tr>
+  <tr><td>{{ KNOWL('character.hecke.conductor', 'Conductor') }}:</td><td>{{ info.conductor | safe }}</td></tr>
+  <tr><td>{{ KNOWL('character.hecke.order', 'Order') }}:</td><td>\({{ info.o.order }}\)</td></tr>
+  <tr><td>{{ KNOWL('character.hecke.order', 'Real') }}:</td><td>{% if info.o.is_real %}yes{% else %}no{% endif %}</td></tr>
+  <tr><td>{{ KNOWL('character.hecke.primitive', 'Primitive') }}:</td><td>{% if info.o.is_primitive %}yes{% else %}no, induced from <a href="{{ info.primitive_char_url }}">{{ info.primitive_label }}</a>{% endif %}</td></tr>
+  <tr><td>{{ KNOWL('character.hecke.signature', 'Signature') }}:</td><td>{{ info.signature | safe }}</td></tr>
+  <tr><td>{{ KNOWL('character.hecke.values', 'Complex conjugate') }}:</td><td><a href="{{ info.conjugate_url }}">{{ info.conjugate }}</a></td></tr>
+</table>
+
+<h2> {{ KNOWL('character.hecke.galois_orbit', 'Galois orbit') }} <a href="{{ info.orbit_url }}">{{ info.o.label }}</a> </h2>
+<p>{% for lab, url in info.members %}{% if lab == info.label %}{{ lab }}{% else %}<a href="{{ url }}">{{ lab }}</a>{% endif %}{% if not loop.last %}, &nbsp;{% endif %}{% endfor %}</p>
+
+<h2> Related number fields </h2>
+<table>
+  <tr><td>{{ KNOWL('character.hecke.order', 'Field of values') }}:</td><td>{{ info.value_field | safe }}</td></tr>
+  <tr><td>{{ KNOWL('character.hecke.kernel_field', 'Kernel field') }}:</td><td>{% if info.kernel_field %}{{ info.kernel_field | safe }}{% else %}not computed{% endif %}</td></tr>
+</table>
+
+<h2> {{ KNOWL('character.hecke.values', 'Values on generators') }} </h2>
+<table class="ntdata">
+  <thead><tr>{% for p, v in info.gens %}<th>\(\mathfrak{p}_{ {{p}} }\)</th>{% endfor %}</tr></thead>
+  <tbody><tr>{% for p, v in info.gens %}<td class="center">\({{v}}\)</td>{% endfor %}</tr></tbody>
+</table>
+{% if not info.gens %}<p>The group is trivial.</p>{% endif %}
+
+<h2> {{ KNOWL('character.hecke.values', 'First values') }} </h2>
+<table class="ntdata">
+  <thead><tr><th>Prime</th>{% for p, v in info.primes %}<th>\({{p}}\)</th>{% endfor %}</tr></thead>
+  <tbody><tr><td>\(\chi(\mathfrak{p})\)</td>{% for p, v in info.primes %}<td class="center">\({{v}}\)</td>{% endfor %}</tr></tbody>
+</table>
+<p>\(\zeta_n = e^{2\pi i/n}\). Primes are given by their labels; the value is \(0\) at primes dividing the modulus.</p>
+
+{% if info.L %}{% set L = info.L %}
+<h2> {{ KNOWL('lfunction', 'L-function') }} </h2>
+<p>{% if info.L_of %}Since this character is induced from the primitive character <a href="{{ info.primitive_char_url }}">{{ info.L_of }}</a>, its L-function (away from the primes dividing the modulus) is that of {{ info.L_of }}. {% endif %}
+\(L(\chi, s) = \sum_\mathfrak{n} \chi(\mathfrak{n})\, \mathrm{N}(\mathfrak{n})^{-s}\) over the ideals prime to the conductor, with \(\Lambda(s) = {{ L.conductor }}^{s/2}\, {{ L.gamma }}\, L(\chi, s)\).
+{% if L.url %}It is the L-function <a href="{{ L.url }}">{{ L.label }}</a> of the LMFDB.{% else %}It is not in the LMFDB's L-function database.{% endif %}
+{% if not L.url %}Its <a href="{{ L.page }}">page</a> has the Euler factors and the rest of its data.{% endif %}</p>
+<table>
+  <tr><td>{{ KNOWL('lfunction.degree', 'Degree') }}:</td><td>\({{ L.degree }}\)</td></tr>
+  <tr><td>{{ KNOWL('lfunction.conductor', 'Conductor') }}:</td><td>\({{ L.conductor }}\)</td></tr>
+  <tr><td>{{ KNOWL('lfunction.central_character', 'Central character') }}:</td><td><a href="{{ L.central_character_url }}">{{ L.central_character }}</a></td></tr>
+  <tr><td>{{ KNOWL('lfunction.sign', 'Sign') }}:</td><td>{% if L.sign %}\({{ L.sign }}\){% else %}not determined{% endif %}</td></tr>
+  <tr><td>{{ KNOWL('lfunction.analytic_rank', 'Analytic rank') }}:</td><td>{% if L.rank is not none %}\({{ L.rank }}\){% else %}not determined{% endif %}</td></tr>
+  {% if L.leading %}<tr><td>{% if L.rank == 0 %}\(L(1/2)\){% else %}\(L^{({{ L.rank }})}(1/2)/{{ L.rank }}!\){% endif %}:</td><td>\({{ L.leading }}\ldots\)</td></tr>{% endif %}
+  <tr><td>First {{ KNOWL('lfunction.zeros', 'zeros') }}:</td><td>{{ L.zeros | join(', ') }}</td></tr>
+  {% if L.dual_zeros %}<tr><td>First zeros of the dual:</td><td>{{ L.dual_zeros | join(', ') }}</td></tr>{% endif %}
+</table>
+{% if L.plot %}<p>{{ KNOWL('lfunction.zfunction', 'Z-function') }} on the critical line:</p>
+<div>{{ L.plot | safe }}</div>{% endif %}
+<p>Computed with the certified L-function calculator of Platt and Costa from {{ L.nmax }} Dirichlet coefficients; each zero is certified to {{ L.target_prec }} bits.
+{% if L.rh_unconfirmed %}Turing's method did not confirm that no zero is missing in the range computed.{% endif %}
+{% if L.other_errors %}The calculator reported other errors (flags {{ L.other_errors }}).{% endif %}</p>
+{% endif %}
+
+{% endblock %}

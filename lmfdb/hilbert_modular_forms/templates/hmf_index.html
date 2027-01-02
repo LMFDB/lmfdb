@@ -1,0 +1,87 @@
+{% extends 'homepage.html' %}
+{% block content %}
+
+<div class="stats-summary">
+{{ info.summary | safe }}
+</div>
+
+<p>
+A {{ KNOWL('mf.hilbert', 'Hilbert modular form') }} over a totally real field \(F\) of degree \(n\) has a
+{{ KNOWL('mf.hilbert.level_norm', 'level') }} \(\mathfrak{N}\), an integral ideal of \(F\), a
+{{ KNOWL('mf.hilbert.weight_vector', 'weight') }} \(k = (k_1, \dots, k_n)\), one integer for each real place,
+and a {{ KNOWL('character.hecke', 'nebentypus') }} \(\chi\), a character of the narrow ray class group of \(\mathfrak{N}\).
+As for {{ KNOWL('cmf', 'classical modular forms') }}, the spaces \(S_k(\mathfrak{N}, \chi)\) are labelled by
+level, weight and the Galois orbit of the character, and each splits into
+{{ KNOWL('mf.hilbert.newform', 'newform') }} orbits; {{ KNOWL('mf.hilbert.eisenstein', 'Eisenstein series') }}
+are included as well.
+</p>
+
+<h2> Find a specific field, level, space or newform by {{ KNOWL('mf.hilbert.labels', 'label') }} </h2>
+<form action="{{ url_for('.hmf_spaces_index') }}" method="get">
+  <input type="text" name="jump" size="40" placeholder="2.2.5.1-31.1-2.2-a-a" value="">
+  <button type="submit">Go</button>
+  <br><span class="formexample">e.g. 2.2.5.1, 2.2.5.1-31.1, 2.2.5.1-31.1-2.2-a, 2.2.5.1-31.1-2.2-a-a, or 2.2.5.1-31.1-a in the previous data</span>
+</form>
+
+<h2> Browse {{ KNOWL('mf.hilbert.newform', 'newforms') }} </h2>
+
+<table class="browse">
+  <tr>
+    <td>By {{ KNOWL('nf', 'base field') }}:</td>
+    <td>{% for f, name, url in info.fields %} <a href="{{ url }}">{{ name | safe }}</a>&nbsp;&nbsp; {% endfor %}</td>
+  </tr><tr>
+    <td>By {{ KNOWL('mf.hilbert.weight_vector', 'weight') }}:</td>
+    <td>{% for w in info.weights %} <a href="{{ url_for('.hmf_newforms_index', weight=w|join(',')) }}">\(({{ w|join(', ') }})\)</a>&nbsp;&nbsp; {% endfor %}</td>
+  </tr><tr>
+    <td>By {{ KNOWL('mf.hilbert.level_norm', 'level norm') }}:</td>
+    <td>{% for r in info.norm_list %} <a href="{{ url_for('.hmf_newforms_index', level_norm=r) }}">{{ r }}</a>&nbsp;&nbsp; {% endfor %}</td>
+  </tr><tr>
+    <td>By {{ KNOWL('mf.hilbert.dimension', 'dimension') }}:</td>
+    <td>{% for r in info.dim_list %} <a href="{{ url_for('.hmf_newforms_index', dim=r) }}">{{ r }}</a>&nbsp;&nbsp; {% endfor %}</td>
+  </tr><tr>
+    <td colspan="2">Newforms with rational {{ KNOWL('mf.hilbert.coefficient_field', 'coefficients') }}
+      (<a href="{{ url_for('.hmf_newforms_index', coefficient_field='Q') }}">all</a>,
+       <a href="{{ url_for('.hmf_newforms_index', coefficient_field='Q', is_base_change='no', weight='2,2') }}">not base change, weight \((2, 2)\)</a>),
+      {{ KNOWL('mf.hilbert.eisenstein', 'Eisenstein series') }}
+      (<a href="{{ url_for('.hmf_newforms_index', is_cuspidal='no') }}">all</a>),
+      or a <a href="{{ url_for('.random_newform') }}">random newform</a></td>
+  </tr>
+</table>
+
+<h2> Browse {{ KNOWL('mf.hilbert.newspace', 'newspaces') }} </h2>
+
+<table class="browse">
+  <tr>
+    <td>Tables of dimensions by level and weight over:</td>
+    <td>{% for f, name, url in info.fields %} <a href="{{ url }}">{{ name | safe }}</a>&nbsp;&nbsp; {% endfor %}</td>
+  </tr><tr>
+    <td>By {{ KNOWL('mf.hilbert.weight_vector', 'weight') }}:</td>
+    <td>{% for w in info.weights %} <a href="{{ url_for('.hmf_spaces_index', weight=w|join(',')) }}">\(({{ w|join(', ') }})\)</a>&nbsp;&nbsp; {% endfor %}</td>
+  </tr><tr>
+    <td>By {{ KNOWL('character.hecke', 'character order') }}:</td>
+    <td>{% for o in range(1, info.max_order + 1) %} <a href="{{ url_for('.hmf_spaces_index', char_order=o) }}">{{ o }}</a>&nbsp;&nbsp; {% endfor %}</td>
+  </tr><tr>
+    <td colspan="2">Create a <a href="{{ url_for('.hmf_spaces_index') }}">search</a> for newspaces,
+      or see a <a href="{{ url_for('.random_space') }}">random newspace</a></td>
+  </tr>
+</table>
+
+<h2> {{ KNOWL('intro.search', 'Search') }} </h2>
+<form class='search' action="{{ url_for('.hmf_newforms_index') }}">
+  {{ info.search_array.html() | safe }}
+</form>
+
+<h2> Find </h2>
+<form action="{{ url_for('.hmf_newforms_index') }}">
+  {{ info.search_array.jump_box(info) | safe }}
+</form>
+
+<h2> Previous data </h2>
+<p>
+The previous version of this section, with {{ info.old_count }} newforms of parallel weight 2 and trivial
+character over {{ info.old_fields }} fields of degree 2 to 6, is still
+<a href="{{ url_for('.hmf_old_index') }}">available</a>. Its forms will be imported into the tables above,
+and their pages will then redirect here.
+</p>
+
+{% endblock %}

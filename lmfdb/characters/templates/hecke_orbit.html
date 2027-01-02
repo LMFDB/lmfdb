@@ -1,0 +1,47 @@
+{% extends 'homepage.html' %}
+
+{% block content %}
+
+<h2> {{ KNOWL('character.hecke', 'Basic properties') }} </h2>
+<table>
+  <tr><td>{{ KNOWL('nf', 'Field') }}:</td><td>{{ info.field | safe }}</td></tr>
+  <tr><td>{{ KNOWL('character.hecke.modulus', 'Modulus') }}:</td><td>{{ info.modulus | safe }}</td></tr>
+  <tr><td>{{ KNOWL('character.hecke.conductor', 'Conductor') }}:</td><td>{{ info.conductor | safe }}</td></tr>
+  <tr><td>{{ KNOWL('character.hecke.order', 'Order') }}:</td><td>\({{ info.o.order }}\)</td></tr>
+  <tr><td>{{ KNOWL('character.hecke.order', 'Real') }}:</td><td>{% if info.o.is_real %}yes{% else %}no{% endif %}</td></tr>
+  <tr><td>{{ KNOWL('character.hecke.primitive', 'Primitive') }}:</td><td>{% if info.o.is_primitive %}yes{% else %}no, induced from the orbit <a href="{{ info.primitive_url }}">{{ info.o.primitive_orbit_label }}</a>{% endif %}</td></tr>
+  <tr><td>{{ KNOWL('character.hecke.signature', 'Signature') }}:</td><td>{{ info.signature | safe }}</td></tr>
+  <tr><td>{{ KNOWL('character.hecke.galois_orbit', 'Orbit size') }}:</td><td>\({{ info.o.degree }}\)</td></tr>
+</table>
+
+<h2> Related number fields </h2>
+<table>
+  <tr><td>{{ KNOWL('character.hecke.order', 'Field of values') }}:</td><td>{{ info.value_field | safe }}</td></tr>
+  <tr><td>{{ KNOWL('character.hecke.kernel_field', 'Kernel field') }}:</td><td>{% if info.kernel_field %}{{ info.kernel_field | safe }}{% else %}not computed{% endif %}</td></tr>
+</table>
+
+<h2> Characters in {{ KNOWL('character.hecke.galois_orbit', 'Galois orbit') }} </h2>
+<div style="overflow-x: auto;">
+<table class="ntdata">
+  <thead><tr>
+    <th>{{ KNOWL('character.hecke.label', 'Character') }}</th>
+    {% for p in info.G.gens %}<th>\(\mathfrak{p}_{ {{p}} }\)</th>{% endfor %}
+    <th></th>
+    {% for p in info.primes %}<th>\(\mathfrak{p}_{ {{p}} }\)</th>{% endfor %}
+  </tr></thead>
+  <tbody>
+  {% for r in info.rows %}
+    <tr>
+      <td><a href="{{r.url}}">{{r.label}}</a></td>
+      {% for v in r.gens %}<td class="center">\({{v}}\)</td>{% endfor %}
+      <td></td>
+      {% for v in r.primes %}<td class="center">\({{v}}\)</td>{% endfor %}
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+<p>Values at the generators of the group, then at the first primes in label order.
+Characters are indexed by their values at the primes not dividing the modulus, in lexicographic order of exponents.</p>
+
+{% endblock %}

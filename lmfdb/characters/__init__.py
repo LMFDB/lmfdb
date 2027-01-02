@@ -12,5 +12,7 @@ def body_class():
 
 from . import main
 assert main # silence pyflakes
+from . import hecke
+assert hecke  # silence pyflakes
 
 app.register_blueprint(characters_page, url_prefix="/Character")

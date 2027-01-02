@@ -1,0 +1,49 @@
+{% extends 'homepage.html' %}
+
+{% block content %}
+
+<table>
+  <tr><td>{{ KNOWL('nf', 'Field') }}:</td><td>{{ info.field | safe }}</td></tr>
+  <tr><td>{{ KNOWL('mf.hilbert.level_norm', 'Level') }}:</td><td>\(\mathfrak{N} = \) {{ info.level | safe }} (ideal {{ info.level_label }})</td></tr>
+</table>
+
+<h2> Cusp form spaces of level \(\mathfrak{N}\) </h2>
+<table class="ntdata">
+  <thead><tr><th>{{ KNOWL('mf.hilbert.labels', 'Space') }}</th><th>{{ KNOWL('mf.hilbert.weight_vector', 'Weight') }}</th><th>{{ KNOWL('character.hecke', 'Character') }}</th><th>{{ KNOWL('character.hecke.order', 'Order') }}</th><th>{{ KNOWL('mf.hilbert.newspace', 'New dim') }}</th><th>{{ KNOWL('mf.hilbert.newspace', 'Old dim') }}</th><th>{{ KNOWL('mf.hilbert.dimension', 'Newform dimensions') }}</th></tr></thead>
+  <tbody>
+  {% for s in info.spaces %}
+    <tr>
+      <td><a href="{{s.url}}">{{s.label}}</a></td>
+      <td class="center"><a href="{{ s.weight_url }}">\(({{ s.weight|join(', ') }})\)</a></td>
+      <td class="center"><a href="{{s.char_url}}">{{s.char_orbit_label}}</a></td>
+      <td class="center">\({{s.char_order}}\)</td>
+      <td class="center">\({{s.new_dim}}\)</td>
+      <td class="center">\({{s.old_dim}}\)</td>
+      <td class="center">{% if not s.forms_computed %}not computed{% elif s.hecke_orbit_dims %}\({{ s.hecke_orbit_dims|join(', ') }}\){% endif %}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+
+{% if info.eis_spaces %}
+<h2> {{ KNOWL('mf.hilbert.eisenstein', 'Eisenstein series') }} </h2>
+<table class="ntdata">
+  <thead><tr><th>{{ KNOWL('mf.hilbert.labels', 'Space') }}</th><th>{{ KNOWL('mf.hilbert.weight_vector', 'Weight') }}</th><th>{{ KNOWL('character.hecke', 'Character') }}</th><th>{{ KNOWL('character.hecke.order', 'Order') }}</th><th>{{ KNOWL('mf.hilbert.newspace', 'Dim') }}</th><th>{{ KNOWL('mf.hilbert.newspace', 'New dim') }}</th><th>{{ KNOWL('mf.hilbert.newspace', 'Old dim') }}</th><th>{{ KNOWL('mf.hilbert.dimension', 'Newform dimensions') }}</th></tr></thead>
+  <tbody>
+  {% for s in info.eis_spaces %}
+    <tr>
+      <td><a href="{{s.url}}">{{s.label}}</a></td>
+      <td class="center"><a href="{{ s.weight_url }}">\(({{ s.weight|join(', ') }})\)</a></td>
+      <td class="center"><a href="{{s.char_url}}">{{s.char_orbit_label}}</a></td>
+      <td class="center">\({{s.char_order}}\)</td>
+      <td class="center">\({{s.eis_dim}}\)</td>
+      <td class="center">\({{s.new_dim}}\)</td>
+      <td class="center">\({{s.old_dim}}\)</td>
+      <td class="center">{% if s.hecke_orbit_dims %}\({{ s.hecke_orbit_dims|join(', ') }}\){% endif %}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+
+{% endblock %}

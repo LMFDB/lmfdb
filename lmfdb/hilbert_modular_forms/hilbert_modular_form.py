@@ -70,14 +70,24 @@ def interesting():
 
 @hmf_page.route("/")
 def hilbert_modular_form_render_webpage():
-    info = to_dict(request.args, search_array=HMFSearchArray())
     if not request.args:
-        t = 'Hilbert modular forms'
-        info['stats'] = HMFstats()
-        info['counts'] = HMFstats().counts()
-        return render_template("hilbert_modular_form_all.html", info=info, title=t, bread=get_bread(), learnmore=learnmore_list())
-    else:
+        # the landing page of the new section (spaces, newforms, Eisenstein series)
+        from lmfdb.hilbert_modular_forms.hmf_spaces import landing_page
+        return landing_page()
+    # searches of the previous data, from its own pages and old links
+    return hilbert_modular_form_search(to_dict(request.args, search_array=HMFSearchArray()))
+
+
+@hmf_page.route("/old/")
+def hmf_old_index():
+    """The landing page of the previous data (parallel weight 2, trivial character)."""
+    info = to_dict(request.args, search_array=HMFSearchArray())
+    if request.args:
         return hilbert_modular_form_search(info)
+    info['stats'] = HMFstats()
+    info['counts'] = HMFstats().counts()
+    return render_template("hilbert_modular_form_all.html", info=info, title='Hilbert modular forms (previous data)',
+                           bread=get_bread([("Previous data", " ")]), learnmore=learnmore_list())
 
 def split_full_label(lab):
     r""" Split a full hilbert modular form label into 3 components
@@ -382,6 +392,12 @@ def render_hmf_webpage(**args):
         label = data['label']
     else:
         label = str(args['label'])
+        # a form that the new section has goes to its newform page; ?legacy=1 keeps this one
+        if not request.args.get("legacy"):
+            from lmfdb.hilbert_modular_forms.hmf_spaces import new_label_of_old, url_space
+            new = new_label_of_old(label)
+            if new:
+                return redirect(url_space(new))
         data = get_hmf(label)
     if data is None:
         flash_error("%s is not a valid Hilbert modular form label. It must be of the form (number field label) - (level label) - (orbit label) separated by dashes, such as 2.2.5.1-31.1-a", args['label'])
@@ -437,6 +453,13 @@ def render_hmf_webpage(**args):
                 info['friends'] += [('Elliptic curve not available', "")]
             else:
                 info['friends'] += [('Isogeny class ' + info['label'], url_for("ecnf.show_ecnf_isoclass", nf=lab[0], conductor_label=lab[1], class_label=lab[2]))]
+
+    # the same newform in the proof-of-concept tables, labelled with its character and weight
+    from lmfdb.hilbert_modular_forms.hmf_spaces import FORM_TABLE, url_space
+    if FORM_TABLE in db.tablenames:
+        new = db[FORM_TABLE].lucky({"lmfdb_label": info['label']}, "label")
+        if new:
+            info['friends'] += [('Hilbert newform ' + new, url_space(new))]
 
     bread = get_bread(data["label"])
     t = "Hilbert cusp form %s" % info['label']
@@ -546,7 +569,7 @@ def hmf_data(label):
     return datapage([label, label, field_label, field_label], ["hmf_forms", "hmf_hecke", "hmf_fields", "nf_fields"], title=title, bread=bread)
 
 #data quality pages
-@hmf_page.route("/Source")
+@hmf_page.route("/old/Source")
 def how_computed_page():
     t = 'Source and acknowledgments for Hilbert modular form data'
     bread = get_bread("Source")
@@ -555,20 +578,20 @@ def how_computed_page():
                                                'rcs.cite.mf.hilbert'],
                            title=t, bread=bread, learnmore=learnmore_list_remove('Source'))
 
-@hmf_page.route("/Completeness")
+@hmf_page.route("/old/Completeness")
 def completeness_page():
     t = 'Completeness of Hilbert modular form data'
     bread = get_bread("Completeness")
     return render_template("single.html", kid='rcs.cande.mf.hilbert',
                            title=t, bread=bread, learnmore=learnmore_list_remove('Completeness'))
-@hmf_page.route("/Reliability")
+@hmf_page.route("/old/Reliability")
 def reliability_page():
     t = 'Reliability of Hilbert modular form data'
     bread = get_bread("Reliability")
     return render_template("single.html", kid='rcs.rigor.mf.hilbert',
                            title=t, bread=bread, learnmore=learnmore_list_remove('Reliability'))
 
-@hmf_page.route("/Labels")
+@hmf_page.route("/old/Labels")
 def labels_page():
     t = 'Labels for Hilbert Modular forms'
     bread = get_bread("Labels")
@@ -581,7 +604,7 @@ def browse():
     bread = get_bread("Browse")
     return render_template("hmf_stats.html", info=HMFstats(), title=t, bread=bread, learnmore=learnmore_list())
 
-@hmf_page.route("/stats")
+@hmf_page.route("/old/stats")
 def statistics():
     title = r'Hilbert modular forms: statistics'
     bread = get_bread("Statistics")
